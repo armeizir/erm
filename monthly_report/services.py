@@ -166,7 +166,15 @@ def duplicate_approved_report_to_next_month(source_report, user):
             source_item,
             {"report", "created_at", "updated_at"},
         )
-        target_item = MonthlyRiskReportItem.objects.create(report=target, **values)
+        # Salin snapshot sumber tanpa menghitung ulang KRI, eksposur,
+        # dan skala risiko melalui save(). Pembaruan data dilakukan
+        # melalui alur pengisian Draft bulan tujuan.
+        target_item = MonthlyRiskReportItem(report=target, **values)
+        MonthlyRiskReportItem.objects.bulk_create([target_item])
+        if target_item.pk is None:
+            raise ValidationError(
+                "ID item hasil salinan tidak tersedia; penyalinan dibatalkan."
+            )
         try:
             alignment = source_item.km_alignment
         except MonthlyRiskReportKMAlignment.DoesNotExist:
