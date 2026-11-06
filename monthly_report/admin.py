@@ -1929,23 +1929,87 @@ class MonthlyRiskReportEvidenceForm(forms.ModelForm):
                 field.disabled = True
 
 
-class MonthlyRiskReportEvidenceInline(admin.TabularInline):
+class MonthlyRiskReportEvidenceInline(admin.StackedInline):
     model = MonthlyRiskReportEvidence
     form = MonthlyRiskReportEvidenceForm
     formset = EvidenceInlineFormSet
     extra = 1
-    can_delete = False
-    fields = ("title", "description", "report_item", "document", "download_document",
-              "supersedes", "version", "external_url", "uploaded_by", "created_at")
-    readonly_fields = ("download_document", "version", "uploaded_by", "created_at")
+    can_delete = True
+    fields = ("title", "document", "download_document", "description",
+              "report_item", "supersedes", "version", "legacy_external_reference",
+              "uploaded_by", "created_at")
+    readonly_fields = ("download_document", "version",
+                       "legacy_external_reference", "uploaded_by", "created_at")
     verbose_name = "Dokumen Eviden"
     verbose_name_plural = "Dokumen Eviden — unggah file; versi lama tetap diarsipkan"
 
     def get_fields(self, request, obj=None):
         fields = super().get_fields(request, obj)
+        if not obj or not obj.evidences.exclude(external_url="").exclude(
+            external_url__isnull=True
+        ).exists():
+            fields = tuple(
+                name for name in fields
+                if name != "legacy_external_reference"
+            )
         if obj and not self.has_change_permission(request, obj):
             return tuple(name for name in fields if name != "document")
         return fields
+
+    # EVIDENCE_OWNER_DELETE_V1
+    def has_delete_permission(self, request, obj=None):
+        return bool(
+            obj and not obj.is_locked
+            and obj.status in {"draft", "revision"}
+            and self.has_change_permission(request, obj)
+        )
+
+    def get_formset(self, request, obj=None, **kwargs):
+        from django.core.exceptions import ValidationError
+        base = super().get_formset(request, obj, **kwargs)
+        actor = request.user
+
+        class OwnerEvidenceFormSet(base):
+            def add_fields(self, form, index):
+                super().add_fields(form, index)
+                if "DELETE" in form.fields:
+                    allowed = (
+                        actor.is_active and actor.is_staff
+                        and (
+                            actor.is_superuser
+                            or form.instance.uploaded_by_id == actor.pk
+                            or not form.instance.pk
+                        )
+                    )
+                    form.fields["DELETE"].disabled = not allowed
+                    form.fields["DELETE"].label = (
+                        "Hapus eviden ini saat menyimpan laporan"
+                    )
+
+            def clean(self):
+                super().clean()
+                for form in self.forms:
+                    if not form.cleaned_data.get("DELETE"):
+                        continue
+                    if self.instance.is_locked or self.instance.status not in {
+                        "draft", "revision"
+                    }:
+                        raise ValidationError(
+                            "Eviden hanya dapat dihapus saat Draft/Revisi."
+                        )
+                    if form.instance.pk and not (
+                        actor.is_superuser
+                        or form.instance.uploaded_by_id == actor.pk
+                    ):
+                        raise ValidationError(
+                            "Anda hanya dapat menghapus eviden sendiri."
+                        )
+
+            def delete_existing(self, instance, commit=True):
+                if commit:
+                    instance.delete(actor=actor)
+
+        return OwnerEvidenceFormSet
 
     def has_add_permission(self, request, obj=None):
         return bool(obj and obj.status in {"draft", "revision"}
@@ -1963,6 +2027,19 @@ class MonthlyRiskReportEvidenceInline(admin.TabularInline):
                       args=[obj.report_id, obj.pk])
         return format_html('<a href="{}">{} (v{})</a>', url,
                            obj.original_filename or obj.title, obj.version)
+
+
+    @admin.display(description="Link lama (referensi saja)")
+    def legacy_external_reference(self, obj):
+        value = str(getattr(obj, "external_url", "") or "").strip()
+        if not value:
+            return "-"
+        if value.lower().startswith("https://"):
+            return format_html(
+                '<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>',
+                value, value,
+            )
+        return value
 
 
 class MonthlyRiskReportGroupFilter(admin.SimpleListFilter):
@@ -2223,7 +2300,10 @@ class MonthlyRiskReportAdmin(admin.ModelAdmin):
                 instance.uploaded_by = request.user
             instance.save()
         for instance in formset.deleted_objects:
-            instance.delete()
+            if isinstance(instance, MonthlyRiskReportEvidence):
+                instance.delete(actor=request.user)
+            else:
+                instance.delete()
         formset.save_m2m()
 
     @admin.display(description="Import Excel")
