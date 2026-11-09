@@ -42,6 +42,8 @@ class AttachmentInline(admin.TabularInline):
         return request.user.has_perm(f"smt.view_{obj._meta.model_name}") or request.user.has_perm(f"smt.change_{obj._meta.model_name}") if obj else True
 
     def has_change_permission(self, request, obj=None):
+        if obj and obj.status in {"active", "retired"}:
+            return False
         return request.user.has_perm(f"smt.change_{obj._meta.model_name}") if obj else False
 
     def has_add_permission(self, request, obj=None):
