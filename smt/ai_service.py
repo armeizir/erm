@@ -168,9 +168,20 @@ def review(document, fields):
     except error.HTTPError as exc:
         if exc.code in {401, 403}:raise AIReviewError('Akses API ditolak. Periksa konfigurasi key dan model.') from None
         if exc.code == 429:raise AIReviewError('Batas penggunaan API tercapai. Periksa kuota atau coba lagi nanti.') from None
-        raise AIReviewError('Layanan AI tidak tersedia. Tidak ada perubahan dokumen.') from None
-    except (error.URLError, socket.timeout, TimeoutError, OSError):
-        raise AIReviewError('Koneksi AI gagal atau melewati batas waktu. Tidak ada perubahan dokumen.') from None
+        if exc.code == 503:
+            raise AIReviewError('Gemini/layanan AI sementara tidak tersedia (HTTP 503). Coba lagi nanti. Tidak ada perubahan dokumen.') from None
+        raise AIReviewError('Layanan AI gagal (HTTP ' + str(exc.code) + '). Tidak ada perubahan dokumen.') from None
+    except (socket.timeout, TimeoutError):
+        raise AIReviewError('Permintaan AI melewati batas waktu. Tidak ada perubahan dokumen.') from None
+    except error.URLError as exc:
+        reason = exc.reason
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            message = 'Permintaan AI melewati batas waktu.'
+        else:
+            message = 'Koneksi ke AI gagal (' + type(reason).__name__ + ').'
+        raise AIReviewError(message + ' Tidak ada perubahan dokumen.') from None
+    except OSError as exc:
+        raise AIReviewError('Koneksi ke AI gagal (' + type(exc).__name__ + '). Tidak ada perubahan dokumen.') from None
     except (ValueError, KeyError, TypeError, AttributeError):
         raise AIReviewError('Respons AI tidak valid. Tidak ada perubahan dokumen.') from None
 
