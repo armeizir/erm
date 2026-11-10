@@ -241,8 +241,28 @@ def evaluate_kri_threshold(risk_event, actual_value):
     if direction not in {"higher_better", "lower_better"}:
         raise ValidationError("Arah threshold KRI belum dikonfigurasi. Hubungi administrator.")
     unit = (risk_event.unit_satuan_kri or "").strip().casefold()
-    if unit in {"%", "persen", "percent", "percentage"} and not Decimal("0") <= value <= Decimal("100"):
-        raise ValidationError("Nilai realisasi KRI dalam persen harus antara 0 sampai 100.")
+    # BEGIN KRI ACHIEVEMENT ABOVE 100
+    if not value.is_finite():
+        raise ValidationError("Nilai realisasi KRI harus berupa angka terbatas.")
+
+    if unit in {"%", "persen", "percent", "percentage"}:
+        def normalized_threshold(expression):
+            return re.sub(r"\s+", "", str(expression or "")).replace("%", "")
+
+        achievement_percent = (
+            direction == "higher_better"
+            and normalized_threshold(risk_event.threshold_aman) == ">100"
+            and normalized_threshold(risk_event.threshold_hati_hati) in {"100", "=100"}
+            and normalized_threshold(risk_event.threshold_bahaya) == "<100"
+        )
+        if value < Decimal("0") or (
+            value > Decimal("100") and not achievement_percent
+        ):
+            raise ValidationError(
+                "Nilai realisasi KRI persen harus 0 sampai 100, kecuali "
+                "KRI pencapaian dengan threshold >100 / 100 / <100."
+            )
+    # END KRI ACHIEVEMENT ABOVE 100
 
     configured = (
         ("green", risk_event.threshold_aman),

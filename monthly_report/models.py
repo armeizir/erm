@@ -1156,8 +1156,51 @@ class MonthlyRiskReportEvidence(TimeStampedModel):
                 self.file_size = self.document.size
             super().save(*args, **kwargs)
 
-    def delete(self, *args, **kwargs):
-        raise ValidationError("Eviden arsip tidak dihapus melalui aplikasi; unggah versi pengganti.")
+    def delete(self, *args, actor=None, **kwargs):
+        from django.core.exceptions import PermissionDenied, ValidationError
+        from django.db import transaction
+        from django.contrib.admin.models import LogEntry, DELETION
+        from django.contrib.contenttypes.models import ContentType
+        import json
+
+        if not actor or not actor.is_active or not actor.is_staff:
+            raise PermissionDenied("Penghapusan memerlukan pengguna berwenang.")
+
+        with transaction.atomic():
+            report = MonthlyRiskReport.objects.select_for_update().get(
+                pk=self.report_id
+            )
+            current = type(self).objects.select_for_update().get(pk=self.pk)
+            if report.is_locked or report.status not in {"draft", "revision"}:
+                raise ValidationError(
+                    "Eviden hanya dapat dihapus saat Draft/Revisi."
+                )
+            if not (
+                actor.is_superuser or current.uploaded_by_id == actor.pk
+            ):
+                raise PermissionDenied("Anda hanya dapat menghapus eviden sendiri.")
+            if current.new_versions.exists():
+                raise ValidationError(
+                    "Eviden sudah menjadi referensi versi lain dan tidak dapat dihapus."
+                )
+
+            LogEntry.objects.create(
+                user_id=actor.pk,
+                content_type=ContentType.objects.get_for_model(type(self)),
+                object_id=str(current.pk),
+                object_repr=str(current)[:200],
+                action_flag=DELETION,
+                change_message=json.dumps({
+                    "action": "delete_draft_evidence",
+                    "report_id": report.pk,
+                    "title": current.title,
+                    "document": current.document.name,
+                    "sha256": current.sha256,
+                    "external_url": current.external_url,
+                }),
+            )
+            # Hapus catatan aktif; file arsip tidak dihapus dari storage.
+            return super().delete(*args, **kwargs)
 
     def __str__(self):
         return f"{self.report} - {self.title}"
