@@ -3031,13 +3031,10 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             "realisasi_skala_dampak",
             "realisasi_skala_probabilitas",
         ):
-            risk_number = str(item.risk_event.no_risiko)
-            inherent_dampak_id = getattr(
-                item.risk_event, f"{inherent_dampak_field}_id"
-            )
-            inherent_probabilitas_id = getattr(
-                item.risk_event, f"{inherent_probabilitas_field}_id"
-            )
+            profile = item.profile
+            risk_number = str(profile.no_risiko)
+            inherent_dampak_id = getattr(profile, f"{inherent_dampak_field}_id")
+            inherent_probabilitas_id = getattr(profile, f"{inherent_probabilitas_field}_id")
             if inherent_dampak_id and inherent_probabilitas_id:
                 inherent_points.setdefault(
                     (inherent_dampak_id, inherent_probabilitas_id),
@@ -3194,7 +3191,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
                     raise ValueError("Nilai progress tidak valid.")
                 progress_sum += progress_value
                 progress_count += 1
-            risk = item.risk_event
+            risk = item.profile
             sum_values = {
                 "target_impact": getattr(risk, f"nilai_dampak_q{quarter}", None),
                 "target_exposure": getattr(risk, f"eksposur_risiko_q{quarter}", None),

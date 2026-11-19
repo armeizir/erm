@@ -167,6 +167,11 @@ def _ordered_items(report):
     )
 
 
+def _profile(item):
+    # Approved reports show the values frozen at approval (see MonthlyRiskReportItem.profile).
+    return getattr(item, "profile", item.risk_event)
+
+
 def _item_completeness(item):
     field_names = (
         "realisasi_asumsi_dampak",
@@ -260,7 +265,7 @@ def _fill_iiia(workbook, report, items, representative_by_quarter):
     for offset, (risk_number, current_item) in enumerate(representatives.items()):
         row = data_start + offset
         _copy_row_style(ws, data_start, row, 2, 59)
-        risk = current_item.risk_event
+        risk = _profile(current_item)
         target_quarter = report_quarter
 
         ws.cell(row, 2, _integer(risk_number))
@@ -323,7 +328,7 @@ def _fill_iiib(workbook, report, items, items_by_month, items_by_quarter):
     for offset, item in enumerate(items):
         row = data_start + offset
         _copy_row_style(ws, data_start, row, 2, 54)
-        risk = item.risk_event
+        risk = _profile(item)
         risk_number = risk.no_risiko or risk.no_item
 
         ws.cell(row, 2, _integer(risk_number))
@@ -472,7 +477,7 @@ def _plot_iiic_heatmap(ws, representatives, quarter):
     markers = defaultdict(lambda: {"inherent": [], "residual": []})
 
     for risk_number, item in representatives.items():
-        risk = item.risk_event
+        risk = _profile(item)
         display_number = _integer(risk_number)
         if display_number in (None, ""):
             continue
@@ -531,7 +536,7 @@ def _fill_iiic(workbook, report, items):
         if offset >= 30:
             break
         row = 8 + offset
-        risk = item.risk_event
+        risk = _profile(item)
         ws.cell(row, 31, _integer(risk_number))  # AE
         ws.cell(row, 32, _safe_text(risk.peristiwa_risiko))  # AF
         ws.cell(row, 33, _scale_value(getattr(risk, f"skala_dampak_q{quarter}", None)))

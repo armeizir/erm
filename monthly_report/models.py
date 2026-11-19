@@ -1,3 +1,7 @@
+import json
+
+from django.core.serializers.json import DjangoJSONEncoder
+
 from .evidence_storage import private_evidence_storage, evidence_upload_path, validate_evidence_file
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -58,6 +62,38 @@ def monthly_report_evidence_path(instance, filename):
     )
     clean_name = get_valid_filename(Path(filename).name)
     return f"laporan-risiko/{year}/{unit}/{month:02d}/report-{report.pk}/{uuid4().hex}_{clean_name}"
+
+
+# Statuses whose output must show the values fixed at approval.
+FROZEN_STATUSES = {"approved", "locked"}
+
+
+class FrozenProfile:
+    """Read-only stand-in for a ReAssessmentItem: values frozen at approval first,
+    the live row only for anything that was not frozen."""
+
+    COMPUTED = ("kode_penyebab_risiko", "pic_display")  # properties the renderers read
+
+    def __init__(self, risk, snapshot):
+        self.__dict__.update(
+            _risk=risk,
+            _snapshot=snapshot,
+            _fields={f.attname: f for f in risk._meta.concrete_fields},
+        )
+
+    def __getattr__(self, name):
+        snapshot, fields = self.__dict__["_snapshot"], self.__dict__["_fields"]
+        if name in snapshot:
+            value, field = snapshot[name], fields.get(name)
+            return field.to_python(value) if field is not None and value is not None else value
+        fk = fields.get(f"{name}_id")
+        if fk is not None and f"{name}_id" in snapshot:
+            pk = snapshot[f"{name}_id"]
+            return fk.related_model._default_manager.filter(pk=pk).first() if pk else None
+        if name.startswith("get_") and name.endswith("_display") and name[4:-8] in snapshot:
+            value = snapshot[name[4:-8]]
+            return lambda: dict(fields[name[4:-8]].flatchoices).get(value, value)
+        return getattr(self.__dict__["_risk"], name)
 
 
 class MonthlyRiskReport(TimeStampedModel):
@@ -229,7 +265,23 @@ class MonthlyRiskReport(TimeStampedModel):
                         | {"kontrak_manajemen"}
                     )
 
+        previous_status = None
+        if self.pk:
+            previous_status = (
+                type(self).objects.filter(pk=self.pk).values_list("status", flat=True).first()
+            )
         super().save(*args, **kwargs)
+        # approved -> locked keeps the snapshot; leaving both releases it.
+        if self.status in FROZEN_STATUSES and previous_status not in FROZEN_STATUSES:
+            self.freeze_profile_snapshots()
+        elif previous_status in FROZEN_STATUSES and self.status not in FROZEN_STATUSES:
+            self.items.update(profile_snapshot=None)
+
+    def freeze_profile_snapshots(self):
+        rows = list(self.items.select_related("risk_event__summary__unit_bisnis"))
+        for row in rows:
+            row.freeze_profile()
+        MonthlyRiskReportItem.objects.bulk_update(rows, ["profile_snapshot"])
 
     def profile_items_queryset(self):
         if not self.reassessment_id:
@@ -292,6 +344,20 @@ class MonthlyRiskReportItem(TimeStampedModel):
     km_item = models.ForeignKey(
         ItemKontrakManajemen, on_delete=models.PROTECT, null=True, blank=True
     )
+    profile_snapshot = models.JSONField(null=True, blank=True, editable=False)
+
+    def freeze_profile(self):
+        risk = self.risk_event
+        values = {f.attname: f.value_from_object(risk) for f in risk._meta.concrete_fields}
+        values.update({name: getattr(risk, name, None) for name in FrozenProfile.COMPUTED})
+        self.profile_snapshot = json.loads(json.dumps(values, cls=DjangoJSONEncoder))
+
+    @property
+    def profile(self):
+        """What the report shows: the copy fixed at approval, else the live profile row."""
+        if self.profile_snapshot is None or self.report.status not in FROZEN_STATUSES:
+            return self.risk_event
+        return FrozenProfile(self.risk_event, self.profile_snapshot)
 
     inherent_skala_dampak = models.ForeignKey(
         SkalaDampak, on_delete=models.PROTECT, null=True, blank=True, related_name="+"

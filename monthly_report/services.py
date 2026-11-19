@@ -167,7 +167,7 @@ def duplicate_approved_report_to_next_month(source_report, user):
     for source_item in source.items.select_related("km_alignment"):
         values = _copy_concrete_fields(
             source_item,
-            {"report", "created_at", "updated_at"},
+            {"report", "created_at", "updated_at", "profile_snapshot"},
         )
         values["risk_event_id"] = risk_for_report(source_item.risk_event, target).pk
         # Salin snapshot tanpa menghitung ulang nilai melalui save().
