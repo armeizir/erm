@@ -4,6 +4,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.test import RequestFactory, TestCase, override_settings
 
 from icofr.admin import (
@@ -334,3 +335,40 @@ class PrivateFilesTests(SecurityBase):
         self.assertEqual(b"".join(r.streaming_content), b"wb")
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(reverse("risk_admin:icofr_rcm_batch_download", args=[batch.pk])).status_code, 403)
+
+
+class CSAModelGuardTests(SecurityBase):
+    def _submitted(self, result):
+        distribute_schedule_stage(self.schedule, ICoFRStage.LINE1, user=self.admin_user)
+        csa = CSAAssessment.objects.get()
+        CSAAssessment.objects.filter(pk=csa.pk).update(status=CSAAssessment.Status.SUBMITTED, result=result)
+        csa.refresh_from_db()
+        return csa
+
+    def test_approve_refuses_non_tat_without_samples(self):
+        csa = self._submitted(CSAAssessment.Result.EFFECTIVE)
+        with self.assertRaises(ValidationError):
+            csa.approve(self.reviewer)
+        csa.refresh_from_db()
+        self.assertEqual(csa.status, CSAAssessment.Status.SUBMITTED)
+        CSASample.objects.create(assessment=csa, description="s")
+        csa.approve(self.reviewer)
+        self.assertEqual(csa.status, CSAAssessment.Status.APPROVED)
+
+    def test_approve_tat_without_samples_still_works(self):
+        csa = self._submitted(CSAAssessment.Result.TAT)
+        csa.approve(self.reviewer)
+        self.assertEqual(csa.status, CSAAssessment.Status.APPROVED)
+
+    def test_sample_delete_refused_for_submitted_and_approved(self):
+        csa = self._submitted(CSAAssessment.Result.EFFECTIVE)
+        sample = CSASample.objects.create(assessment=csa, description="s")
+        for status in (CSAAssessment.Status.SUBMITTED, CSAAssessment.Status.APPROVED):
+            CSAAssessment.objects.filter(pk=csa.pk).update(status=status)
+            sample = CSASample.objects.get(pk=sample.pk)
+            with self.assertRaises(ValidationError), transaction.atomic():
+                sample.delete()
+            self.assertTrue(CSASample.objects.filter(pk=sample.pk).exists())
+        CSAAssessment.objects.filter(pk=csa.pk).update(status=CSAAssessment.Status.DRAFT)
+        CSASample.objects.get(pk=sample.pk).delete()
+        self.assertFalse(CSASample.objects.filter(pk=sample.pk).exists())

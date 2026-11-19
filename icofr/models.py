@@ -3,6 +3,8 @@ from __future__ import annotations
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 from monthly_report.evidence_storage import private_evidence_storage, validate_evidence_file
@@ -1019,6 +1021,8 @@ class CSAAssessment(TimeStampedModel):
         if self.status != self.Status.SUBMITTED:
             raise ValidationError("Hanya CSA yang sudah dikirim yang dapat disetujui.")
         self._validate_reviewer(user)
+        if self.result != self.Result.TAT and not self.samples.exists():
+            raise ValidationError("CSA Efektif/Tidak Efektif wajib mempunyai minimal satu sampel transaksi.")
         self.status = self.Status.APPROVED
         self.reviewed_by = user
         self.reviewed_at = timezone.now()
@@ -1224,3 +1228,9 @@ class CSAEvidence(TimeStampedModel):
 
     def __str__(self):
         return self.description or self.file.name
+
+
+@receiver(pre_delete, sender=CSASample)
+def _refuse_sample_delete_after_submit(sender, instance, **kwargs):
+    if instance.assessment.status in {CSAAssessment.Status.SUBMITTED, CSAAssessment.Status.APPROVED}:
+        raise ValidationError("Sampel CSA yang sudah dikirim atau disetujui tidak dapat dihapus.")
