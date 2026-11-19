@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import migrations
 
 
@@ -19,10 +20,14 @@ def grant_add_to_change_holders(apps, schema_editor):
         return  # fresh database: no group can hold the permission yet
     for group in Group.objects.filter(permissions=change):
         group.permissions.add(add)
+    User = apps.get_model(*settings.AUTH_USER_MODEL.split("."))
+    for user in User.objects.filter(user_permissions=change):
+        user.user_permissions.add(add)
 
 
 class Migration(migrations.Migration):
     dependencies = [
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
         ("auth", "0012_alter_user_first_name_max_length"),
         ("corporate_risk", "0023_ai_insight_context_and_decision_draft"),
     ]

@@ -99,6 +99,21 @@ class GrantAddMigrationTests(TestCase):
         self.assertIn(add, holder.permissions.all())
         self.assertNotIn(add, other.permissions.all())
 
+    def test_direct_change_holders_get_add_permission(self):
+        import importlib
+        from django.apps import apps
+
+        mod = importlib.import_module(
+            "corporate_risk.migrations.0024_grant_add_multimetric_to_change_groups")
+        change = Permission.objects.get(codename="change_multimetricmontecarloresult")
+        add = Permission.objects.get(codename="add_multimetricmontecarloresult")
+        holder = User.objects.create_user("direct", is_staff=True)
+        other = User.objects.create_user("plain", is_staff=True)
+        holder.user_permissions.add(change)
+        mod.grant_add_to_change_holders(apps, None)
+        self.assertIn(add, holder.user_permissions.all())
+        self.assertNotIn(add, other.user_permissions.all())
+
 
 class SnapshotEscapingTests(MultiMetricAdminFixtureMixin, TestCase):
     NAME = "<img src=x onerror=1>"
