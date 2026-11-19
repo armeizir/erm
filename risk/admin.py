@@ -3683,7 +3683,7 @@ class ReAssessmentItemInline(QuarterlyRiskLevelDisplayMixin, admin.TabularInline
             )
             items = ItemKontrakManajemen.objects.all()
             summaries = ReAssessmentSummary.objects.all()
-            if not request.user.is_superuser:
+            if not (request.user.is_superuser or is_risk_admin(request.user)):
                 units = assigned_unit_businesses_for_user(request.user)
                 items = items.filter(kontrak__unit_bisnis__in=units)
                 summaries = summaries.filter(unit_bisnis__in=units)
@@ -4676,7 +4676,7 @@ class ReAssessmentItemAdmin(QuarterlyRiskLevelDisplayMixin, admin.ModelAdmin):
 
         if db_field.name == "km_item":
             items = ItemKontrakManajemen.objects.all()
-            if not request.user.is_superuser:
+            if not (request.user.is_superuser or is_risk_admin(request.user)):
                 items = items.filter(
                     kontrak__unit_bisnis__in=assigned_unit_businesses_for_user(request.user)
                 )

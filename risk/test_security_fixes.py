@@ -420,3 +420,44 @@ class KMPdfButtonRouteTests(TestCase):
             )
             html = str(ma.km_pdf_button(rkm))
             self.assertIn(f"/admin/risk/{route}/{km.pk}/pdf/", html)
+
+
+class ReAssessmentKMItemRiskAdminTests(ReAssessmentKMItemScopeTests):
+    def test_risk_admin_keeps_all_km_item_choices(self):
+        from risk.models import ReAssessmentItem
+
+        ra_admin = Group.objects.create(name="Risk Admin")
+        user = User.objects.create_user("ra", password="x", is_staff=True)
+        user.groups.add(ra_admin)
+        both = {self.items["a"].pk, self.items["b"].pk}
+        for admin_obj in (
+            risk_admin_site._registry[ReAssessmentSummary].inlines[0](ReAssessmentSummary, risk_admin_site),
+            risk_admin_site._registry[ReAssessmentItem],
+        ):
+            self.assertEqual(self._choices(admin_obj, user), both)
+
+    def test_item_admin_object_id_branch_scoped(self):
+        from types import SimpleNamespace
+
+        from risk.models import ReAssessmentItem
+
+        ra_item_b = ReAssessmentItem.objects.create(
+            summary=self.profiles["b"], no_item=1, km_item=self.items["b"], no_risiko=1,
+            peristiwa_risiko="R", deskripsi_peristiwa_risiko="D",
+        )
+        ra_item_a = ReAssessmentItem.objects.create(
+            summary=self.profiles["a"], no_item=1, km_item=self.items["a"], no_risiko=1,
+            peristiwa_risiko="R", deskripsi_peristiwa_risiko="D",
+        )
+        ma = risk_admin_site._registry[ReAssessmentItem]
+        field = ReAssessmentItem._meta.get_field("km_item")
+        for obj, expected in ((ra_item_a, {self.items["a"].pk}), (ra_item_b, set())):
+            request = RequestFactory().get("/")
+            request.user = self.user
+            request.resolver_match = SimpleNamespace(kwargs={"object_id": str(obj.pk)})
+            ff = ma.formfield_for_foreignkey(field, request)
+            self.assertEqual(set(ff.queryset.values_list("pk", flat=True)), expected)
+        request.user = self.su
+        request.resolver_match = SimpleNamespace(kwargs={"object_id": str(ra_item_b.pk)})
+        ff = ma.formfield_for_foreignkey(field, request)
+        self.assertEqual(set(ff.queryset.values_list("pk", flat=True)), {self.items["b"].pk})
