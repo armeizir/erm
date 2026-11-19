@@ -56,13 +56,6 @@ class KPMRAdminScopeTests(TestCase):
             self.assertFalse(ma.has_delete_permission(self._req(self.user), self.rows["b"][key]))
             su_ids = set(ma.get_queryset(self._req(self.su)).values_list("pk", flat=True))
             self.assertEqual(su_ids, {self.rows["a"][key].pk, self.rows["b"][key].pk})
-        ma = KPMRItemAdmin(KPMRItem, risk_admin_site)
-        self.assertEqual(ma.get_queryset(self._req(self.user)).count(), 0)
-        self.assertEqual(ma.get_queryset(self._req(self.su)).count(), 0)
-        item_b = KPMRItem(summary=self.rows["b"]["summary"])
-        self.assertFalse(ma.has_view_permission(self._req(self.user), item_b))
-        self.assertTrue(ma.has_view_permission(self._req(self.su), item_b))
-
         # change views through the real routes
         self.client.force_login(self.user)
         for name, key in (("kpmrsummary", "summary"), ("kpmrperiode", "periode")):
@@ -90,6 +83,90 @@ class KPMRAdminScopeTests(TestCase):
             KPMRSummary._meta.get_field("unit_bisnis"), self._req(self.su)
         )
         self.assertEqual(ff.queryset.count(), 2)
+
+
+class KPMRAllAdminsScopeTests(TestCase):
+    def setUp(self):
+        from risk.models import (
+            ItemKontrakManajemen,
+            KPMRIndikatorResmi,
+            KPMRSubIndikatorResmi,
+            MasterBagianKM,
+            MasterTemplateKM,
+            ReAssessmentItem,
+        )
+
+        template = MasterTemplateKM.objects.create(tahun=2026, nama="T")
+        master = MasterBagianKM.objects.create(template=template, kode_bagian="A", nama_bagian="K", urutan=1)
+        self.unit_a = Group.objects.create(name="BID ALPHA")
+        self.unit_b = Group.objects.create(name="BID BETA")
+        self.rows = {}
+        for key, unit in (("a", self.unit_a), ("b", self.unit_b)):
+            km = KontrakManajemen.objects.create(judul=f"KM {key}", tahun=2026, unit_bisnis=unit)
+            km_item = ItemKontrakManajemen.objects.create(
+                kontrak=km, master_bagian=master, no_urut=1, indikator_kinerja_kunci="K"
+            )
+            ra = ReAssessmentSummary.objects.create(
+                judul=f"RA {key}", tahun=2026, unit_bisnis=unit, kontrak_manajemen=km
+            )
+            ra_item = ReAssessmentItem.objects.create(
+                summary=ra, no_item=1, km_item=km_item, no_risiko=1,
+                peristiwa_risiko="R", deskripsi_peristiwa_risiko="D",
+            )
+            summary = KPMRSummary.objects.create(judul=f"K {key}", tahun=2026, unit_bisnis=unit, reassessment=ra)
+            item = KPMRItem.objects.filter(summary=summary).first() or KPMRItem.objects.create(
+                summary=summary, no_item=1, reassessment_item=ra_item
+            )
+            periode = KPMRPeriode.objects.create(tahun=2026, triwulan=1, unit_bisnis=unit)
+            ind = KPMRIndikatorResmi.objects.create(periode=periode, kode="I1", nama="I", bobot=10)
+            sub = KPMRSubIndikatorResmi.objects.create(indikator=ind, kode="IDENTIFIKASI", nama="S", bobot=10)
+            self.rows[key] = {
+                KPMRSummary: summary, KPMRItem: item, KPMRPeriode: periode,
+                KPMRIndikatorResmi: ind, KPMRSubIndikatorResmi: sub,
+                ReAssessmentSummary: ra,
+            }
+        self.user = User.objects.create_user("u.a", password="x", is_staff=True)
+        self.user.groups.add(self.unit_a)
+        self.su = User.objects.create_superuser("root", "r@example.com", "x")
+        self.KPMRIndikatorResmi, self.KPMRSubIndikatorResmi = KPMRIndikatorResmi, KPMRSubIndikatorResmi
+
+    def _req(self, user):
+        request = RequestFactory().get("/admin/")
+        request.user = user
+        return request
+
+    def _admin(self, model):
+        return KPMRItemAdmin(KPMRItem, risk_admin_site) if model is KPMRItem else risk_admin_site._registry[model]
+
+    def test_all_kpmr_admins_exact_id_sets(self):
+        for model in (KPMRSummary, KPMRItem, KPMRPeriode, self.KPMRIndikatorResmi, self.KPMRSubIndikatorResmi):
+            a, b = self.rows["a"][model], self.rows["b"][model]
+            ma = self._admin(model)
+            self.assertEqual(set(ma.get_queryset(self._req(self.user)).values_list("pk", flat=True)), {a.pk}, model)
+            self.assertEqual(
+                set(ma.get_queryset(self._req(self.su)).values_list("pk", flat=True)), {a.pk, b.pk}, model
+            )
+            self.assertTrue(ma.has_view_permission(self._req(self.su), b))
+
+    def test_every_editable_fk_choice_excludes_other_unit(self):
+        from django.db.models import ForeignKey
+
+        for model in (KPMRSummary, KPMRItem, KPMRPeriode, self.KPMRIndikatorResmi, self.KPMRSubIndikatorResmi):
+            ma = self._admin(model)
+            req = self._req(self.user)
+            editable = set(ma.get_fields(req)) - set(ma.get_readonly_fields(req))
+            for field in model._meta.get_fields():
+                if not isinstance(field, ForeignKey) or field.name not in editable:
+                    continue
+                ff = ma.formfield_for_foreignkey(field, req)
+                target = field.related_model
+                other = self.rows["b"].get(target) or (self.unit_b if target is Group else None)
+                self.assertIsNotNone(other, f"{model.__name__}.{field.name}")
+                self.assertNotIn(other.pk, set(ff.queryset.values_list("pk", flat=True)), f"{model.__name__}.{field.name}")
+                self.assertIn(
+                    ma.formfield_for_foreignkey(field, self._req(self.su)).queryset.filter(pk=other.pk).exists(),
+                    (True,),
+                )
 
 
 class OfficialKPMRReadOnlyTests(TestCase):
