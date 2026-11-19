@@ -1,6 +1,7 @@
 import json
 from django import forms
 from django.contrib import admin, messages
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import HttpResponse
@@ -80,6 +81,13 @@ def format_month_year_id(value):
     if not value:
         return ""
     return f"{MONTH_NAMES_ID.get(value.month, value.strftime('%B'))} {value.year}"
+
+
+AI_INSIGHT_COOLDOWN = 60  # ponytail: per-user cooldown; add a daily cap if spend still matters
+
+
+def _charge_ai_insight(user):
+    return cache.add(f"corp-ai-insight:{user.pk}", True, timeout=AI_INSIGHT_COOLDOWN)
 
 
 class MonteCarloDistributionRecommendationForm(forms.Form):
@@ -1717,6 +1725,13 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
         ).first()
 
         if request.method == "POST":
+            if not _charge_ai_insight(request.user):
+                self.message_user(
+                    request,
+                    "Tunggu 60 detik sebelum generate AI Insight lagi.",
+                    level=messages.WARNING,
+                )
+                return redirect(change_url)
             user_context = (request.POST.get("user_context") or "").strip()[:5000]
             try:
                 insight = generate_rule_based_ai_insight_for_multi_metric_result(
@@ -2696,6 +2711,8 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
         obj._state.adding = False
 
         def generate_insight_after_commit():
+            if not _charge_ai_insight(request.user):
+                return  # budget spent; the explicit Generate button stays available later
             try:
                 insight = generate_rule_based_ai_insight_for_multi_metric_result(result)
                 self.message_user(

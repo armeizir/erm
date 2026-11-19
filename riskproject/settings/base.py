@@ -168,3 +168,6 @@ SECURE_REFERRER_POLICY = "same-origin"
 
 # SMT — Sistem Manajemen Terintegrasi
 INSTALLED_APPS += ["smt.apps.SMTConfig"]
+
+# Shared by every gunicorn worker so per-user AI budgets hold (run: manage.py createcachetable).
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "prisma_cache"}}

@@ -157,3 +157,34 @@ class SnapshotEscapingTests(MultiMetricAdminFixtureMixin, TestCase):
         self.assertNotIn("&amp;amp;", snap)
         self.assertIn("&lt;img", outputs["mitigation_recommendation_html"])
         self.assertIn("&lt;img", outputs["executive_summary_html"])
+
+
+class AIInsightBudgetTests(MultiMetricAdminFixtureMixin, TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    @patch("corporate_risk.admin.generate_rule_based_ai_insight_for_multi_metric_result")
+    def test_ai_insight_budget_shared_across_workers(self, provider):
+        from django.conf import settings
+        from django.core.cache import cache
+
+        self.assertEqual(
+            settings.CACHES["default"]["BACKEND"],
+            "django.core.cache.backends.db.DatabaseCache",
+        )
+        provider.return_value.pk = 1
+        url = reverse("risk_admin:corporate_risk_generate_ai_insight_multi_metric",
+                      args=[self.result.pk])
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.post(url, {}).status_code, 302)
+        provider.assert_called_once()
+        # A second worker has no shared memory with the first: the budget is
+        # visible only through the configured cache backend.
+        self.assertFalse(cache.add(f"corp-ai-insight:{self.superuser.pk}", True, timeout=60))
+        response = self.client.post(url, {})
+        provider.assert_called_once()
+        self.assertEqual(response.status_code, 302)
+        from django.contrib.messages import get_messages
+        self.assertIn("Tunggu 60 detik",
+                      [str(m) for m in get_messages(response.wsgi_request)][-1])
