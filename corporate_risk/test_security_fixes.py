@@ -70,3 +70,30 @@ class MultiMetricPermissionTests(MultiMetricAdminFixtureMixin, TestCase):
         self.client.force_login(self._staff("editor", "change_multimetricmontecarloresult"))
         self.assertEqual(self.client.post(url, {}).status_code, 302)
         provider.assert_called_once()
+
+    def test_add_requires_model_permission(self):
+        url = self._url("add")
+        self.client.force_login(self._staff("noperm"))
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+        self.client.force_login(self._staff("adder", "add_multimetricmontecarloresult"))
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class GrantAddMigrationTests(TestCase):
+    def test_change_holder_groups_get_add_permission(self):
+        import importlib
+        from django.apps import apps
+        from django.contrib.auth.models import Group
+
+        mod = importlib.import_module(
+            "corporate_risk.migrations.0024_grant_add_multimetric_to_change_groups")
+        change = Permission.objects.get(codename="change_multimetricmontecarloresult")
+        add = Permission.objects.get(codename="add_multimetricmontecarloresult")
+        holder, other = Group.objects.create(name="h"), Group.objects.create(name="o")
+        holder.permissions.add(change)
+        mod.grant_add_to_change_holders(apps, None)
+        self.assertIn(add, holder.permissions.all())
+        self.assertNotIn(add, other.permissions.all())

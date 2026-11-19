@@ -1534,9 +1534,6 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
         }),
     )
 
-    def has_add_permission(self, request):
-        return True
-
     def get_urls(self):
         custom_urls = [
             path(
