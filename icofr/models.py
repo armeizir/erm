@@ -3,7 +3,11 @@ from __future__ import annotations
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 from django.utils import timezone
+
+from monthly_report.evidence_storage import private_evidence_storage, validate_evidence_file
 
 
 class TimeStampedModel(models.Model):
@@ -328,7 +332,10 @@ class RCMImportBatch(TimeStampedModel):
         IMPORTED = "IMPORTED", "Imported"
         FAILED = "FAILED", "Failed"
 
-    upload = models.FileField(upload_to="icofr/import_staging/%Y/%m/", verbose_name="File RCM")
+    upload = models.FileField(
+        upload_to="icofr/import_staging/%Y/%m/", storage=private_evidence_storage,
+        validators=[validate_evidence_file], verbose_name="File RCM",
+    )
     original_filename = models.CharField(max_length=255)
     source_sha256 = models.CharField(max_length=64, blank=True, db_index=True)
     detected_type = models.CharField(max_length=10, choices=RCMType.choices, blank=True)
@@ -722,7 +729,10 @@ class QuestionnaireSubmission(TimeStampedModel):
             if answer.answer and not answer.change_description.strip():
                 raise ValidationError("Setiap jawaban 'Ya' wajib mempunyai deskripsi perubahan.")
 
+    @transaction.atomic
     def submit(self):
+        if self.status not in {self.Status.READY, self.Status.DRAFT, self.Status.REJECTED}:
+            raise ValidationError("Kuesioner hanya dapat dikirim dari status Ready, Draft, atau Rejected.")
         self.validate_ready_to_submit()
         self.status = self.Status.REQUESTED if self.has_change else self.Status.FINISH
         self.submitted_at = timezone.now()
@@ -791,7 +801,10 @@ class QuestionnaireEvidence(TimeStampedModel):
         on_delete=models.CASCADE,
         related_name="evidences",
     )
-    file = models.FileField(upload_to="icofr/questionnaire/%Y/%m/", verbose_name="Dokumen Pendukung")
+    file = models.FileField(
+        upload_to="icofr/questionnaire/%Y/%m/", storage=private_evidence_storage,
+        validators=[validate_evidence_file], verbose_name="Dokumen Pendukung",
+    )
     description = models.CharField(max_length=255, blank=True, verbose_name="Keterangan")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1008,6 +1021,8 @@ class CSAAssessment(TimeStampedModel):
         if self.status != self.Status.SUBMITTED:
             raise ValidationError("Hanya CSA yang sudah dikirim yang dapat disetujui.")
         self._validate_reviewer(user)
+        if self.result != self.Result.TAT and not self.samples.exists():
+            raise ValidationError("CSA Efektif/Tidak Efektif wajib mempunyai minimal satu sampel transaksi.")
         self.status = self.Status.APPROVED
         self.reviewed_by = user
         self.reviewed_at = timezone.now()
@@ -1182,7 +1197,10 @@ class CSAEvidence(TimeStampedModel):
         default=EvidenceType.SUPPORTING,
         verbose_name="Jenis Evidence",
     )
-    file = models.FileField(upload_to="icofr/csa/%Y/%m/", verbose_name="File")
+    file = models.FileField(
+        upload_to="icofr/csa/%Y/%m/", storage=private_evidence_storage,
+        validators=[validate_evidence_file], verbose_name="File",
+    )
     description = models.CharField(max_length=255, blank=True, verbose_name="Keterangan")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1210,3 +1228,9 @@ class CSAEvidence(TimeStampedModel):
 
     def __str__(self):
         return self.description or self.file.name
+
+
+@receiver(pre_delete, sender=CSASample)
+def _refuse_sample_delete_after_submit(sender, instance, **kwargs):
+    if instance.assessment.status in {CSAAssessment.Status.SUBMITTED, CSAAssessment.Status.APPROVED}:
+        raise ValidationError("Sampel CSA yang sudah dikirim atau disetujui tidak dapat dihapus.")
