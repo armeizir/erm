@@ -64,3 +64,34 @@ class AssignmentAdminScopeTests(TestCase):
         self.assertEqual(listed(root), {unit_a.pk, unit_b.pk})
         self.assertEqual(len(inline_rows(root, unit_b)), 1)
         self.assertEqual(listed(unscoped), {unit_a.pk, unit_b.pk})
+
+
+class RiskAdminAssignmentScopeTests(TestCase):
+    def test_risk_admin_in_bid_group_sees_full_list(self):
+        User = get_user_model()
+        alpha = Group.objects.create(name="BID ALPHA")
+        beta = Group.objects.create(name="BID BETA")
+        unit_a = OrganizationUnit.objects.create(code="ZZA", name="Alpha")
+        unit_b = OrganizationUnit.objects.create(code="ZZB", name="Beta")
+        OrganizationUnitAccessGroup.objects.create(organization_unit=unit_a, group=alpha)
+        OrganizationUnitAccessGroup.objects.create(organization_unit=unit_b, group=beta)
+        for name, unit in (("a", unit_a), ("b", unit_b)):
+            OrganizationUnitUserAssignment.objects.create(
+                user=User.objects.create_user(name), organization_unit=unit
+            )
+        perms = Permission.objects.filter(
+            content_type__app_label="masterdata",
+            codename__in=("view_organizationunituserassignment", "view_organizationunit"),
+        )
+        admin = User.objects.create_user("riskadmin", is_staff=True)
+        admin.groups.add(alpha, Group.objects.create(name="Risk Admin"))
+        admin.user_permissions.add(*perms)
+        self.client.force_login(admin)
+        response = self.client.get(
+            reverse("risk_admin:masterdata_organizationunituserassignment_changelist")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {a.organization_unit_id for a in response.context["cl"].result_list},
+            {unit_a.pk, unit_b.pk},
+        )
