@@ -2,7 +2,8 @@
 
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
+from django.http import HttpResponse
 from django.shortcuts import render
 
 from corporate_risk.models import MultiMetricMonteCarloResult
@@ -663,6 +664,7 @@ def _dynamic_dashboard_data(risk, year):
 
 
 @login_required
+@permission_required("risk.view_profilrisikokorporatitem", raise_exception=True)
 def executive_risk_v2_dashboard(request):
     base = (
         get_accessible_corporate_risk_items(request.user)
@@ -695,10 +697,10 @@ def executive_risk_v2_dashboard(request):
         selected = risks[0]
 
     if selected is None:
-        context = _dashboard_data()
-    else:
-        number = str(selected.no_risiko or selected.no_item or "").strip().lstrip("#")
-        context = _dynamic_dashboard_data(selected, selected_year)
+        # Empty state; never fall back to the bundled workbook figures.
+        return HttpResponse("Belum ada data profil risiko korporat.")
+    number = str(selected.no_risiko or selected.no_item or "").strip().lstrip("#")
+    context = _dynamic_dashboard_data(selected, selected_year)
 
     # WORST_CASE_DETAILS_V1
     if selected is not None:

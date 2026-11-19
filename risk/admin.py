@@ -101,7 +101,8 @@ from .models import (
     BagianKontrakManajemen,
 )
 from riskproject.admin_site import risk_admin_site
-from risk.access_policy import organizational_groups_for_user
+from risk.access_policy import KPMR_REVIEWER_GROUP, organizational_groups_for_user
+from risk.services.permissions import is_risk_admin
 from risk.services.risk_level import resolve_item_quarterly_risk_level
 from risk.services.pic import (
     assignment_label,
@@ -860,6 +861,8 @@ def _filter_operational_km_queryset(qs, request):
 
 @admin.register(KontrakManajemen)
 class KontrakManajemenAdmin(admin.ModelAdmin):
+    pdf_url_name = "risk_kontrakmanajemen_pdf"
+
     list_display = (
         "judul",
         "tahun",
@@ -1030,7 +1033,7 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
                 )
 
     def pdf_button(self, obj):
-        url = reverse("admin:risk_kontrakmanajemen_pdf", args=[obj.pk])
+        url = reverse(f"admin:{self.pdf_url_name}", args=[obj.pk])
         max_month = (
             RKMSummary.objects
             .filter(kontrak_manajemen=obj, tahun=obj.tahun)
@@ -1065,7 +1068,7 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
             path(
                 "<int:kontrak_id>/pdf/",
                 self.admin_site.admin_view(self.pdf_view),
-                name="risk_kontrakmanajemen_pdf",
+                name=self.pdf_url_name,
             ),
         ]
         return custom_urls + urls
@@ -1414,8 +1417,13 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
         ])
         return response
 
+    def _authorize_pdf(self, request, kontrak):
+        if not self.has_view_permission(request, kontrak):
+            raise PermissionDenied
+
     def pdf_view(self, request, kontrak_id):
         kontrak = get_object_or_404(KontrakManajemen, pk=kontrak_id)
+        self._authorize_pdf(request, kontrak)
         if not request.GET.get("bulan"):
             return self.contract_pdf_view(request, kontrak)
         rkm = self.rkm_laporan_km(kontrak, request)
@@ -2375,12 +2383,13 @@ class RKMSummaryAdmin(admin.ModelAdmin):
             return allowed
         return user_can_access_unit(request, obj.unit_bisnis_id)
 
-    @admin.action(description="Final/Sign RKM terpilih")
+    @admin.action(description="Final/Sign RKM terpilih", permissions=["change"])
     def finalize_sign_selected(self, request, queryset):
         accessible = queryset
         if not request.user.is_superuser:
             accessible = accessible.filter(unit_bisnis__in=assigned_unit_businesses_for_user(request.user))
-        updated = accessible.exclude(status="Final", status_pengajuan="Disetujui").update(
+        allowed_ids = [obj.pk for obj in accessible if self.has_change_permission(request, obj)]
+        updated = RKMSummary.objects.filter(pk__in=allowed_ids).exclude(status="Final", status_pengajuan="Disetujui").update(
             status="Final",
             status_pengajuan="Disetujui",
             tanggal_pengajuan=date.today(),
@@ -2412,7 +2421,11 @@ class RKMSummaryAdmin(admin.ModelAdmin):
     generate_button.short_description = "Generate"
 
     def km_pdf_button(self, obj):
-        url = reverse("admin:risk_kontrakmanajemen_pdf", args=[obj.kontrak_manajemen_id])
+        is_corporate = (
+            obj.kontrak_manajemen.unit_bisnis.name.lower() == _KM_CORPORATE_GROUP_NAME.lower()
+        )
+        name = "risk_kontrakmanajemenkorporat_pdf" if is_corporate else "risk_kontrakmanajemen_pdf"
+        url = reverse(f"admin:{name}", args=[obj.kontrak_manajemen_id])
         month_links = [
             (url, obj.tahun, month, month)
             for month in range(1, min(obj.bulan or 1, 12) + 1)
@@ -2451,26 +2464,36 @@ class RKMSummaryAdmin(admin.ModelAdmin):
         return "RKM masih dapat diedit sebelum status Final/Disetujui."
 
     def generate_items_view(self, request, rkm_id, *args, **kwargs):
-        rkm = get_object_or_404(RKMSummary, pk=rkm_id)
+        rkm = get_object_or_404(self.get_queryset(request), pk=rkm_id)
+        change_url = reverse("admin:risk_rkmsummary_change", args=[rkm.pk])
         if rkm.is_approved:
             self.message_user(
                 request,
                 "RKM sudah disetujui/final sehingga item tidak dapat digenerate ulang.",
                 level=messages.ERROR,
             )
-            change_url = reverse("admin:risk_rkmsummary_change", args=[rkm.pk])
             return redirect(change_url)
-        if not user_can_access_unit(request, rkm.unit_bisnis_id):
+        if not self.has_change_permission(request, rkm):
             raise PermissionDenied
+        if request.method != "POST":
+            # GET hanya menampilkan konfirmasi; perubahan data hanya lewat POST (CSRF).
+            return TemplateResponse(
+                request,
+                "admin/risk/rkmsummary/generate_items_confirm.html",
+                {
+                    **self.admin_site.each_context(request),
+                    "title": "Konfirmasi Generate Item RKM",
+                    "opts": self.model._meta,
+                    "rkm": rkm,
+                    "cancel_url": change_url,
+                },
+            )
         created_count = rkm.generate_items_from_km()
-
         self.message_user(
             request,
             f"Berhasil generate {created_count} item RKM dari KM.",
             level=messages.SUCCESS,
         )
-
-        change_url = reverse("admin:risk_rkmsummary_change", args=[rkm.pk])
         return redirect(change_url)
 
     def bulan_indonesia(self, nomor_bulan):
@@ -3651,32 +3674,27 @@ class ReAssessmentItemInline(QuarterlyRiskLevelDisplayMixin, admin.TabularInline
             kwargs["queryset"] = permitted_organization_units(request.user)
 
         if db_field.name == "km_item":
-            summary_id = request.POST.get("summary") or request.GET.get("summary")
-
-            object_id = request.resolver_match.kwargs.get("object_id")
-            if not summary_id and object_id:
+            summary_id = (
+                request.POST.get("summary")
+                or request.GET.get("summary")
                 # Inline ini berada pada halaman ReAssessmentSummary, sehingga
                 # object_id adalah ID profil induk, bukan ID ReAssessmentItem.
-                summary_id = object_id
-
+                or request.resolver_match.kwargs.get("object_id")
+            )
+            items = ItemKontrakManajemen.objects.all()
+            summaries = ReAssessmentSummary.objects.all()
+            if not (request.user.is_superuser or is_risk_admin(request.user)):
+                units = assigned_unit_businesses_for_user(request.user)
+                items = items.filter(kontrak__unit_bisnis__in=units)
+                summaries = summaries.filter(unit_bisnis__in=units)
             if summary_id:
-                summary = ReAssessmentSummary.objects.filter(pk=summary_id).first()
-
-                if summary and summary.kontrak_manajemen_id:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.filter(
-                        kontrak_id=summary.kontrak_manajemen_id
-                    ).order_by(
-                        "master_bagian__urutan",
-                        "no_urut",
-                    )
-                else:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.none()
-            else:
-                kwargs["queryset"] = ItemKontrakManajemen.objects.all().order_by(
-                    "kontrak__judul",
-                    "master_bagian__urutan",
-                    "no_urut",
+                summary = summaries.filter(pk=summary_id).first()
+                items = (
+                    items.filter(kontrak_id=summary.kontrak_manajemen_id)
+                    if summary and summary.kontrak_manajemen_id
+                    else items.none()
                 )
+            kwargs["queryset"] = items.order_by("kontrak__judul", "master_bagian__urutan", "no_urut")
 
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
@@ -4657,28 +4675,77 @@ class ReAssessmentItemAdmin(QuarterlyRiskLevelDisplayMixin, admin.ModelAdmin):
             )
 
         if db_field.name == "km_item":
-            object_id = request.resolver_match.kwargs.get("object_id")
-
-            if object_id:
-                obj = ReAssessmentItem.objects.filter(pk=object_id).first()
-                if obj and obj.summary_id:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.filter(
-                        kontrak_id=obj.summary.kontrak_manajemen_id
-                    ).order_by("master_bagian__urutan", "no_urut")
-                else:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.none()
-            else:
-                kwargs["queryset"] = ItemKontrakManajemen.objects.all().order_by(
-                    "kontrak__judul",
-                    "master_bagian__urutan",
-                    "no_urut",
+            items = ItemKontrakManajemen.objects.all()
+            if not (request.user.is_superuser or is_risk_admin(request.user)):
+                items = items.filter(
+                    kontrak__unit_bisnis__in=assigned_unit_businesses_for_user(request.user)
                 )
+            object_id = request.resolver_match.kwargs.get("object_id")
+            if object_id:
+                obj = ReAssessmentItem.objects.select_related("summary").filter(pk=object_id).first()
+                items = (
+                    items.filter(kontrak_id=obj.summary.kontrak_manajemen_id)
+                    if obj and obj.summary_id
+                    else items.none()
+                )
+            kwargs["queryset"] = items.order_by("kontrak__judul", "master_bagian__urutan", "no_urut")
 
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 # =========================================================
 # KPMR
 # =========================================================
+
+class UnitScopedAdminMixin:
+    """Bind queryset, object permissions and unit choices to the user's BID/UB groups."""
+
+    unit_lookup = "unit_bisnis"
+
+    def _global_scope(self, request):
+        # Reviewer KPMR hanya mendapat cakupan data; izin model tetap dari group-nya.
+        return (
+            request.user.is_superuser
+            or is_risk_admin(request.user)
+            or request.user.groups.filter(name=KPMR_REVIEWER_GROUP).exists()
+        )
+
+    def _unit_id(self, obj):
+        *path, last = self.unit_lookup.split("__")
+        for part in path:
+            obj = getattr(obj, part)
+        return getattr(obj, f"{last}_id")
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if self._global_scope(request):
+            return qs
+        return qs.filter(**{f"{self.unit_lookup}__in": assigned_unit_businesses_for_user(request.user)})
+
+    def _object_ok(self, request, obj):
+        return obj is None or self._global_scope(request) or user_can_access_unit(request, self._unit_id(obj))
+
+    def has_view_permission(self, request, obj=None):
+        return super().has_view_permission(request, obj) and self._object_ok(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and self._object_ok(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and self._object_ok(request, obj)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if not self._global_scope(request):
+            units = assigned_unit_businesses_for_user(request.user)
+            if db_field.name == "unit_bisnis":
+                kwargs["queryset"] = units
+            elif db_field.name == "reassessment":
+                kwargs["queryset"] = ReAssessmentSummary.objects.filter(unit_bisnis__in=units)
+            elif db_field.name == "periode":
+                kwargs["queryset"] = KPMRPeriode.objects.filter(unit_bisnis__in=units)
+            elif db_field.name == "indikator":
+                kwargs["queryset"] = KPMRIndikatorResmi.objects.filter(periode__unit_bisnis__in=units)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
 
 class KPMRItemInline(admin.TabularInline):
     model = KPMRItem
@@ -4711,7 +4778,7 @@ class KPMRItemInline(admin.TabularInline):
         return False
 
 @admin.register(KPMRSummary)
-class KPMRSummaryAdmin(admin.ModelAdmin):
+class KPMRSummaryAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
     list_display = (
         "judul",
         "tahun",
@@ -4753,7 +4820,9 @@ class KPMRSummaryAdmin(admin.ModelAdmin):
         )
 
 @admin.register(KPMRItem)
-class KPMRItemAdmin(admin.ModelAdmin):
+class KPMRItemAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
+    unit_lookup = "summary__unit_bisnis"
+
     list_display = (
         "summary",
         "no_item",
@@ -5143,7 +5212,7 @@ class KPMRIndikatorResmiInline(admin.TabularInline):
 
 
 @admin.register(KPMRPeriode)
-class KPMRPeriodeAdmin(admin.ModelAdmin):
+class KPMRPeriodeAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
     list_display = (
         "tahun",
         "triwulan",
@@ -5160,7 +5229,9 @@ class KPMRPeriodeAdmin(admin.ModelAdmin):
 
 
 @admin.register(KPMRIndikatorResmi)
-class KPMRIndikatorResmiAdmin(admin.ModelAdmin):
+class KPMRIndikatorResmiAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
+    unit_lookup = "periode__unit_bisnis"
+
     list_display = (
         "periode",
         "kode",
@@ -5177,7 +5248,9 @@ class KPMRIndikatorResmiAdmin(admin.ModelAdmin):
 
 
 @admin.register(KPMRSubIndikatorResmi)
-class KPMRSubIndikatorResmiAdmin(admin.ModelAdmin):
+class KPMRSubIndikatorResmiAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
+    unit_lookup = "indikator__periode__unit_bisnis"
+
     list_display = (
         "indikator",
         "kode",
@@ -5764,6 +5837,8 @@ class ProfilRisikoKorporatSummaryAdmin(admin.ModelAdmin):
 
     def pdf_view(self, request, summary_id):
         summary = get_object_or_404(ProfilRisikoKorporatSummary, pk=summary_id)
+        if not self.has_view_permission(request, summary):
+            raise PermissionDenied
         items = list(
             summary.item
             .select_related(
@@ -6712,6 +6787,14 @@ def _km_corporate_perm(user, action, model_name):
 
 @admin.register(KontrakManajemenKorporat)
 class KontrakManajemenKorporatAdmin(KontrakManajemenAdmin):
+    pdf_url_name = "risk_kontrakmanajemenkorporat_pdf"
+
+    def _authorize_pdf(self, request, kontrak):
+        if not self.get_queryset(request).filter(pk=kontrak.pk).exists():
+            raise PermissionDenied
+        if not self.has_view_permission(request, kontrak):
+            raise PermissionDenied
+
     def get_queryset(self, request):
         # Bypass unit-assignment filter parent khusus view corporate.
         qs = admin.ModelAdmin.get_queryset(self, request)

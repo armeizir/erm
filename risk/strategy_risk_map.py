@@ -4,8 +4,10 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.shortcuts import render
+
+from risk.services.permissions import get_accessible_corporate_risk_items
 
 from monthly_report.models import MonthlyRiskReport
 
@@ -224,12 +226,12 @@ def _selected_period(request, periods):
     return year, month, label
 
 
-def _corporate_items(year):
+def _corporate_items(year, user):
     if not year:
         return ProfilRisikoKorporatItem.objects.none()
 
     return (
-        ProfilRisikoKorporatItem.objects.filter(summary__tahun=year)
+        get_accessible_corporate_risk_items(user).filter(summary__tahun=year)
         .select_related(
             "summary",
             "matrix_cell_residual__level_risiko",
@@ -1250,12 +1252,13 @@ def _summary_cards(relationships):
     }
 
 @login_required
+@permission_required("risk.view_profilrisikokorporatitem", raise_exception=True)
 def strategy_risk_map(request):
     periods = _period_options()
     year, month, period_label = _selected_period(request, periods)
 
     relationships, summary_ids, units = _base_relationships(
-        list(_corporate_items(year))
+        list(_corporate_items(year, request.user))
     )
 
     selected_unit = str(request.GET.get("unit") or "").strip()

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from django.contrib.admin import AdminSite
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import RequestFactory, TestCase
 
@@ -60,6 +61,7 @@ class ReAssessmentItemInlineTests(TestCase):
         request = RequestFactory().get(
             f"/admin/risk/reassessmentsummary/{self.summary.pk}/change/"
         )
+        request.user = get_user_model().objects.create_superuser("su", "su@example.com", "x")
         request.resolver_match = SimpleNamespace(
             kwargs={"object_id": str(self.summary.pk)}
         )

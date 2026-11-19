@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Generate item RKM dari Kontrak Manajemen untuk <strong>{{ rkm }}</strong>? Item KM yang belum ada pada RKM akan ditambahkan.</p>
+<form method="post">{% csrf_token %}
+  <button type="submit" class="default">Generate</button>
+  <a href="{{ cancel_url }}" class="button cancel-link">Batal</a>
+</form>
+{% endblock %}

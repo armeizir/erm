@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import SimpleTestCase, TestCase
 
 from .strategy_risk_map import (
@@ -123,6 +124,9 @@ class StrategyRiskMapPageTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="strategy-map-user",
             password="test-pass-123",
+        )
+        self.user.user_permissions.add(
+            Permission.objects.get(codename="view_profilrisikokorporatitem")
         )
         self.url = "/strategy-risk-map/"
 
