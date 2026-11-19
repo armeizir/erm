@@ -2372,12 +2372,20 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
                 parser_version=IMPORT_PARSER_VERSION,
                 uploaded_by=request.user,
             )
+            for old in report.import_batches.exclude(pk=batch.pk).exclude(
+                status=batch.STATUS_IMPORTED
+            ):
+                old.status = old.STATUS_FAILED
+                old.error_message = "Digantikan oleh unggahan baru."
+                old.save(update_fields=["status", "error_message", "updated_at"])
+                old.discard_source_file()
             try:
                 analyze_import_batch(batch)
             except Exception as exc:
                 batch.status = batch.STATUS_FAILED
                 batch.error_message = str(exc)
                 batch.save(update_fields=["status", "error_message", "updated_at"])
+                batch.discard_source_file()
                 self.message_user(request, f"Analisis gagal: {exc}", level=messages.ERROR)
             return redirect(
                 reverse(

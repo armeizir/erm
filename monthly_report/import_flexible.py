@@ -152,6 +152,7 @@ def install(namespace):
      row.previous_data=previous;row.applied_data={k:namespace['_json_value'](v) for k,v in updates.items()};row.save(update_fields=['previous_data','applied_data','updated_at'])
   namespace['refresh_monthly_report_summary'](report)
   batch.status=batch.STATUS_IMPORTED;batch.imported_by=user;batch.imported_at=timezone.now();batch.save(update_fields=['status','imported_by','imported_at','updated_at'])
+  batch.discard_source_file()
   MonthlyRiskReportSubmissionLog.objects.create(report=report,action='import',action_by=user,note='Import terkonfirmasi '+batch.original_filename+'; batch '+str(batch.pk)+'; parser semantik v7.')
   return batch
  namespace.update(_parse_workbook=parse,_match_item=match,_validate_entry=validate,analyze_import_batch=analyze,apply_import_batch=apply,target_item_fingerprint=fingerprint,

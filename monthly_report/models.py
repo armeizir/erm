@@ -1272,6 +1272,11 @@ class MonthlyRiskReportEvidence(TimeStampedModel):
         return f"{self.report} - {self.title}"
 
 
+def import_upload_path(instance, filename):
+    # Random name with no user-controlled part; stored outside MEDIA_ROOT.
+    return f"imports/report_{instance.report_id}/{uuid4().hex}.xlsx"
+
+
 class MonthlyRiskReportImportBatch(TimeStampedModel):
     STATUS_ANALYZING = "analyzing"
     STATUS_REVIEW = "review"
@@ -1290,7 +1295,8 @@ class MonthlyRiskReportImportBatch(TimeStampedModel):
         related_name="import_batches",
     )
     source_file = models.FileField(
-        upload_to="monthly_report/imports/%Y/%m/",
+        upload_to=import_upload_path,
+        storage=private_evidence_storage,  # url() raises, files 0600, dirs 0700
         validators=[FileExtensionValidator(["xlsx"])],
         verbose_name="File Excel",
     )
@@ -1322,6 +1328,12 @@ class MonthlyRiskReportImportBatch(TimeStampedModel):
     target_fingerprint = models.CharField(max_length=64, blank=True, default="")
     analysis_summary = models.JSONField(default=dict, blank=True)
     blocking_reason = models.TextField(blank=True, default="")
+
+    def discard_source_file(self):
+        """Delete the stored workbook once the batch is imported, failed or superseded."""
+        if self.source_file:
+            self.source_file.delete(save=False)
+            self.save(update_fields=["source_file", "updated_at"])
 
     class Meta:
         db_table = "mr_import_batch"

@@ -232,3 +232,45 @@ class ChildAdminLockTests(EditorFixtureMixin, TestCase):
             self.assertEqual(self.client.post(url(ch_closed, "delete"), {"post": "yes"}).status_code, 403)
             self.assertEqual(self.client.get(url(ch_open, "change")).status_code, 200)
         self.assertTrue(MonthlyRiskReportChange.objects.filter(pk=ch_closed.pk).exists())
+
+
+class ImportWorkbookStorageTests(ReportFixtureMixin, TestCase):
+    def test_import_workbook_not_under_media_root(self):
+        from pathlib import Path
+        from django.conf import settings
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from monthly_report.models import MonthlyRiskReportImportBatch
+
+        report = self.make_report("BID IMPORT")
+        batch = MonthlyRiskReportImportBatch.objects.create(
+            report=report,
+            source_file=SimpleUploadedFile("Rahasia Unit Mei 2026.xlsx", b"PK\x03\x04data"),
+            original_filename="Rahasia Unit Mei 2026.xlsx",
+            file_sha256="a" * 64,
+            uploaded_by=self.admin_user,
+        )
+        path = Path(batch.source_file.path).resolve()
+        media = Path(settings.MEDIA_ROOT).resolve()
+        self.assertTrue(path.exists())
+        self.assertNotIn(media, path.parents)
+        self.assertNotIn("Rahasia", batch.source_file.name)
+        self.assertNotIn("Mei", batch.source_file.name)
+        with self.assertRaises(ValueError):
+            batch.source_file.url
+        batch.discard_source_file()
+        self.assertFalse(path.exists())
+        batch.refresh_from_db()
+        self.assertFalse(batch.source_file)
+
+    def test_failed_upload_deletes_stored_file(self):
+        from pathlib import Path
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from monthly_report.models import MonthlyRiskReportImportBatch
+
+        report = self.make_report("BID IMPORT FAIL", status="draft")
+        self.client.force_login(self.admin_user)
+        url = reverse("risk_admin:monthly_report_monthlyriskreport_import_profile", args=[report.pk])
+        self.client.post(url, {"source_file": SimpleUploadedFile("x.xlsx", b"not a workbook")})
+        batch = MonthlyRiskReportImportBatch.objects.get(report=report)
+        self.assertEqual(batch.status, batch.STATUS_FAILED)
+        self.assertFalse(batch.source_file)
