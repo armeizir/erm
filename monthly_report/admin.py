@@ -65,6 +65,7 @@ from risk.models import (
 )
 from risk.services.kpmr_automation import calculate_kpmr_for_report
 from risk.services.kpmr_automation import month_to_quarter
+from .notifications import current_reviewer
 from .notifications import (
     monthly_report_notification_stage,
     resolve_monthly_report_notification_recipients,
@@ -392,6 +393,12 @@ class MonthlyRiskReportAdminForm(forms.ModelForm):
                 str(approved.help_text or "")
                 + " Ketik nama, username, atau email untuk mencari pengguna pada pilihan yang diizinkan."
             ).strip()
+
+        if self.instance.pk and self.instance.status not in {"draft", "revision"}:
+            # Sign-off designation and period are frozen once the report is submitted.
+            for name in ("approved_by", "reassessment", "bulan_laporan", "versi"):
+                if name in self.fields:
+                    self.fields[name].disabled = True
 
 
     def _selected_unit_bisnis(self):
@@ -1373,7 +1380,30 @@ class MonthlyRiskReportItemForm(forms.ModelForm):
         return self.instance.get_status_rencana_perlakuan_display() if self.instance.pk else "-"
 
 
-class MonthlyRiskReportItemInline(admin.StackedInline):
+class FrozenReportInlineMixin:
+    """Report content inlines are editable only while the report is draft/revision."""
+
+    @staticmethod
+    def _is_frozen_report(obj):
+        return bool(obj and (
+            getattr(obj, "status", None) not in {"draft", "revision"}
+            or getattr(obj, "is_locked", False)
+        ))
+
+    def has_change_permission(self, request, obj=None):
+        return not self._is_frozen_report(obj) and super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request, obj=None):
+        return not self._is_frozen_report(obj) and super().has_add_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._is_frozen_report(obj) and super().has_delete_permission(request, obj)
+
+    def get_extra(self, request, obj=None, **kwargs):
+        return 0 if self._is_frozen_report(obj) else super().get_extra(request, obj, **kwargs)
+
+
+class MonthlyRiskReportItemInline(FrozenReportInlineMixin, admin.StackedInline):
     model = MonthlyRiskReportItem
     form = MonthlyRiskReportItemForm
 
@@ -1555,33 +1585,6 @@ class MonthlyRiskReportItemInline(admin.StackedInline):
             },
         ),
     )
-
-    @staticmethod
-    def _is_approved_report(obj):
-        return bool(
-            obj
-            and getattr(obj, "status", None) == "approved"
-        )
-
-    def has_change_permission(self, request, obj=None):
-        if self._is_approved_report(obj):
-            return False
-        return super().has_change_permission(request, obj)
-
-    def has_add_permission(self, request, obj=None):
-        if self._is_approved_report(obj):
-            return False
-        return super().has_add_permission(request, obj)
-
-    def has_delete_permission(self, request, obj=None):
-        if self._is_approved_report(obj):
-            return False
-        return super().has_delete_permission(request, obj)
-
-    def get_extra(self, request, obj=None, **kwargs):
-        if self._is_approved_report(obj):
-            return 0
-        return super().get_extra(request, obj, **kwargs)
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = list(super().get_fieldsets(request, obj))
@@ -1824,7 +1827,7 @@ class MonthlyRiskReportItemInline(admin.StackedInline):
         return formset
 
 
-class MonthlyRiskReportChangeInline(admin.TabularInline):
+class MonthlyRiskReportChangeInline(FrozenReportInlineMixin, admin.TabularInline):
     model = MonthlyRiskReportChange
     extra = 1
     verbose_name = "Perubahan Profil/Strategi Risiko"
@@ -1836,7 +1839,7 @@ class MonthlyRiskReportChangeInline(admin.TabularInline):
     ]
 
 
-class MonthlyRiskReportLossEventInline(admin.StackedInline):
+class MonthlyRiskReportLossEventInline(FrozenReportInlineMixin, admin.StackedInline):
     model = MonthlyRiskReportLossEvent
     extra = 1
     verbose_name = "Kejadian Kerugian"
@@ -2281,8 +2284,8 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         readonly_fields = list(super().get_readonly_fields(request, obj))
         if "legacy_evidence_link" not in readonly_fields:
             readonly_fields.append("legacy_evidence_link")
-        if obj and "status" not in readonly_fields:
-            readonly_fields.append("status")
+        if "status" not in readonly_fields:
+            readonly_fields.append("status")  # workflow state is never client-controlled, also on add
         return readonly_fields
 
     def save_formset(self, request, form, formset, change):
@@ -2370,12 +2373,20 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
                 parser_version=IMPORT_PARSER_VERSION,
                 uploaded_by=request.user,
             )
+            for old in report.import_batches.exclude(pk=batch.pk).exclude(
+                status=batch.STATUS_IMPORTED
+            ):
+                old.status = old.STATUS_FAILED
+                old.error_message = "Digantikan oleh unggahan baru."
+                old.save(update_fields=["status", "error_message", "updated_at"])
+                old.discard_source_file()
             try:
                 analyze_import_batch(batch)
             except Exception as exc:
                 batch.status = batch.STATUS_FAILED
                 batch.error_message = str(exc)
                 batch.save(update_fields=["status", "error_message", "updated_at"])
+                batch.discard_source_file()
                 self.message_user(request, f"Analisis gagal: {exc}", level=messages.ERROR)
             return redirect(
                 reverse(
@@ -2572,19 +2583,6 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         )
         names = [officer.get_full_name().strip() or officer.get_username() for officer in officers]
         return ", ".join(names) if names else "Belum ada Risk Officer aktif pada BID/Unit Bisnis ini."
-
-    def save_model(self, request, obj, form, change):
-        if obj.reassessment_id:
-            if not obj.prepared_by_id:
-                obj.prepared_by = _users_for_unit_role(
-                    obj.reassessment.unit_bisnis,
-                    PenugasanUnitBisnis.ROLE_RISK_OFFICER,
-                ).first()
-            obj.reviewed_by = _users_for_unit_role(
-                obj.reassessment.unit_bisnis,
-                PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
-            ).first()
-        super().save_model(request, obj, form, change)
 
     @admin.display(description="Reassessment", ordering="reassessment__judul")
     def profile_display(self, obj):
@@ -3029,13 +3027,10 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             "realisasi_skala_dampak",
             "realisasi_skala_probabilitas",
         ):
-            risk_number = str(item.risk_event.no_risiko)
-            inherent_dampak_id = getattr(
-                item.risk_event, f"{inherent_dampak_field}_id"
-            )
-            inherent_probabilitas_id = getattr(
-                item.risk_event, f"{inherent_probabilitas_field}_id"
-            )
+            profile = item.profile
+            risk_number = str(profile.no_risiko)
+            inherent_dampak_id = getattr(profile, f"{inherent_dampak_field}_id")
+            inherent_probabilitas_id = getattr(profile, f"{inherent_probabilitas_field}_id")
             if inherent_dampak_id and inherent_probabilitas_id:
                 inherent_points.setdefault(
                     (inherent_dampak_id, inherent_probabilitas_id),
@@ -3192,7 +3187,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
                     raise ValueError("Nilai progress tidak valid.")
                 progress_sum += progress_value
                 progress_count += 1
-            risk = item.risk_event
+            risk = item.profile
             sum_values = {
                 "target_impact": getattr(risk, f"nilai_dampak_q{quarter}", None),
                 "target_exposure": getattr(risk, f"eksposur_risiko_q{quarter}", None),
@@ -3334,6 +3329,20 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             )
         return sent
 
+    def _require_current_reviewer(self, report, user):
+        # reviewed_by follows the active Risk Champion (form help text); re-derive it when the action runs.
+        reviewer = current_reviewer(report)
+        if reviewer is None:
+            if user.is_superuser and report.reviewed_by_id:
+                return []  # superusers keep today's access; nothing to re-derive
+            raise ValidationError("Belum ada Risk Champion aktif pada BID/Unit Bisnis laporan.")
+        if not user.is_superuser and user.pk != reviewer.pk:
+            raise ValidationError(
+                "Hanya Risk Champion aktif (Reviewed by) yang dapat mereview atau mengembalikan laporan."
+            )
+        report.reviewed_by = reviewer
+        return ["reviewed_by"]
+
     @transaction.atomic
     def _apply_flow_action(self, report, flow_action, user, note=""):
         MonthlyRiskReport.objects.select_for_update().get(pk=report.pk)
@@ -3371,10 +3380,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             update_fields.append("submitted_at")
             action_note = "Submitted oleh Prepared by/Risk Office."
         elif flow_action == "review":
-            if not report.reviewed_by_id:
-                raise ValidationError("Reviewed by belum diisi.")
-            if not user.is_superuser and user.pk != report.reviewed_by_id:
-                raise ValidationError("Hanya user Reviewed by yang dapat melakukan review dan paraf.")
+            update_fields += self._require_current_reviewer(report, user)
             report.status = "under_review"
             action_note = "Review dan paraf oleh Reviewed by."
         elif flow_action == "approve":
@@ -3391,12 +3397,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             if not correction_note:
                 raise ValidationError("Komentar koreksi wajib diisi.")
             if report.status == "submitted":
-                if not report.reviewed_by_id:
-                    raise ValidationError("Reviewed by belum diisi.")
-                if not user.is_superuser and user.pk != report.reviewed_by_id:
-                    raise ValidationError(
-                        "Hanya user Reviewed by yang dapat mengembalikan laporan."
-                    )
+                update_fields += self._require_current_reviewer(report, user)
                 actor_role = "Reviewed by"
             else:
                 if not report.approved_by_id:
@@ -3451,22 +3452,25 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         report = self.get_object(request, object_id)
         if report is None:
             raise Http404("Monthly risk report tidak ditemukan.")
-        if flow_action == "revise" and request.method != "POST":
+        if request.method != "POST":
+            # GET only renders a confirmation form; state changes need a CSRF-validated POST.
+            template = (
+                "admin/monthly_report/monthlyriskreport/confirm_revision.html"
+                if flow_action == "revise"
+                else "admin/monthly_report/monthlyriskreport/confirm_flow_action.html"
+            )
             context = {
                 **self.admin_site.each_context(request),
-                "title": "Kembalikan Laporan ke Drafter",
+                "title": "Konfirmasi Aksi Laporan",
                 "opts": self.model._meta,
                 "report": report,
+                "flow_action": flow_action,
                 "cancel_url": reverse(
                     f"{self.admin_site.name}:monthly_report_monthlyriskreport_change",
                     args=[report.pk],
                 ),
             }
-            return TemplateResponse(
-                request,
-                "admin/monthly_report/monthlyriskreport/confirm_revision.html",
-                context,
-            )
+            return TemplateResponse(request, template, context)
         correction_note = request.POST.get("correction_note", "") if flow_action == "revise" else ""
         try:
             self._apply_flow_action(
@@ -4315,6 +4319,8 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
+        if not change:
+            obj.status = "draft"  # new reports always start as draft
         if obj.reassessment_id:
             obj.tahun_buku, _ = TahunBuku.objects.get_or_create(
                 tahun=obj.reassessment.tahun,
@@ -4364,8 +4370,35 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
 
 
 
+class ApprovedReportLockMixin:
+    """Rows of a report are editable on every admin path only while it is draft/revision and unlocked."""
+
+    report_lookup = "report"
+    _OPEN = ["draft", "revision"]
+
+    def _report_closed(self, obj):
+        report = obj
+        for attr in self.report_lookup.split("__"):
+            report = getattr(report, attr, None)
+        return bool(report and (report.status not in self._OPEN or report.is_locked))
+
+    def has_change_permission(self, request, obj=None):
+        return not self._report_closed(obj) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._report_closed(obj) and super().has_delete_permission(request, obj)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "report":
+            field.queryset = field.queryset.filter(status__in=self._OPEN, is_locked=False)
+        elif db_field.name == "report_item":
+            field.queryset = field.queryset.filter(report__status__in=self._OPEN, report__is_locked=False)
+        return field
+
+
 @admin.register(MonthlyRiskReportItem, site=risk_admin_site)
-class MonthlyRiskReportItemAdmin(admin.ModelAdmin):
+class MonthlyRiskReportItemAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
     list_display = [
         "report",
         "risk_event",
@@ -4430,7 +4463,8 @@ class MonthlyRiskReportItemAdmin(admin.ModelAdmin):
 
 
 @admin.register(MonthlyRiskReportKMAlignment, site=risk_admin_site)
-class MonthlyRiskReportKMAlignmentAdmin(admin.ModelAdmin):
+class MonthlyRiskReportKMAlignmentAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
+    report_lookup = "report_item__report"
     list_display = [
         "report_item",
         "km_item",
@@ -4459,7 +4493,7 @@ class MonthlyRiskReportKMAlignmentAdmin(admin.ModelAdmin):
 
 
 @admin.register(MonthlyRiskReportChange, site=risk_admin_site)
-class MonthlyRiskReportChangeAdmin(admin.ModelAdmin):
+class MonthlyRiskReportChangeAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
     list_display = [
         "report",
         "jenis_perubahan",
@@ -4491,7 +4525,7 @@ class MonthlyRiskReportChangeAdmin(admin.ModelAdmin):
 
 
 @admin.register(MonthlyRiskReportLossEvent, site=risk_admin_site)
-class MonthlyRiskReportLossEventAdmin(admin.ModelAdmin):
+class MonthlyRiskReportLossEventAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
     list_display = [
         "report",
         "nama_kejadian",

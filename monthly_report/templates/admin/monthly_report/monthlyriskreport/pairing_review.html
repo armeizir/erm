@@ -113,8 +113,8 @@
     {% for row in review_rows %}
       <div style="padding:16px 18px;border-bottom:1px solid #ddd">
         <h3 style="margin:0 0 6px">
-          Risiko {{ row.item.risk_event.no_risiko|default:row.item.risk_event.no_item }} —
-          {{ row.item.risk_event.peristiwa_risiko }}
+          Risiko {{ row.item.profile.no_risiko|default:row.item.profile.no_item }} —
+          {{ row.item.profile.peristiwa_risiko }}
         </h3>
         {% if row.review %}
           <p>

@@ -4637,13 +4637,21 @@ class ReAssessmentItemAdmin(QuarterlyRiskLevelDisplayMixin, admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         allowed = super().has_change_permission(request, obj)
-        if not allowed or obj is None or request.user.is_superuser:
+        if not allowed or obj is None:
+            return allowed
+        if not obj.is_active:  # revision history rows stay as past reports saw them
+            return False
+        if request.user.is_superuser:
             return allowed
         return user_can_access_unit(request, obj.summary.unit_bisnis_id)
 
     def has_delete_permission(self, request, obj=None):
         allowed = super().has_delete_permission(request, obj)
-        if not allowed or obj is None or request.user.is_superuser:
+        if not allowed or obj is None:
+            return allowed
+        if not obj.is_active:  # revision history rows stay as past reports saw them
+            return False
+        if request.user.is_superuser:
             return allowed
         return user_can_access_unit(request, obj.summary.unit_bisnis_id)
 

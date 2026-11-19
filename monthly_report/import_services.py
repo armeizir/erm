@@ -1425,6 +1425,7 @@ def apply_import_batch(batch, user):
     batch.imported_by = user
     batch.imported_at = timezone.now()
     batch.save(update_fields=["status", "imported_by", "imported_at", "updated_at"])
+    batch.discard_source_file()
     MonthlyRiskReportSubmissionLog.objects.create(
         report=batch.report,
         action="import",

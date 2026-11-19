@@ -1832,6 +1832,11 @@ class MonthlyRiskReportAdminTests(TestCase):
             email="reviewer@example.com",
         )
         report = self._report("INFRA REVISION")
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=report.reassessment.unit_bisnis,
+            user=reviewer,
+            peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
+        )
         report.status = "submitted"
         report.reviewed_by = reviewer
         report.save(update_fields=["status", "reviewed_by"])
@@ -2727,6 +2732,14 @@ class MonthlyRiskReportAdminTests(TestCase):
             organization_unit=directorate,
             is_unit_head=True,
         )
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=report.reassessment.unit_bisnis,
+            user=reviewer,
+            peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
+        )
+        report.reassessment.unit_bisnis.name = "BID " + report.reassessment.unit_bisnis.name
+        report.reassessment.unit_bisnis.save(update_fields=["name"])  # organizational group prefix
+        approver.groups.add(report.reassessment.unit_bisnis)
         report.reviewed_by = reviewer
         report.approved_by = approver
 
@@ -3315,6 +3328,14 @@ class MonthlyRiskReportAdminTests(TestCase):
         )
         report = self._report("INFRA FINAL DELIVERY")
         report.status = "submitted"
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=report.reassessment.unit_bisnis,
+            user=reviewer,
+            peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
+        )
+        report.reassessment.unit_bisnis.name = "BID " + report.reassessment.unit_bisnis.name
+        report.reassessment.unit_bisnis.save(update_fields=["name"])  # organizational group prefix
+        approver.groups.add(report.reassessment.unit_bisnis)
         report.reviewed_by = reviewer
         report.approved_by = approver
         report.save(
