@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse, HttpResponseRedirect
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -222,6 +222,8 @@ class RCMSetAdmin(admin.ModelAdmin):
         return TemplateResponse(request, "admin/icofr/rcmset/import_form.html", context)
 
     def import_confirm_view(self, request, batch_id):
+        if not self.has_add_permission(request):
+            raise PermissionDenied
         batch = get_object_or_404(RCMImportBatch, pk=batch_id)
         if request.method == "POST" and batch.can_import:
             try:

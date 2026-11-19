@@ -138,3 +138,33 @@ class RCMActionTests(SecurityBase):
             )
         self.rcm.refresh_from_db()
         self.assertEqual(self.rcm.status, RCMSet.Status.DRAFT)
+
+
+class ImportConfirmTests(SecurityBase):
+    def test_import_confirm_requires_add_permission(self):
+        from unittest import mock
+
+        from django.core.files.base import ContentFile
+        from django.urls import reverse
+
+        from icofr.models import RCMImportBatch
+
+        batch = RCMImportBatch.objects.create(
+            upload=ContentFile(b"x", name="x.xlsx"), original_filename="x.xlsx",
+            status=RCMImportBatch.Status.VALIDATED, uploaded_by=self.admin_user,
+        )
+        url = reverse("risk_admin:icofr_rcm_import_confirm", args=[batch.pk])
+        before = RCMSet.objects.count()
+        self.client.force_login(self.preparer)
+        with mock.patch("icofr.admin.import_batch") as imp:
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.post(url).status_code, 403)
+            imp.assert_not_called()
+        self.assertEqual(RCMSet.objects.count(), before)
+
+        _grant(self.admin_user, "add_rcmset", "view_rcmset")
+        self.client.force_login(self.admin_user)
+        self.assertEqual(self.client.get(url).status_code, 200)
+        with mock.patch("icofr.admin.import_batch", return_value=self.rcm) as imp:
+            self.assertEqual(self.client.post(url).status_code, 302)
+            imp.assert_called_once()
