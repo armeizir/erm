@@ -109,3 +109,32 @@ class CSASampleDeleteTests(SecurityBase):
             csa.save()
             for user in (self.preparer, self.admin_user, self.superuser):
                 self.assertFalse(can(user), (status, user))
+
+
+class RCMActionTests(SecurityBase):
+    def _set_draft(self):
+        RCMSet.objects.filter(pk=self.rcm.pk).update(status=RCMSet.Status.DRAFT)
+
+    def test_rcm_actions_require_change(self):
+        model_admin = RCMSetAdmin(RCMSet, risk_admin_site)
+        _grant(self.preparer, "view_rcmset")
+        _grant(self.admin_user, "view_rcmset", "change_rcmset")
+        request = self.req(self.preparer)
+        self.assertNotIn("finalize_selected", model_admin.get_actions(request))
+        self.assertNotIn("auto_map_selected", model_admin.get_actions(request))
+        request = self.req(self.admin_user)
+        self.assertIn("finalize_selected", model_admin.get_actions(request))
+        self.assertIn("auto_map_selected", model_admin.get_actions(request))
+
+    def test_rcm_action_post_by_view_only_user_changes_nothing(self):
+        from django.urls import reverse
+        self._set_draft()
+        _grant(self.preparer, "view_rcmset")
+        self.client.force_login(self.preparer)
+        for action in ("finalize_selected", "auto_map_selected"):
+            self.client.post(
+                reverse("risk_admin:icofr_rcmset_changelist"),
+                {"action": action, "_selected_action": [self.rcm.pk]},
+            )
+        self.rcm.refresh_from_db()
+        self.assertEqual(self.rcm.status, RCMSet.Status.DRAFT)

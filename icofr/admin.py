@@ -171,7 +171,7 @@ class RCMSetAdmin(admin.ModelAdmin):
             return False
         return allowed
 
-    @admin.action(description="Finalisasi / lock RCM terpilih")
+    @admin.action(description="Finalisasi / lock RCM terpilih", permissions=["change"])
     def finalize_selected(self, request, queryset):
         finalized = 0
         errors = []
@@ -186,7 +186,7 @@ class RCMSetAdmin(admin.ModelAdmin):
         for error in errors[:5]:
             self.message_user(request, error, messages.ERROR)
 
-    @admin.action(description="Auto-map preparer/reviewer (strict exact position)")
+    @admin.action(description="Auto-map preparer/reviewer (strict exact position)", permissions=["change"])
     def auto_map_selected(self, request, queryset):
         totals = {"total": 0, "mapped": 0, "partial": 0, "failed": 0}
         for rcm in queryset:
