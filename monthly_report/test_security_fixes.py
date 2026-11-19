@@ -197,7 +197,10 @@ class ChildAdminLockTests(EditorFixtureMixin, TestCase):
 
         open_rpt = self.make_unit_report("BID OPEN", status="draft")
         closed = self.make_unit_report("BID CLOSED", status="approved")
-        locked = self.make_unit_report("BID LOCKED", status="submitted", is_locked=True)
+        locked = self.make_unit_report("BID LOCKED", status="draft", is_locked=True)
+        submitted = self.make_unit_report("BID SUBMITTED", status="submitted")
+        under_review = self.make_unit_report("BID UNDER REVIEW", status="under_review")
+        revision = self.make_unit_report("BID REVISION", status="revision")
         req = RequestFactory().get("/")
         site = AdminSite()
         specs = [
@@ -211,17 +214,18 @@ class ChildAdminLockTests(EditorFixtureMixin, TestCase):
             req.user = user
             for admin_cls, model, wrap in specs:
                 ma = admin_cls(model, site)
-                for rpt in (closed, locked):
+                for rpt in (closed, locked, submitted, under_review):
                     self.assertFalse(ma.has_change_permission(req, wrap(rpt)), (admin_cls, rpt.status))
                     self.assertFalse(ma.has_delete_permission(req, wrap(rpt)), (admin_cls, rpt.status))
                 self.assertTrue(ma.has_change_permission(req, wrap(open_rpt)), admin_cls)
                 self.assertTrue(ma.has_delete_permission(req, wrap(open_rpt)), admin_cls)
+                self.assertTrue(ma.has_change_permission(req, wrap(revision)), admin_cls)
         # FK choices exclude closed reports
         req.user = self.admin_user
         for admin_cls, model in ((MonthlyRiskReportChangeAdmin, MonthlyRiskReportChange),
                                  (MonthlyRiskReportLossEventAdmin, MonthlyRiskReportLossEvent)):
             field = admin_cls(model, site).formfield_for_foreignkey(model._meta.get_field("report"), req)
-            self.assertEqual(set(field.queryset.values_list("pk", flat=True)), {open_rpt.pk})
+            self.assertEqual(set(field.queryset.values_list("pk", flat=True)), {open_rpt.pk, revision.pk})
         # end to end through URLs
         ch_closed = MonthlyRiskReportChange.objects.create(report=closed, jenis_perubahan=MonthlyRiskReportChange._meta.get_field("jenis_perubahan").choices[0][0])
         ch_open = MonthlyRiskReportChange.objects.create(report=open_rpt, jenis_perubahan=MonthlyRiskReportChange._meta.get_field("jenis_perubahan").choices[0][0])
