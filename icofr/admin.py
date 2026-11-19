@@ -753,6 +753,12 @@ class QuestionnaireSubmissionAdmin(admin.ModelAdmin):
             and obj.status in {QuestionnaireSubmission.Status.READY, QuestionnaireSubmission.Status.DRAFT, QuestionnaireSubmission.Status.REJECTED}
         )
 
+    def get_readonly_fields(self, request, obj=None):
+        fields = tuple(super().get_readonly_fields(request, obj))
+        if not _is_icofr_admin(request.user):
+            fields += ("admin_note",)
+        return fields
+
     def save_formset(self, request, form, formset, change):
         instances = formset.save(commit=False)
         for instance in instances:

@@ -168,3 +168,18 @@ class ImportConfirmTests(SecurityBase):
         with mock.patch("icofr.admin.import_batch", return_value=self.rcm) as imp:
             self.assertEqual(self.client.post(url).status_code, 302)
             imp.assert_called_once()
+
+
+class QuestionnaireTests(SecurityBase):
+    def _submission(self):
+        distribute_schedule_stage(self.schedule, ICoFRStage.QUESTIONNAIRE, user=self.admin_user)
+        submission = QuestionnaireSubmission.objects.get()
+        submission.answers.update(answer=False)
+        return submission
+
+    def test_admin_note_readonly_for_preparer(self):
+        submission = self._submission()
+        model_admin = QuestionnaireSubmissionAdmin(QuestionnaireSubmission, risk_admin_site)
+        self.assertIn("admin_note", model_admin.get_readonly_fields(self.req(self.preparer), submission))
+        self.assertNotIn("admin_note", model_admin.get_readonly_fields(self.req(self.admin_user), submission))
+        self.assertNotIn("admin_note", model_admin.get_readonly_fields(self.req(self.superuser), submission))
