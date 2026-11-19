@@ -2281,8 +2281,8 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         readonly_fields = list(super().get_readonly_fields(request, obj))
         if "legacy_evidence_link" not in readonly_fields:
             readonly_fields.append("legacy_evidence_link")
-        if obj and "status" not in readonly_fields:
-            readonly_fields.append("status")
+        if "status" not in readonly_fields:
+            readonly_fields.append("status")  # workflow state is never client-controlled, also on add
         return readonly_fields
 
     def save_formset(self, request, form, formset, change):
@@ -4318,6 +4318,8 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
+        if not change:
+            obj.status = "draft"  # new reports always start as draft
         if obj.reassessment_id:
             obj.tahun_buku, _ = TahunBuku.objects.get_or_create(
                 tahun=obj.reassessment.tahun,

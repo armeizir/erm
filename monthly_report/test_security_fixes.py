@@ -74,3 +74,39 @@ class FlowActionCsrfTests(ReportFixtureMixin, TestCase):
         client.force_login(self.reviewer)
         r = client.get(self.flow_url(report, "revise"))
         self.assertContains(r, "correction_note")
+
+
+class AddFormStatusTests(ReportFixtureMixin, TestCase):
+    def test_add_form_cannot_set_status(self):
+        from risk.models import PenugasanUnitBisnis
+        report = self.make_report("BID ADD")
+        unit = report.reassessment.unit_bisnis
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=unit, user=self.reviewer, peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION)
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=unit, user=self.prepared_by, peran=PenugasanUnitBisnis.ROLE_RISK_OFFICER)
+        ra = ReAssessmentSummary.objects.create(
+            judul="Profil Baru", tahun=2026, unit_bisnis=unit,
+            kontrak_manajemen=report.reassessment.kontrak_manajemen)
+        self.client.force_login(self.admin_user)
+        add_url = reverse("risk_admin:monthly_report_monthlyriskreport_add")
+        mgmt = {}
+        for fs in self.client.get(add_url).context["inline_admin_formsets"]:
+            pre = fs.formset.prefix
+            mgmt.update({f"{pre}-TOTAL_FORMS": "0", f"{pre}-INITIAL_FORMS": "0",
+                         f"{pre}-MIN_NUM_FORMS": "0", f"{pre}-MAX_NUM_FORMS": "1000"})
+        r = self.client.post(
+            add_url,
+            {"reassessment": ra.pk, "bulan_laporan": "3", "status": "approved",
+             "approved_by": self.approver.pk, "versi": "1",
+             **mgmt},
+        )
+        new = MonthlyRiskReport.objects.filter(reassessment=ra).first()
+        self.assertIsNotNone(new, (r.status_code, r.context_data["adminform"].form.errors,
+                                   [f.errors for f in r.context_data["inline_admin_formsets"] and [i.formset for i in r.context_data["inline_admin_formsets"]]]) if r.status_code == 200 else r.status_code)
+        self.assertEqual(new.status, "draft")
+        new.approved_by = self.approver
+        new.save()
+        self.client.post(self.flow_url(new, "approve"))
+        new.refresh_from_db()
+        self.assertEqual(new.status, "draft")
