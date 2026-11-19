@@ -5824,6 +5824,8 @@ class ProfilRisikoKorporatSummaryAdmin(admin.ModelAdmin):
 
     def pdf_view(self, request, summary_id):
         summary = get_object_or_404(ProfilRisikoKorporatSummary, pk=summary_id)
+        if not self.has_view_permission(request, summary):
+            raise PermissionDenied
         items = list(
             summary.item
             .select_related(

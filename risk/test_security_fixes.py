@@ -135,3 +135,20 @@ class KMPdfAuthorizationTests(TestCase):
         for km in (self.km_a, self.km_b):
             r = self.client.get(f"/admin/risk/kontrakmanajemen/{km.pk}/pdf/")
             self.assertEqual(r.status_code, 200)
+
+
+class CorporateProfilePdfTests(TestCase):
+    def test_corporate_profile_pdf_requires_view_permission(self):
+        from risk.models import ProfilRisikoKorporatSummary
+
+        summary = ProfilRisikoKorporatSummary.objects.create(judul="Profil Korporat 2026", tahun=2026)
+        url = f"/admin/risk/profilrisikokorporatsummary/{summary.pk}/pdf/"
+        plain = User.objects.create_user("plain", password="x", is_staff=True)
+        self.client.force_login(plain)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        viewer = User.objects.create_user("viewer", password="x", is_staff=True)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_profilrisikokorporatsummary"))
+        self.client.force_login(viewer)
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
