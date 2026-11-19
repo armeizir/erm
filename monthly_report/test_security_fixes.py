@@ -460,3 +460,24 @@ class FreezeApprovedSnapshotsCommandTests(TestCase):
         self.assertEqual(self.snap.excel_plan(), "Mitigasi")
         html = self.snap.web_html()
         self.assertNotIn("ALTERED AFTER APPROVAL", html)
+
+    def test_apply_never_overwrites_existing_snapshots(self):
+        from risk.models import ReAssessmentItem
+        from monthly_report.models import MonthlyRiskReportItem
+
+        first = self.snap.report.items.get()
+        first.freeze_profile()
+        first.save(update_fields=["profile_snapshot"])
+        old = first.profile_snapshot["rencana_perlakuan_risiko"]
+        extra = ReAssessmentItem.objects.get(pk=self.snap.risk.pk)
+        extra.pk = None
+        extra.is_active = False
+        extra.save()
+        second = MonthlyRiskReportItem.objects.create(report=self.snap.report, risk_event=extra)
+        self.snap.alter_live_profile()
+        ReAssessmentItem.objects.filter(pk=extra.pk).update(rencana_perlakuan_risiko="Y")
+        self.run_command("--apply")
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.profile_snapshot["rencana_perlakuan_risiko"], old)
+        self.assertEqual(second.profile_snapshot["rencana_perlakuan_risiko"], "Y")

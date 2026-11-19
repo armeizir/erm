@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from monthly_report.models import FROZEN_STATUSES, MonthlyRiskReport
+from monthly_report.models import FROZEN_STATUSES, MonthlyRiskReport, MonthlyRiskReportItem
 
 
 class Command(BaseCommand):
@@ -21,10 +21,18 @@ class Command(BaseCommand):
         ).distinct()
         reports = list(reports)
         for report in reports:
-            missing = report.items.filter(profile_snapshot__isnull=True).count()
+            rows = list(
+                report.items.filter(profile_snapshot__isnull=True).select_related(
+                    "risk_event__summary__unit_bisnis"
+                )
+            )
+            missing = len(rows)
             if apply:
+                # Only fill gaps: never overwrite a snapshot taken at approval.
                 with transaction.atomic():
-                    report.freeze_profile_snapshots()
+                    for row in rows:
+                        row.freeze_profile()
+                    MonthlyRiskReportItem.objects.bulk_update(rows, ["profile_snapshot"])
             self.stdout.write(
                 f"{'FROZEN' if apply else 'WOULD FREEZE'} report={report.pk} items_without_snapshot={missing}"
             )
