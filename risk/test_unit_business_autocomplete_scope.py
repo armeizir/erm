@@ -66,7 +66,7 @@ class UnitBusinessAutocompleteScopeTests(TestCase):
             "",
         )
 
-        self.assertEqual(qs.count(), 3)
+        self.assertEqual(qs.count(), Group.objects.count())
 
     @patch("risk.admin.assigned_unit_businesses_for_user")
     def test_superuser_can_see_all_units(self, scoped):
@@ -78,4 +78,4 @@ class UnitBusinessAutocompleteScopeTests(TestCase):
             "",
         )
 
-        self.assertEqual(qs.count(), 3)
+        self.assertEqual(qs.count(), Group.objects.count())

@@ -101,7 +101,7 @@ from .models import (
     BagianKontrakManajemen,
 )
 from riskproject.admin_site import risk_admin_site
-from risk.access_policy import organizational_groups_for_user
+from risk.access_policy import KPMR_REVIEWER_GROUP, organizational_groups_for_user
 from risk.services.permissions import is_risk_admin
 from risk.services.risk_level import resolve_item_quarterly_risk_level
 from risk.services.pic import (
@@ -4702,7 +4702,12 @@ class UnitScopedAdminMixin:
     unit_lookup = "unit_bisnis"
 
     def _global_scope(self, request):
-        return request.user.is_superuser or is_risk_admin(request.user)
+        # Reviewer KPMR hanya mendapat cakupan data; izin model tetap dari group-nya.
+        return (
+            request.user.is_superuser
+            or is_risk_admin(request.user)
+            or request.user.groups.filter(name=KPMR_REVIEWER_GROUP).exists()
+        )
 
     def _unit_id(self, obj):
         *path, last = self.unit_lookup.split("__")
