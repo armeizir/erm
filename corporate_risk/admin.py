@@ -614,8 +614,8 @@ class MonteCarloKorporatResultAdmin(admin.ModelAdmin):
         for row in history:
             rows.append(f"""
                 <tr>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{row.get('periode', '-')}</td>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{row.get('tanggal', '-')}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(row.get('periode', '-'))}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(row.get('tanggal', '-'))}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get('value'), 3)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get('target'), 3)}</td>
                 </tr>
@@ -649,7 +649,7 @@ class MonteCarloKorporatResultAdmin(admin.ModelAdmin):
         for row in rows_data:
             rows.append(f"""
                 <tr>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{row.get('bulan', '-')}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(row.get('bulan', '-'))}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get('mean'), 3)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get('p20'), 3)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get('p40'), 3)}</td>
@@ -876,14 +876,14 @@ class MonteCarloKorporatResultAdmin(admin.ModelAdmin):
                 "Evaluasi efektivitas rencana mitigasi berjalan",
             ]
 
-        action_items = "".join(f"<li>{action}</li>" for action in actions)
+        action_items = "".join(format_html("<li>{}</li>", action) for action in actions)
 
         html = f"""
         <div style="margin-top:20px; padding:15px; background:#f8f9fa; border-radius:8px; border:1px solid #ddd;">
-        <h3 style="margin-bottom:10px;">{title}</h3>
+        <h3 style="margin-bottom:10px;">{escape(title)}</h3>
 
         <p>
-            Berdasarkan hasil simulasi Monte Carlo, proyeksi <strong>{metric_name}</strong> untuk {subject}
+            Berdasarkan hasil simulasi Monte Carlo, proyeksi <strong>{escape(metric_name)}</strong> untuk {escape(subject)}
             {risk_context} {tingkat}. Full year expected tercatat sebesar
             <strong>{self._fmt(full_year_expected, 3)}</strong>, dengan skenario konservatif (P80)
             sebesar <strong>{self._fmt(p80_total, 3)}</strong>.

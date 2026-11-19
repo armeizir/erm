@@ -218,3 +218,26 @@ class PdfParagraphTests(TestCase):
         self.assertEqual(marked.text, "<b>Perlakuan</b>")
         src = open(pdf_reports.__file__, encoding="utf-8").read()
         self.assertEqual(src.count("_p_markup(styles, "), 4)  # definition + 3 constants
+
+
+class KorporatSnapshotEscapingTests(MultiMetricAdminFixtureMixin, TestCase):
+    def test_korporat_builders_escape_strings(self):
+        from riskproject.admin_site import risk_admin_site
+        from corporate_risk.admin import MonteCarloKorporatResultAdmin
+        from corporate_risk.models import MonteCarloKorporatResult
+
+        r = MonteCarloKorporatResult(
+            corporate_risk_item=self.result.corporate_risk_item,
+            forecast_periode=self.result.forecast_periode,
+            metric_name="<img src=x onerror=1> R&D",
+            history_snapshot=[{"periode": "<i>p</i>", "tanggal": "<i>t</i>"}],
+            simulation_snapshot={"projection_rows": [{"bulan": "<i>b</i>"}]},
+        )
+        ma = MonteCarloKorporatResultAdmin(MonteCarloKorporatResult, risk_admin_site)
+        for name in ("history_snapshot_html", "projection_rows_html", "narasi_analisis_html"):
+            html = str(getattr(ma, name)(r))
+            self.assertNotIn("<img", html, name)
+            self.assertNotIn("<i>", html, name)
+        narasi = str(ma.narasi_analisis_html(r))
+        self.assertEqual(narasi.count("&lt;img src=x onerror=1&gt; R&amp;D"), 3)
+        self.assertNotIn("&amp;amp;", narasi)
