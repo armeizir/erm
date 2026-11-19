@@ -1,0 +1,92 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.test import RequestFactory, TestCase
+
+from risk.admin import KPMRItemAdmin
+from risk.models import (
+    KontrakManajemen,
+    KPMRItem,
+    KPMRPeriode,
+    KPMRSummary,
+    ReAssessmentSummary,
+)
+from riskproject.admin_site import risk_admin_site
+
+User = get_user_model()
+
+
+def _grant(user, *models):
+    codenames = [f"{a}_{m}" for m in models for a in ("view", "change", "delete")]
+    user.user_permissions.add(*Permission.objects.filter(codename__in=codenames))
+
+
+class KPMRAdminScopeTests(TestCase):
+    def setUp(self):
+        self.unit_a = Group.objects.create(name="BID ALPHA")
+        self.unit_b = Group.objects.create(name="BID BETA")
+        self.rows = {}
+        for key, unit in (("a", self.unit_a), ("b", self.unit_b)):
+            km = KontrakManajemen.objects.create(judul=f"KM {key}", tahun=2026, unit_bisnis=unit)
+            ra = ReAssessmentSummary.objects.create(
+                judul=f"RA {key}", tahun=2026, unit_bisnis=unit, kontrak_manajemen=km
+            )
+            summary = KPMRSummary.objects.create(
+                judul=f"KPMR {key}", tahun=2026, unit_bisnis=unit, reassessment=ra
+            )
+            periode = KPMRPeriode.objects.create(tahun=2026, triwulan=1, unit_bisnis=unit)
+            self.rows[key] = {"ra": ra, "summary": summary, "periode": periode}
+        self.user = User.objects.create_user("u.a", password="x", is_staff=True)
+        self.user.groups.add(self.unit_a)
+        _grant(self.user, "kpmrsummary", "kpmrperiode", "kpmritem")
+        self.su = User.objects.create_superuser("root", "r@example.com", "x")
+
+    def _req(self, user, path="/admin/"):
+        request = RequestFactory().get(path)
+        request.user = user
+        return request
+
+    def test_kpmr_admins_scoped_to_units(self):
+        for model, key in ((KPMRSummary, "summary"), (KPMRPeriode, "periode")):
+            ma = risk_admin_site._registry[model]
+            ids = set(ma.get_queryset(self._req(self.user)).values_list("pk", flat=True))
+            self.assertEqual(ids, {self.rows["a"][key].pk})
+            self.assertTrue(ma.has_change_permission(self._req(self.user), self.rows["a"][key]))
+            self.assertFalse(ma.has_change_permission(self._req(self.user), self.rows["b"][key]))
+            self.assertFalse(ma.has_view_permission(self._req(self.user), self.rows["b"][key]))
+            self.assertFalse(ma.has_delete_permission(self._req(self.user), self.rows["b"][key]))
+            su_ids = set(ma.get_queryset(self._req(self.su)).values_list("pk", flat=True))
+            self.assertEqual(su_ids, {self.rows["a"][key].pk, self.rows["b"][key].pk})
+        ma = KPMRItemAdmin(KPMRItem, risk_admin_site)
+        self.assertEqual(ma.get_queryset(self._req(self.user)).count(), 0)
+        self.assertEqual(ma.get_queryset(self._req(self.su)).count(), 0)
+        item_b = KPMRItem(summary=self.rows["b"]["summary"])
+        self.assertFalse(ma.has_view_permission(self._req(self.user), item_b))
+        self.assertTrue(ma.has_view_permission(self._req(self.su), item_b))
+
+        # change views through the real routes
+        self.client.force_login(self.user)
+        for name, key in (("kpmrsummary", "summary"), ("kpmrperiode", "periode")):
+            own = self.client.get(f"/admin/risk/{name}/{self.rows['a'][key].pk}/change/")
+            self.assertEqual(own.status_code, 200)
+            other = self.client.get(f"/admin/risk/{name}/{self.rows['b'][key].pk}/change/")
+            self.assertIn(other.status_code, (302, 403, 404))
+            self.assertNotEqual(other.status_code, 200)
+        self.client.force_login(self.su)
+        for name, key in (("kpmrsummary", "summary"), ("kpmrperiode", "periode")):
+            for k in ("a", "b"):
+                r = self.client.get(f"/admin/risk/{name}/{self.rows[k][key].pk}/change/")
+                self.assertEqual(r.status_code, 200)
+
+        # FK choices
+        ma = risk_admin_site._registry[KPMRSummary]
+        req = self._req(self.user)
+        for fname, expected in (("unit_bisnis", self.unit_a.pk), ("reassessment", self.rows["a"]["ra"].pk)):
+            ff = ma.formfield_for_foreignkey(KPMRSummary._meta.get_field(fname), req)
+            self.assertEqual(set(ff.queryset.values_list("pk", flat=True)), {expected})
+        ma = risk_admin_site._registry[KPMRPeriode]
+        ff = ma.formfield_for_foreignkey(KPMRPeriode._meta.get_field("unit_bisnis"), req)
+        self.assertEqual(set(ff.queryset.values_list("pk", flat=True)), {self.unit_a.pk})
+        ff = risk_admin_site._registry[KPMRSummary].formfield_for_foreignkey(
+            KPMRSummary._meta.get_field("unit_bisnis"), self._req(self.su)
+        )
+        self.assertEqual(ff.queryset.count(), 2)

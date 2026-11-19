@@ -102,6 +102,7 @@ from .models import (
 )
 from riskproject.admin_site import risk_admin_site
 from risk.access_policy import organizational_groups_for_user
+from risk.services.permissions import is_risk_admin
 from risk.services.risk_level import resolve_item_quarterly_risk_level
 from risk.services.pic import (
     assignment_label,
@@ -4680,6 +4681,52 @@ class ReAssessmentItemAdmin(QuarterlyRiskLevelDisplayMixin, admin.ModelAdmin):
 # KPMR
 # =========================================================
 
+class UnitScopedAdminMixin:
+    """Bind queryset, object permissions and unit choices to the user's BID/UB groups."""
+
+    unit_lookup = "unit_bisnis"
+
+    def _global_scope(self, request):
+        return request.user.is_superuser or is_risk_admin(request.user)
+
+    def _unit_id(self, obj):
+        *path, last = self.unit_lookup.split("__")
+        for part in path:
+            obj = getattr(obj, part)
+        return getattr(obj, f"{last}_id")
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if self._global_scope(request):
+            return qs
+        return qs.filter(**{f"{self.unit_lookup}__in": assigned_unit_businesses_for_user(request.user)})
+
+    def _object_ok(self, request, obj):
+        return obj is None or self._global_scope(request) or user_can_access_unit(request, self._unit_id(obj))
+
+    def has_view_permission(self, request, obj=None):
+        return super().has_view_permission(request, obj) and self._object_ok(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and self._object_ok(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and self._object_ok(request, obj)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if not self._global_scope(request):
+            units = assigned_unit_businesses_for_user(request.user)
+            if db_field.name == "unit_bisnis":
+                kwargs["queryset"] = units
+            elif db_field.name == "reassessment":
+                kwargs["queryset"] = ReAssessmentSummary.objects.filter(unit_bisnis__in=units)
+            elif db_field.name == "periode":
+                kwargs["queryset"] = KPMRPeriode.objects.filter(unit_bisnis__in=units)
+            elif db_field.name == "indikator":
+                kwargs["queryset"] = KPMRIndikatorResmi.objects.filter(periode__unit_bisnis__in=units)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
 class KPMRItemInline(admin.TabularInline):
     model = KPMRItem
     extra = 0
@@ -4711,7 +4758,7 @@ class KPMRItemInline(admin.TabularInline):
         return False
 
 @admin.register(KPMRSummary)
-class KPMRSummaryAdmin(admin.ModelAdmin):
+class KPMRSummaryAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
     list_display = (
         "judul",
         "tahun",
@@ -4753,7 +4800,9 @@ class KPMRSummaryAdmin(admin.ModelAdmin):
         )
 
 @admin.register(KPMRItem)
-class KPMRItemAdmin(admin.ModelAdmin):
+class KPMRItemAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
+    unit_lookup = "summary__unit_bisnis"
+
     list_display = (
         "summary",
         "no_item",
@@ -5143,7 +5192,7 @@ class KPMRIndikatorResmiInline(admin.TabularInline):
 
 
 @admin.register(KPMRPeriode)
-class KPMRPeriodeAdmin(admin.ModelAdmin):
+class KPMRPeriodeAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
     list_display = (
         "tahun",
         "triwulan",
@@ -5160,7 +5209,9 @@ class KPMRPeriodeAdmin(admin.ModelAdmin):
 
 
 @admin.register(KPMRIndikatorResmi)
-class KPMRIndikatorResmiAdmin(admin.ModelAdmin):
+class KPMRIndikatorResmiAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
+    unit_lookup = "periode__unit_bisnis"
+
     list_display = (
         "periode",
         "kode",
@@ -5177,7 +5228,9 @@ class KPMRIndikatorResmiAdmin(admin.ModelAdmin):
 
 
 @admin.register(KPMRSubIndikatorResmi)
-class KPMRSubIndikatorResmiAdmin(admin.ModelAdmin):
+class KPMRSubIndikatorResmiAdmin(UnitScopedAdminMixin, admin.ModelAdmin):
+    unit_lookup = "indikator__periode__unit_bisnis"
+
     list_display = (
         "indikator",
         "kode",
