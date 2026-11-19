@@ -182,3 +182,53 @@ class ApproverFrozenTests(EditorFixtureMixin, TestCase):
                 self.assertEqual(inl.has_add_permission(req, obj), ok, (cls, st))
                 if not ok:
                     self.assertEqual(inl.get_extra(req, obj), 0, (cls, st))
+
+
+class ChildAdminLockTests(EditorFixtureMixin, TestCase):
+    def test_child_admins_respect_approved_lock(self):
+        from types import SimpleNamespace
+        from django.contrib.admin.sites import AdminSite
+        from monthly_report.admin import (
+            MonthlyRiskReportChangeAdmin, MonthlyRiskReportItemAdmin,
+            MonthlyRiskReportKMAlignmentAdmin, MonthlyRiskReportLossEventAdmin)
+        from monthly_report.models import MonthlyRiskReportChange, MonthlyRiskReportItem
+        from monthly_report.models import MonthlyRiskReportKMAlignment, MonthlyRiskReportLossEvent
+        from django.test import RequestFactory
+
+        open_rpt = self.make_unit_report("BID OPEN", status="draft")
+        closed = self.make_unit_report("BID CLOSED", status="approved")
+        locked = self.make_unit_report("BID LOCKED", status="submitted", is_locked=True)
+        req = RequestFactory().get("/")
+        site = AdminSite()
+        specs = [
+            (MonthlyRiskReportItemAdmin, MonthlyRiskReportItem, lambda r: SimpleNamespace(report=r)),
+            (MonthlyRiskReportChangeAdmin, MonthlyRiskReportChange, lambda r: SimpleNamespace(report=r)),
+            (MonthlyRiskReportLossEventAdmin, MonthlyRiskReportLossEvent, lambda r: SimpleNamespace(report=r)),
+            (MonthlyRiskReportKMAlignmentAdmin, MonthlyRiskReportKMAlignment,
+             lambda r: SimpleNamespace(report_item=SimpleNamespace(report=r))),
+        ]
+        for user in (self.admin_user, self.editor):
+            req.user = user
+            for admin_cls, model, wrap in specs:
+                ma = admin_cls(model, site)
+                for rpt in (closed, locked):
+                    self.assertFalse(ma.has_change_permission(req, wrap(rpt)), (admin_cls, rpt.status))
+                    self.assertFalse(ma.has_delete_permission(req, wrap(rpt)), (admin_cls, rpt.status))
+                self.assertTrue(ma.has_change_permission(req, wrap(open_rpt)), admin_cls)
+                self.assertTrue(ma.has_delete_permission(req, wrap(open_rpt)), admin_cls)
+        # FK choices exclude closed reports
+        req.user = self.admin_user
+        for admin_cls, model in ((MonthlyRiskReportChangeAdmin, MonthlyRiskReportChange),
+                                 (MonthlyRiskReportLossEventAdmin, MonthlyRiskReportLossEvent)):
+            field = admin_cls(model, site).formfield_for_foreignkey(model._meta.get_field("report"), req)
+            self.assertEqual(set(field.queryset.values_list("pk", flat=True)), {open_rpt.pk})
+        # end to end through URLs
+        ch_closed = MonthlyRiskReportChange.objects.create(report=closed, jenis_perubahan=MonthlyRiskReportChange._meta.get_field("jenis_perubahan").choices[0][0])
+        ch_open = MonthlyRiskReportChange.objects.create(report=open_rpt, jenis_perubahan=MonthlyRiskReportChange._meta.get_field("jenis_perubahan").choices[0][0])
+        for user in (self.admin_user, self.editor):
+            self.client.force_login(user)
+            url = lambda o, v: reverse(f"risk_admin:monthly_report_monthlyriskreportchange_{v}", args=[o.pk])
+            self.assertEqual(self.client.post(url(ch_closed, "change"), {"penjelasan": "x"}).status_code, 403)
+            self.assertEqual(self.client.post(url(ch_closed, "delete"), {"post": "yes"}).status_code, 403)
+            self.assertEqual(self.client.get(url(ch_open, "change")).status_code, 200)
+        self.assertTrue(MonthlyRiskReportChange.objects.filter(pk=ch_closed.pk).exists())

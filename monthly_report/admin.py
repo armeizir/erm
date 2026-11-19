@@ -4371,8 +4371,35 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
 
 
 
+class ApprovedReportLockMixin:
+    """Rows of an approved/locked MonthlyRiskReport are read-only on every admin path."""
+
+    report_lookup = "report"
+    _CLOSED = ["approved", "locked"]
+
+    def _report_closed(self, obj):
+        report = obj
+        for attr in self.report_lookup.split("__"):
+            report = getattr(report, attr, None)
+        return bool(report and (report.status in self._CLOSED or report.is_locked))
+
+    def has_change_permission(self, request, obj=None):
+        return not self._report_closed(obj) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._report_closed(obj) and super().has_delete_permission(request, obj)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "report":
+            field.queryset = field.queryset.exclude(status__in=self._CLOSED).exclude(is_locked=True)
+        elif db_field.name == "report_item":
+            field.queryset = field.queryset.exclude(report__status__in=self._CLOSED).exclude(report__is_locked=True)
+        return field
+
+
 @admin.register(MonthlyRiskReportItem, site=risk_admin_site)
-class MonthlyRiskReportItemAdmin(admin.ModelAdmin):
+class MonthlyRiskReportItemAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
     list_display = [
         "report",
         "risk_event",
@@ -4437,7 +4464,8 @@ class MonthlyRiskReportItemAdmin(admin.ModelAdmin):
 
 
 @admin.register(MonthlyRiskReportKMAlignment, site=risk_admin_site)
-class MonthlyRiskReportKMAlignmentAdmin(admin.ModelAdmin):
+class MonthlyRiskReportKMAlignmentAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
+    report_lookup = "report_item__report"
     list_display = [
         "report_item",
         "km_item",
@@ -4466,7 +4494,7 @@ class MonthlyRiskReportKMAlignmentAdmin(admin.ModelAdmin):
 
 
 @admin.register(MonthlyRiskReportChange, site=risk_admin_site)
-class MonthlyRiskReportChangeAdmin(admin.ModelAdmin):
+class MonthlyRiskReportChangeAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
     list_display = [
         "report",
         "jenis_perubahan",
@@ -4498,7 +4526,7 @@ class MonthlyRiskReportChangeAdmin(admin.ModelAdmin):
 
 
 @admin.register(MonthlyRiskReportLossEvent, site=risk_admin_site)
-class MonthlyRiskReportLossEventAdmin(admin.ModelAdmin):
+class MonthlyRiskReportLossEventAdmin(ApprovedReportLockMixin, admin.ModelAdmin):
     list_display = [
         "report",
         "nama_kejadian",
