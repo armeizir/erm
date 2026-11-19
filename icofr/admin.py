@@ -1226,6 +1226,16 @@ class CSASampleAdmin(admin.ModelAdmin):
             and obj.assessment.status in {CSAAssessment.Status.READY, CSAAssessment.Status.DRAFT, CSAAssessment.Status.REJECTED}
         )
 
+    def has_delete_permission(self, request, obj=None):
+        base = super().has_delete_permission(request, obj=obj)
+        if not base or obj is None:
+            return base
+        if obj.assessment.status in {CSAAssessment.Status.SUBMITTED, CSAAssessment.Status.APPROVED}:
+            return False
+        if _is_icofr_admin(request.user):
+            return True
+        return obj.assessment.work_item.preparer_user_id == request.user.pk
+
     def save_model(self, request, obj, form, change):
         obj.full_clean()
         super().save_model(request, obj, form, change)

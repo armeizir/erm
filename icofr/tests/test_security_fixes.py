@@ -1,0 +1,111 @@
+import tempfile
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group, Permission
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.test import RequestFactory, TestCase, override_settings
+
+from icofr.admin import (
+    CSASampleAdmin,
+    QuestionnaireSubmissionAdmin,
+    RCMSetAdmin,
+)
+from icofr.models import (
+    CSAAssessment,
+    CSASample,
+    ICoFRPeriod,
+    ICoFRQuestion,
+    ICoFRSchedule,
+    ICoFRScheduleUnit,
+    ICoFRStage,
+    ICoFRWorkItem,
+    QuestionnaireSubmission,
+    RCMControl,
+    RCMEntry,
+    RCMMapping,
+    RCMRisk,
+    RCMSet,
+)
+from icofr.services.phase2 import distribute_schedule_stage
+from masterdata.models import OrganizationUnit, OrganizationUnitUserAssignment
+from riskproject.admin_site import risk_admin_site
+
+User = get_user_model()
+
+
+def _grant(user, *codenames):
+    for code in codenames:
+        user.user_permissions.add(Permission.objects.get(content_type__app_label="icofr", codename=code))
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="icofr-sec-tests-"))
+class SecurityBase(TestCase):
+    def setUp(self):
+        self.preparer = User.objects.create_user("prep", password="x", is_staff=True)
+        self.other = User.objects.create_user("other", password="x", is_staff=True)
+        self.reviewer = User.objects.create_user("review", password="x", is_staff=True)
+        self.admin_user = User.objects.create_user("ico", password="x", is_staff=True)
+        self.admin_user.groups.add(Group.objects.get_or_create(name="ROLE - ICOFR ADMIN")[0])
+        self.superuser = User.objects.create_superuser("root", password="x")
+        self.org = OrganizationUnit.objects.create(code="KP-MRK", name="Kantor Pusat - MRK")
+        for user, primary in ((self.preparer, True), (self.reviewer, False)):
+            OrganizationUnitUserAssignment.objects.create(
+                user=user, organization_unit=self.org, utama=primary, aktif=True,
+                tanggal_mulai=date(2026, 1, 1),
+            )
+        self.rcm = RCMSet.objects.create(rcm_type="TLC", version="SEC-TEST")
+        risk = RCMRisk.objects.create(rcm_set=self.rcm, reference="R.01", description="Risk")
+        control = RCMControl.objects.create(rcm_set=self.rcm, reference="C.01", objective="o", description="d")
+        entry = RCMEntry.objects.create(
+            rcm_set=self.rcm, risk=risk, control=control, source_row_number=1,
+            preparer_position="PREPARER", reviewer_position="REVIEWER", segment="Biaya Operasi",
+        )
+        self.rcm.finalize(self.admin_user)
+        RCMMapping.objects.create(
+            entry=entry, preparer_user=self.preparer, reviewer_user=self.reviewer,
+            status=RCMMapping.Status.MAPPED, mapped_by=self.admin_user,
+        )
+        period = ICoFRPeriod.objects.create(
+            year=2026, name="P", rcm_type="TLC", start_date=date(2026, 1, 1), end_date=date(2026, 6, 30)
+        )
+        self.schedule = ICoFRSchedule.objects.create(
+            period=period, rcm_set=self.rcm, questionnaire_active=True,
+            questionnaire_start=date(2026, 1, 5), questionnaire_end=date(2026, 1, 31),
+            line1_active=True, line1_start=date(2026, 2, 1), line1_end=date(2026, 3, 31),
+            created_by=self.admin_user,
+        )
+        ICoFRScheduleUnit.objects.create(
+            schedule=self.schedule, organization_unit=self.org, questionnaire_active=True, line1_active=True
+        )
+        ICoFRQuestion.objects.create(rcm_type="TLC", sequence=1, question="Q1?")
+        ICoFRQuestion.objects.create(rcm_type="TLC", sequence=2, question="Q2?")
+
+    def req(self, user, method="get", path="/", data=None):
+        request = getattr(RequestFactory(), method)(path, data or {})
+        request.user = user
+        return request
+
+
+class CSASampleDeleteTests(SecurityBase):
+    def test_csa_sample_delete_rules(self):
+        distribute_schedule_stage(self.schedule, ICoFRStage.LINE1, user=self.admin_user)
+        csa = CSAAssessment.objects.get()
+        sample = CSASample.objects.create(assessment=csa, description="s")
+        model_admin = CSASampleAdmin(CSASample, risk_admin_site)
+        for user in (self.preparer, self.other, self.admin_user):
+            _grant(user, "delete_csasample")
+        can = lambda user: model_admin.has_delete_permission(self.req(user), sample)
+
+        csa.status = CSAAssessment.Status.DRAFT
+        csa.save()
+        self.assertTrue(can(self.preparer))
+        self.assertTrue(can(self.admin_user))
+        self.assertTrue(can(self.superuser))
+        self.assertFalse(can(self.other))
+
+        for status in (CSAAssessment.Status.SUBMITTED, CSAAssessment.Status.APPROVED):
+            csa.status = status
+            csa.save()
+            for user in (self.preparer, self.admin_user, self.superuser):
+                self.assertFalse(can(user), (status, user))
