@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.shortcuts import render
 
 from monthly_report.models import MonthlyRiskReport
@@ -1250,6 +1250,7 @@ def _summary_cards(relationships):
     }
 
 @login_required
+@permission_required("risk.view_profilrisikokorporatitem", raise_exception=True)
 def strategy_risk_map(request):
     periods = _period_options()
     year, month, period_label = _selected_period(request, periods)

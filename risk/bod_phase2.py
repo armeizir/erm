@@ -5,7 +5,7 @@ from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 
 from django.apps import apps
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 
@@ -255,6 +255,7 @@ def _aggregate_items(items):
 
 @require_GET
 @login_required
+@permission_required("risk.view_profilrisikokorporatitem", raise_exception=True)
 def bod_phase2_api(request):
     Report = apps.get_model("monthly_report", "MonthlyRiskReport")
     report_fields = _field_names(Report)

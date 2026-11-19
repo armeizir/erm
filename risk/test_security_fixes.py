@@ -200,3 +200,17 @@ class FinalizeSignTests(TestCase):
         self.assertEqual(self.rkm["a"].status, "Final")
         self.assertEqual(self.rkm["a"].status_pengajuan, "Disetujui")
         self.assertNotEqual(self.rkm["b"].status, "Final")
+
+
+class ExecutiveDashboardPermissionTests(TestCase):
+    URLS = ("/api/bod-phase2/", "/strategy-risk-map/", "/executive-risk-v2/")
+
+    def test_executive_dashboards_require_corporate_view_permission(self):
+        plain = User.objects.create_user("plain", password="x", is_staff=True)
+        holder = User.objects.create_user("holder", password="x", is_staff=True)
+        holder.user_permissions.add(Permission.objects.get(codename="view_profilrisikokorporatitem"))
+        for url in self.URLS:
+            self.client.force_login(plain)
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+            self.client.force_login(holder)
+            self.assertEqual(self.client.get(url).status_code, 200, url)

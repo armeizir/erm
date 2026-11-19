@@ -2,7 +2,7 @@
 
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required, permission_required
 from django.shortcuts import render
 
 from corporate_risk.models import MultiMetricMonteCarloResult
@@ -663,6 +663,7 @@ def _dynamic_dashboard_data(risk, year):
 
 
 @login_required
+@permission_required("risk.view_profilrisikokorporatitem", raise_exception=True)
 def executive_risk_v2_dashboard(request):
     base = (
         get_accessible_corporate_risk_items(request.user)
