@@ -188,3 +188,18 @@ class AIInsightBudgetTests(MultiMetricAdminFixtureMixin, TestCase):
         from django.contrib.messages import get_messages
         self.assertIn("Tunggu 60 detik",
                       [str(m) for m in get_messages(response.wsgi_request)][-1])
+
+
+class PdfParagraphTests(TestCase):
+    def test_pdf_paragraph_escapes_text(self):
+        from reportlab.lib.styles import getSampleStyleSheet
+        from corporate_risk import pdf_reports
+
+        styles = getSampleStyleSheet()
+        styles.add(styles["BodyText"].clone("Body"))
+        para = pdf_reports._p(styles, "R&D <b>x</b> Ü")
+        self.assertEqual(para.text, "R&amp;D &lt;b&gt;x&lt;/b&gt; Ü")
+        marked = pdf_reports._p_markup(styles, "<b>Perlakuan</b>")
+        self.assertEqual(marked.text, "<b>Perlakuan</b>")
+        src = open(pdf_reports.__file__, encoding="utf-8").read()
+        self.assertEqual(src.count("_p_markup(styles, "), 4)  # definition + 3 constants

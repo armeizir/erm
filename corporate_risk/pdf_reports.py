@@ -630,7 +630,13 @@ def _lmr_logo(width=3.4 * cm, height=1.7 * cm):
 
 
 def _p(styles, text, style="Body"):
-    return Paragraph(str(text or "-").replace("\n", "<br/>"), styles[style])
+    # Stored/model text: always escaped.
+    return Paragraph(_html(text), styles[style])
+
+
+def _p_markup(styles, markup, style="Body"):
+    # Code-authored constant markup only; never pass database or model text here.
+    return Paragraph(markup, styles[style])
 
 
 def _html(value):
@@ -913,10 +919,10 @@ def _lmr_risk_monitoring_card(item, result, styles, index, report_period):
         Spacer(1, 6),
         _lmr_risk_narrative_block(item, result, styles),
         Spacer(1, 6),
-        _p(styles, "<b><u><font color='#008080'>Perlakuan Risiko:</font></u></b>", "Small"),
+        _p_markup(styles, "<b><u><font color='#008080'>Perlakuan Risiko:</font></u></b>", "Small"),
         _lmr_treatment_detail_table(item, styles),
         Spacer(1, 6),
-        _p(styles, "<b><u><font color='#008080'>Status Key Risk Indicator (KRI):</font></u></b>", "Small"),
+        _p_markup(styles, "<b><u><font color='#008080'>Status Key Risk Indicator (KRI):</font></u></b>", "Small"),
         threshold_table,
         Spacer(1, 6),
         realization_table,
@@ -1574,7 +1580,7 @@ def render_quarterly_lmr_pdf(summary, period=None):
     )
     report_period = str(period) if period else "Semua periode"
     report_title = "LAPORAN MANAJEMEN RISIKO TRIWULANAN"
-    cover_title = _p(styles, "LAPORAN<br/>MANAJEMEN RISIKO<br/>KORPORAT", "ReportTitle")
+    cover_title = _p_markup(styles, "LAPORAN<br/>MANAJEMEN RISIKO<br/>KORPORAT", "ReportTitle")
     cover_period = _p(styles, f"{report_period.upper()} TAHUN {summary.tahun}", "Section")
     cover_table = Table(
         [[_lmr_logo(), cover_title], ["", cover_period]],
