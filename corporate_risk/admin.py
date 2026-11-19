@@ -1705,6 +1705,11 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
 
     def generate_ai_insight_multi_metric_view(self, request, result_id, *args, **kwargs):
         # V4.11 — prompt/context before single AI generation.
+        if request.method == "POST":
+            if not self.has_change_permission(request):
+                raise PermissionDenied
+        elif not self.has_view_permission(request):
+            raise PermissionDenied
         result = get_object_or_404(MultiMetricMonteCarloResult, pk=result_id)
         change_url = reverse(
             f"{self.admin_site.name}:corporate_risk_multimetricmontecarloresult_change",

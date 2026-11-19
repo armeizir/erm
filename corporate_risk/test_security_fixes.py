@@ -54,3 +54,19 @@ class MultiMetricPermissionTests(MultiMetricAdminFixtureMixin, TestCase):
         self.assertEqual(self.client.get(url).status_code, 200)
         self.client.force_login(self.superuser)
         self.assertEqual(self.client.get(url).status_code, 200)
+
+    @patch("corporate_risk.admin.generate_rule_based_ai_insight_for_multi_metric_result")
+    def test_ai_insight_view_and_generate_permissions(self, provider):
+        url = reverse("risk_admin:corporate_risk_generate_ai_insight_multi_metric",
+                      args=[self.result.pk])
+        provider.return_value.pk = 1
+        self.client.force_login(self._staff("noperm"))
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+        self.client.force_login(self._staff("viewer", "view_multimetricmontecarloresult"))
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.post(url, {}).status_code, 403)
+        provider.assert_not_called()
+        self.client.force_login(self._staff("editor", "change_multimetricmontecarloresult"))
+        self.assertEqual(self.client.post(url, {}).status_code, 302)
+        provider.assert_called_once()
