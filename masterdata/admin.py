@@ -1,6 +1,8 @@
 from django.contrib import admin
 from django.utils.html import format_html, format_html_join
 
+from risk.access_policy import user_has_organizational_scope
+from risk.services.pic import permitted_organization_units
 from riskproject.admin_site import risk_admin_site
 from masterdata.models import (
     BusinessArea,
@@ -69,7 +71,21 @@ class OrganizationUnitAccessGroupInline(admin.TabularInline):
     verbose_name_plural = "Grup Bidang / Unit Bisnis (cakupan akses)"
 
 
-class OrganizationUnitUserAssignmentInline(admin.TabularInline):
+class OrganizationScopedAssignmentMixin:
+    # Same scope as the PIC endpoint for BID/UB users.
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        user = request.user
+        if user_has_organizational_scope(user) and not user.has_perm(
+            "masterdata.change_organizationunituserassignment"
+        ):
+            queryset = queryset.filter(
+                organization_unit__in=permitted_organization_units(user)
+            )
+        return queryset
+
+
+class OrganizationUnitUserAssignmentInline(OrganizationScopedAssignmentMixin, admin.TabularInline):
     model = OrganizationUnitUserAssignment
     extra = 0
     fields = (
@@ -194,7 +210,9 @@ class OrganizationUnitAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(OrganizationUnitUserAssignment)
-class OrganizationUnitUserAssignmentAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class OrganizationUnitUserAssignmentAdmin(
+    OrganizationScopedAssignmentMixin, StaffCanViewAdminMixin, admin.ModelAdmin
+):
     list_display = (
         "user",
         "organization_unit",

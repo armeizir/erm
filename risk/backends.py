@@ -239,10 +239,14 @@ class PLNLDAPBackend(BaseBackend):
                 email=email,
             )
 
-            # update data user lokal
+            # An administrator's deactivation of an existing account wins over LDAP.
+            if not created and not user.is_active:
+                logger.warning("LDAP login refused for inactive user_id=%s", user.pk)
+                return None
+
+            # update data user lokal (new accounts are created active)
             user.email = email
             user.is_staff = True
-            user.is_active = True
             if self._is_configured_superuser(samaccountname, email):
                 user.is_superuser = True
 
@@ -288,9 +292,10 @@ class PLNLDAPBackend(BaseBackend):
     def get_user(self, user_id):
         User = get_user_model()
         try:
-            return User.objects.get(pk=user_id)
+            user = User._default_manager.get(pk=user_id)
         except User.DoesNotExist:
             return None
+        return user if user.is_active else None
 
 
 class SuperuserOnlyModelBackend(ModelBackend):

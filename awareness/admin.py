@@ -186,7 +186,16 @@ class AwarenessCampaignAdmin(StaffAwarenessAdminMixin, admin.ModelAdmin):
             self.message_user(request, "Anda tidak memiliki permission kirim notifikasi awareness.", messages.ERROR)
             return redirect("..")
         campaign = get_object_or_404(AwarenessCampaign, pk=campaign_id)
-        recipient = request.GET.get("email") or campaign.notification_test_email or request.user.email
+        default_recipient = campaign.notification_test_email or request.user.email
+        if request.method != "POST":
+            # GET only shows the form; sending needs a CSRF-checked POST.
+            return TemplateResponse(request, "admin/awareness/send_test_confirm.html", {
+                **self.admin_site.each_context(request),
+                "title": "Kirim notifikasi awareness",
+                "campaign": campaign,
+                "default_recipient": default_recipient,
+            })
+        recipient = request.POST.get("email") or default_recipient
         if not recipient:
             self.message_user(
                 request,

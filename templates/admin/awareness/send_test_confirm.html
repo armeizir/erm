@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<form method="post">{% csrf_token %}
+  <p>Kirim notifikasi untuk <strong>{{ campaign.title }}</strong>?</p>
+  <p><label>Email tujuan <input type="email" name="email" value="{{ default_recipient }}" required></label></p>
+  <button type="submit" class="button">Kirim</button>
+</form>
+{% endblock %}
