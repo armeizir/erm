@@ -3451,22 +3451,25 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         report = self.get_object(request, object_id)
         if report is None:
             raise Http404("Monthly risk report tidak ditemukan.")
-        if flow_action == "revise" and request.method != "POST":
+        if request.method != "POST":
+            # GET only renders a confirmation form; state changes need a CSRF-validated POST.
+            template = (
+                "admin/monthly_report/monthlyriskreport/confirm_revision.html"
+                if flow_action == "revise"
+                else "admin/monthly_report/monthlyriskreport/confirm_flow_action.html"
+            )
             context = {
                 **self.admin_site.each_context(request),
-                "title": "Kembalikan Laporan ke Drafter",
+                "title": "Konfirmasi Aksi Laporan",
                 "opts": self.model._meta,
                 "report": report,
+                "flow_action": flow_action,
                 "cancel_url": reverse(
                     f"{self.admin_site.name}:monthly_report_monthlyriskreport_change",
                     args=[report.pk],
                 ),
             }
-            return TemplateResponse(
-                request,
-                "admin/monthly_report/monthlyriskreport/confirm_revision.html",
-                context,
-            )
+            return TemplateResponse(request, template, context)
         correction_note = request.POST.get("correction_note", "") if flow_action == "revise" else ""
         try:
             self._apply_flow_action(
