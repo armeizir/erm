@@ -1,0 +1,56 @@
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import TestCase
+from django.urls import reverse
+
+from masterdata.models import MasterBUMN, PeriodeLaporan, TahunBuku
+from risk.models import ProfilRisikoKorporatItem, ProfilRisikoKorporatSummary
+
+from corporate_risk.models import MultiMetricMonteCarloResult
+
+User = get_user_model()
+
+
+class MultiMetricAdminFixtureMixin:
+    @classmethod
+    def setUpTestData(cls):
+        bumn = MasterBUMN.objects.create(nama="PT Sec", kode="SEC")
+        summary = ProfilRisikoKorporatSummary.objects.create(judul="Sec", tahun=2026)
+        item = ProfilRisikoKorporatItem.objects.create(
+            summary=summary, no_item=1, no_risiko=1, bumn=bumn,
+            sasaran_korporat="S", peristiwa_risiko="P",
+        )
+        year = TahunBuku.objects.create(tahun=2026)
+        period = PeriodeLaporan.objects.create(
+            tahun_buku=year, kode_periode="2026-01", nama_periode="Jan",
+            jenis_periode="bulanan", tanggal_mulai="2026-01-01",
+            tanggal_selesai="2026-01-31",
+        )
+        cls.result = MultiMetricMonteCarloResult.objects.create(
+            corporate_risk_item=item, forecast_periode=period,
+        )
+        cls.superuser = User.objects.create_superuser("su", "su@example.com", "x")
+
+    def _staff(self, name, *codenames):
+        user = User.objects.create_user(name, password="x", is_staff=True)
+        for codename in codenames:
+            user.user_permissions.add(Permission.objects.get(
+                content_type__app_label="corporate_risk", codename=codename))
+        return user
+
+    def _url(self, name, *args):
+        return reverse(f"risk_admin:corporate_risk_multimetricmontecarloresult_{name}", args=args)
+
+
+class MultiMetricPermissionTests(MultiMetricAdminFixtureMixin, TestCase):
+    @patch("corporate_risk.admin.render_multi_metric_pdf", return_value=b"%PDF-1.4")
+    def test_monte_carlo_pdf_requires_view_permission(self, _render):
+        url = self._url("export_pdf", self.result.pk)
+        self.client.force_login(self._staff("noperm"))
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self._staff("viewer", "view_multimetricmontecarloresult"))
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(url).status_code, 200)

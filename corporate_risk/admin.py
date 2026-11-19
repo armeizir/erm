@@ -1558,6 +1558,8 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
         return custom_urls + super().get_urls()
 
     def export_pdf_view(self, request, result_id, *args, **kwargs):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
         result = get_object_or_404(
             MultiMetricMonteCarloResult.objects.select_related(
                 "corporate_risk_item",
