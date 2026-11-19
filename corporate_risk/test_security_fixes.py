@@ -1,3 +1,4 @@
+from datetime import date
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -25,8 +26,8 @@ class MultiMetricAdminFixtureMixin:
         year = TahunBuku.objects.create(tahun=2026)
         period = PeriodeLaporan.objects.create(
             tahun_buku=year, kode_periode="2026-01", nama_periode="Jan",
-            jenis_periode="bulanan", tanggal_mulai="2026-01-01",
-            tanggal_selesai="2026-01-31",
+            jenis_periode="bulanan", tanggal_mulai=date(2026, 1, 1),
+            tanggal_selesai=date(2026, 1, 31),
         )
         cls.result = MultiMetricMonteCarloResult.objects.create(
             corporate_risk_item=item, forecast_periode=period,
@@ -97,3 +98,62 @@ class GrantAddMigrationTests(TestCase):
         mod.grant_add_to_change_holders(apps, None)
         self.assertIn(add, holder.permissions.all())
         self.assertNotIn(add, other.permissions.all())
+
+
+class SnapshotEscapingTests(MultiMetricAdminFixtureMixin, TestCase):
+    NAME = "<img src=x onerror=1>"
+    UNIT = "R&D <Unit> Ü"
+
+    def _result(self):
+        metric = {
+            "metric_name": self.NAME, "unit": self.UNIT, "direction": "<b>d</b>",
+            "weight": 1, "weight_ratio": 1, "mean_score": 5, "p80_score": 6,
+        }
+        r = self.result
+        r.metric_snapshot = {"metrics": [metric]}
+        r.simulation_snapshot = {
+            "history_rows": [{
+                "periode": "<i>p</i>", "tanggal": "<i>t</i>", "actual_score": 1,
+                "metric_values": [{"metric_name": self.NAME, "actual": 1}],
+            }],
+            "projection_rows": [{
+                "bulan": "<i>b</i>", "mean_score": 1, "dominant_metric": self.NAME,
+            }],
+            "target_projection_rows": [{
+                "bulan": "<i>b</i>", "metric_name": self.NAME, "forecast_median": 1,
+            }],
+            "target_analysis": {"recommendation": "<img src=x onerror=1>"},
+        }
+        r.status_hasil = "<u>s</u>"
+        return r
+
+    def test_snapshot_strings_escaped(self):
+        from riskproject.admin_site import risk_admin_site
+        from corporate_risk.admin import MultiMetricMonteCarloResultAdmin
+
+        ma = MultiMetricMonteCarloResultAdmin(MultiMetricMonteCarloResult, risk_admin_site)
+        r = self._result()
+        outputs = {
+            name: str(getattr(ma, name)(r))
+            for name in (
+                "multi_metric_history_rows_html",
+                "multi_metric_projection_rows_html",
+                "metric_contribution_html",
+                "metric_snapshot_html",
+                "executive_summary_html",
+                "mitigation_recommendation_html",
+            )
+        }
+        for name, html in outputs.items():
+            self.assertNotIn("<img", html, name)
+            self.assertNotIn("<i>", html, name)
+            self.assertNotIn("<u>", html, name)
+        self.assertIn("&lt;img", outputs["multi_metric_history_rows_html"])
+        self.assertIn("&lt;img", outputs["multi_metric_projection_rows_html"])
+        self.assertIn("&lt;img", outputs["metric_contribution_html"])
+        snap = outputs["metric_snapshot_html"]
+        self.assertIn("&lt;img", snap)
+        self.assertEqual(snap.count("R&amp;D &lt;Unit&gt; Ü"), 1)
+        self.assertNotIn("&amp;amp;", snap)
+        self.assertIn("&lt;img", outputs["mitigation_recommendation_html"])
+        self.assertIn("&lt;img", outputs["executive_summary_html"])

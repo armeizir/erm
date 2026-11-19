@@ -2627,7 +2627,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             f"""
             <div style="padding:14px;border:1px solid {border};border-radius:10px;background:{color};">
                 <h3 style="margin-top:0;">{title}</h3>
-                <p>{analysis.get("recommendation", "")}</p>
+                <p>{escape(analysis.get("recommendation", ""))}</p>
                 <ul>{list_items}</ul>
             </div>
             """
@@ -2727,7 +2727,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             )
 
         header_metric_cols = "".join([
-            f'<th style="padding:8px;border:1px solid #ddd;text-align:right;">{name}</th>'
+            f'<th style="padding:8px;border:1px solid #ddd;text-align:right;">{escape(name)}</th>'
             for name in metric_names
         ])
 
@@ -2751,8 +2751,8 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
 
             table_rows.append(f"""
                 <tr>
-                    <td style="padding:8px;border:1px solid #ddd;">{row.get("periode") or "-"}</td>
-                    <td style="padding:8px;border:1px solid #ddd;">{row.get("tanggal") or "-"}</td>
+                    <td style="padding:8px;border:1px solid #ddd;">{escape(row.get("periode") or "-")}</td>
+                    <td style="padding:8px;border:1px solid #ddd;">{escape(row.get("tanggal") or "-")}</td>
                     {metric_cols}
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;font-weight:bold;">
                         {self._fmt(row.get("actual_score"), 2)}
@@ -2810,7 +2810,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             bulan = self._forecast_month_label(obj, row, idx)
             rows.append(f"""
                 <tr>
-                    <td style="padding:8px;border:1px solid #ddd;">{bulan}</td>
+                    <td style="padding:8px;border:1px solid #ddd;">{escape(bulan)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;font-weight:800;">{self._fmt(row.get('f_p50'), 3)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;">{self._fmt(row.get('f_p15'), 3)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;font-weight:800;">{self._fmt(row.get('std_dev'), 3)}</td>
@@ -2924,7 +2924,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
                 imported_table_rows.append(f"""
                     <tr>
                         <td style="padding:8px;border:1px solid #ddd;">
-                            {bulan}
+                            {escape(bulan)}
                         </td>
                         <td style="padding:8px;border:1px solid #ddd;
                                    text-align:right;font-weight:bold;">
@@ -3010,11 +3010,11 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
                 bulan = row.get("bulan") or f"Bulan-{row.get('bulan_index')}"
                 table_rows.append(f"""
                     <tr>
-                        <td style="padding:8px;border:1px solid #ddd;">{bulan}</td>
+                        <td style="padding:8px;border:1px solid #ddd;">{escape(bulan)}</td>
                         <td style="padding:8px;border:1px solid #ddd;text-align:right;font-weight:bold;">{self._fmt(row.get("forecast_median"), 0)}</td>
                         <td style="padding:8px;border:1px solid #ddd;text-align:right;font-weight:bold;">{self._fmt(row.get("forecast_p15"), 0)}</td>
                         <td style="padding:8px;border:1px solid #ddd;text-align:right;">{self._fmt(row.get("stdev_f"), 0)}</td>
-                        <td style="padding:8px;border:1px solid #ddd;">{row.get("metric_name") or "-"}</td>
+                        <td style="padding:8px;border:1px solid #ddd;">{escape(row.get("metric_name") or "-")}</td>
                     </tr>
                 """)
 
@@ -3043,13 +3043,13 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             bulan = row.get("bulan") or f"Bulan-{row.get('bulan_index')}"
             table_rows.append(f"""
                 <tr>
-                    <td style="padding:8px;border:1px solid #ddd;">{bulan}</td>
+                    <td style="padding:8px;border:1px solid #ddd;">{escape(bulan)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;">{self._fmt(row.get("mean_score"), 2)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;">{self._fmt(row.get("p20_score"), 2)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;">{self._fmt(row.get("p40_score"), 2)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;">{self._fmt(row.get("p60_score"), 2)}</td>
                     <td style="padding:8px;border:1px solid #ddd;text-align:right;font-weight:bold;">{self._fmt(row.get("p80_score"), 2)}</td>
-                    <td style="padding:8px;border:1px solid #ddd;">{row.get("dominant_metric") or "-"}</td>
+                    <td style="padding:8px;border:1px solid #ddd;">{escape(row.get("dominant_metric") or "-")}</td>
                 </tr>
             """)
 
@@ -3247,10 +3247,10 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             <div style="padding:16px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px;">
                 <h3 style="margin-top:0;">Ringkasan Eksekutif Risiko</h3>
                 <p>
-                    <strong>{risk_label}</strong> untuk periode forecast
-                    <strong>{obj.forecast_periode}</strong> memiliki status target
-                    <strong>{obj.target_status or "-"}</strong> dan status risiko
-                    <strong>{obj.risk_status or "-"}</strong>.
+                    <strong>{escape(risk_label)}</strong> untuk periode forecast
+                    <strong>{escape(obj.forecast_periode)}</strong> memiliki status target
+                    <strong>{escape(obj.target_status or "-")}</strong> dan status risiko
+                    <strong>{escape(obj.risk_status or "-")}</strong>.
                 </p>
                 <p>
                     Forecast total berbasis median/P50 sebesar
@@ -3268,7 +3268,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
                 </p>
                 <p>
                     Berdasarkan risk appetite, risiko ini <strong>{mitigation_text}</strong>.
-                    Faktor dominan simulasi adalah <strong>{top_metric.get("metric_name", "-")}</strong>.
+                    Faktor dominan simulasi adalah <strong>{escape(top_metric.get("metric_name", "-"))}</strong>.
                 </p>
             </div>
             """
@@ -3278,9 +3278,9 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
         <div style="padding:16px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px;">
             <h3 style="margin-top:0;">Ringkasan Eksekutif Risiko</h3>
             <p>
-                <strong>{risk_label}</strong> untuk periode forecast
-                <strong>{obj.forecast_periode}</strong> berada pada level
-                <strong>{obj.status_hasil}</strong>.
+                <strong>{escape(risk_label)}</strong> untuk periode forecast
+                <strong>{escape(obj.forecast_periode)}</strong> berada pada level
+                <strong>{escape(obj.status_hasil)}</strong>.
             </p>
             <p>
                 Composite Risk Score tercatat sebesar
@@ -3290,7 +3290,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             </p>
             <p>
                 Faktor dominan yang memengaruhi risiko adalah
-                <strong>{top_metric.get("metric_name", "-")}</strong>.
+                <strong>{escape(top_metric.get("metric_name", "-"))}</strong>.
             </p>
         </div>
         """
@@ -3318,7 +3318,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
 
             rows.append(f"""
                 <tr>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{m.get("metric_name", "-")}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(m.get("metric_name", "-"))}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(m.get("weight"), 2)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(m.get("mean_score"), 2)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right; font-weight:700;">{self._fmt(percent, 2)}%</td>
@@ -3358,8 +3358,8 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             <h3 style="margin-top:0;">Narasi Analisis Sistem</h3>
             <p>
                 Berdasarkan simulasi multi-metric Monte Carlo, risiko berada pada level
-                <strong>{obj.status_hasil}</strong>. Kondisi ini terutama dipengaruhi oleh
-                metric <strong>{top_name}</strong> sebagai driver utama.
+                <strong>{escape(obj.status_hasil)}</strong>. Kondisi ini terutama dipengaruhi oleh
+                metric <strong>{escape(top_name)}</strong> sebagai driver utama.
             </p>
             <p>
                 Nilai P80 Composite Score sebesar <strong>{self._fmt(obj.p80_score, 2)}</strong>
@@ -3388,9 +3388,9 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
         for row in metrics:
             rows.append(f"""
                 <tr>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{row.get("metric_name", "-")}</td>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{row.get("unit", "-")}</td>
-                    <td style="padding:8px; border-bottom:1px solid #eee;">{row.get("direction", "-")}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(row.get("metric_name", "-"))}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(row.get("unit", "-"))}</td>
+                    <td style="padding:8px; border-bottom:1px solid #eee;">{escape(row.get("direction", "-"))}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get("weight"), 2)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get("last_actual"), 2)}</td>
                     <td style="padding:8px; border-bottom:1px solid #eee; text-align:right;">{self._fmt(row.get("full_year_expected"), 2)}</td>
