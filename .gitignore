@@ -51,3 +51,6 @@ tmp/
 # Generated clean source archives
 risk_app*.zip
 riskproject_clean_*.zip
+
+# Private evidence (C09, C29)
+private_evidence/

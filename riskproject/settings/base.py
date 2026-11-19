@@ -128,6 +128,7 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 MEDIA_URL = os.environ.get("MEDIA_URL", "/media/")
 MEDIA_ROOT = os.environ.get("MEDIA_ROOT", BASE_DIR / "media")
+PRIVATE_EVIDENCE_ROOT = os.environ.get("PRIVATE_EVIDENCE_ROOT", str(BASE_DIR / "private_evidence"))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
