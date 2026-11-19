@@ -2460,26 +2460,36 @@ class RKMSummaryAdmin(admin.ModelAdmin):
         return "RKM masih dapat diedit sebelum status Final/Disetujui."
 
     def generate_items_view(self, request, rkm_id, *args, **kwargs):
-        rkm = get_object_or_404(RKMSummary, pk=rkm_id)
+        rkm = get_object_or_404(self.get_queryset(request), pk=rkm_id)
+        change_url = reverse("admin:risk_rkmsummary_change", args=[rkm.pk])
         if rkm.is_approved:
             self.message_user(
                 request,
                 "RKM sudah disetujui/final sehingga item tidak dapat digenerate ulang.",
                 level=messages.ERROR,
             )
-            change_url = reverse("admin:risk_rkmsummary_change", args=[rkm.pk])
             return redirect(change_url)
-        if not user_can_access_unit(request, rkm.unit_bisnis_id):
+        if not self.has_change_permission(request, rkm):
             raise PermissionDenied
+        if request.method != "POST":
+            # GET hanya menampilkan konfirmasi; perubahan data hanya lewat POST (CSRF).
+            return TemplateResponse(
+                request,
+                "admin/risk/rkmsummary/generate_items_confirm.html",
+                {
+                    **self.admin_site.each_context(request),
+                    "title": "Konfirmasi Generate Item RKM",
+                    "opts": self.model._meta,
+                    "rkm": rkm,
+                    "cancel_url": change_url,
+                },
+            )
         created_count = rkm.generate_items_from_km()
-
         self.message_user(
             request,
             f"Berhasil generate {created_count} item RKM dari KM.",
             level=messages.SUCCESS,
         )
-
-        change_url = reverse("admin:risk_rkmsummary_change", args=[rkm.pk])
         return redirect(change_url)
 
     def bulan_indonesia(self, nomor_bulan):

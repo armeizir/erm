@@ -214,3 +214,70 @@ class ExecutiveDashboardPermissionTests(TestCase):
             self.assertEqual(self.client.get(url).status_code, 403, url)
             self.client.force_login(holder)
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+
+class GenerateItemsTests(TestCase):
+    def setUp(self):
+        from django.test import Client
+
+        from risk.models import (
+            BagianKontrakManajemen,
+            ItemKontrakManajemen,
+            MasterBagianKM,
+            MasterTemplateKM,
+            RKMSummary,
+        )
+
+        self.unit_a = Group.objects.create(name="BID ALPHA")
+        self.unit_b = Group.objects.create(name="BID BETA")
+        template = MasterTemplateKM.objects.create(tahun=2026, nama="T")
+        master = MasterBagianKM.objects.create(template=template, kode_bagian="A", nama_bagian="K", urutan=1)
+        self.rkm = {}
+        for key, unit in (("a", self.unit_a), ("b", self.unit_b)):
+            km = KontrakManajemen.objects.create(judul=f"KM {key}", tahun=2026, unit_bisnis=unit, template=template)
+            bagian = BagianKontrakManajemen.objects.create(kontrak=km, kode_bagian="A", nama_bagian="K")
+            ItemKontrakManajemen.objects.create(
+                kontrak=km, bagian=bagian, master_bagian=master, no_urut=1,
+                indikator_kinerja_kunci="KPI", satuan="%", bobot=10, target="100",
+            )
+            self.rkm[key] = RKMSummary.objects.create(
+                judul=f"RKM {key}", tahun=2026, bulan=1, unit_bisnis=unit, kontrak_manajemen=km
+            )
+        self.viewer = User.objects.create_user("viewer", password="x", is_staff=True)
+        self.editor = User.objects.create_user("editor", password="x", is_staff=True)
+        for u in (self.viewer, self.editor):
+            u.groups.add(self.unit_a)
+            u.user_permissions.add(Permission.objects.get(codename="view_rkmsummary"))
+        self.editor.user_permissions.add(Permission.objects.get(codename="change_rkmsummary"))
+        self.Client = Client
+
+    def _url(self, key):
+        return f"/admin/risk/rkmsummary/{self.rkm[key].pk}/generate-items/"
+
+    def test_generate_items_requires_post_and_change_permission(self):
+        self.client.force_login(self.editor)
+        r = self.client.get(self._url("a"))
+        self.assertIn(r.status_code, (200, 405))
+        self.assertEqual(self.rkm["a"].item.count(), 0)
+
+        csrf_client = self.Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.editor)
+        self.assertEqual(csrf_client.post(self._url("a")).status_code, 403)
+        self.assertEqual(self.rkm["a"].item.count(), 0)
+
+        self.client.force_login(self.viewer)
+        self.assertEqual(self.client.post(self._url("a")).status_code, 403)
+        self.assertEqual(self.rkm["a"].item.count(), 0)
+
+        self.client.force_login(self.editor)
+        self.assertIn(self.client.post(self._url("b")).status_code, (403, 404))
+        self.assertEqual(self.rkm["b"].item.count(), 0)
+
+        self.client.post(self._url("a"))
+        self.assertEqual(self.rkm["a"].item.count(), 1)
+
+        final = self.rkm["a"].__class__.objects.get(pk=self.rkm["a"].pk)
+        final.item.all().delete()
+        final.__class__.objects.filter(pk=final.pk).update(status="Final", status_pengajuan="Disetujui")
+        self.client.post(self._url("a"))
+        self.assertEqual(final.item.count(), 0)
