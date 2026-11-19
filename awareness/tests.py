@@ -507,7 +507,7 @@ class AwarenessFlowTests(TestCase):
     def test_admin_can_send_awareness_test_notification(self):
         self.client.force_login(self.admin)
 
-        response = self.client.get(
+        response = self.client.post(
             reverse("risk_admin:awareness_campaign_send_test", args=[self.campaign.pk]),
             {"email": "armeizir@plnbatam.com"},
         )
@@ -525,7 +525,7 @@ class AwarenessFlowTests(TestCase):
         self.campaign.save(update_fields=["notification_test_email"])
         self.client.force_login(self.admin)
 
-        response = self.client.get(
+        response = self.client.post(
             reverse("risk_admin:awareness_campaign_send_test", args=[self.campaign.pk]),
         )
 
@@ -692,7 +692,7 @@ class AwarenessFlowTests(TestCase):
 
         awareness_admin.send_awareness_notification = failing_send
         try:
-            response = self.client.get(
+            response = self.client.post(
                 reverse("risk_admin:awareness_campaign_send_test", args=[self.campaign.pk]),
                 {"email": "armeizir@plnbatam.com"},
                 follow=True,
