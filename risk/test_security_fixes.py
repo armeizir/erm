@@ -404,3 +404,19 @@ class ReAssessmentKMItemScopeTests(TestCase):
             self.assertNotIn(b, self._choices(admin_obj, self.user, summary=self.profiles["b"].pk))
             self.assertLessEqual(self._choices(admin_obj, self.user, summary=self.profiles["a"].pk), {a})
             self.assertEqual(self._choices(admin_obj, self.su), {a, b})
+
+
+class KMPdfButtonRouteTests(TestCase):
+    def test_km_pdf_button_links_follow_contract_unit(self):
+        from risk.models import RKMSummary
+
+        corp = Group.objects.create(name="KORPORAT")
+        unit = Group.objects.create(name="BID ALPHA")
+        ma = risk_admin_site._registry[RKMSummary]
+        for group, route in ((corp, "kontrakmanajemenkorporat"), (unit, "kontrakmanajemen")):
+            km = KontrakManajemen.objects.create(judul=f"KM {group.name}", tahun=2026, unit_bisnis=group)
+            rkm = RKMSummary.objects.create(
+                judul="R", tahun=2026, bulan=1, unit_bisnis=group, kontrak_manajemen=km
+            )
+            html = str(ma.km_pdf_button(rkm))
+            self.assertIn(f"/admin/risk/{route}/{km.pk}/pdf/", html)

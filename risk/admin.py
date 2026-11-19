@@ -2421,7 +2421,11 @@ class RKMSummaryAdmin(admin.ModelAdmin):
     generate_button.short_description = "Generate"
 
     def km_pdf_button(self, obj):
-        url = reverse("admin:risk_kontrakmanajemen_pdf", args=[obj.kontrak_manajemen_id])
+        is_corporate = (
+            obj.kontrak_manajemen.unit_bisnis.name.lower() == _KM_CORPORATE_GROUP_NAME.lower()
+        )
+        name = "risk_kontrakmanajemenkorporat_pdf" if is_corporate else "risk_kontrakmanajemen_pdf"
+        url = reverse(f"admin:{name}", args=[obj.kontrak_manajemen_id])
         month_links = [
             (url, obj.tahun, month, month)
             for month in range(1, min(obj.bulan or 1, 12) + 1)
