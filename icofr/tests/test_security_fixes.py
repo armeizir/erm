@@ -372,3 +372,77 @@ class CSAModelGuardTests(SecurityBase):
         CSAAssessment.objects.filter(pk=csa.pk).update(status=CSAAssessment.Status.DRAFT)
         CSASample.objects.get(pk=sample.pk).delete()
         self.assertFalse(CSASample.objects.filter(pk=sample.pk).exists())
+
+
+class LegacyEvidenceSaveTests(PrivateFilesTests):
+    """C09: evidence stored before the deploy must not block saving the parent."""
+
+    def _legacy(self, model, parent_field, parent, names):
+        rows = []
+        for name in names:
+            row = model.objects.create(**{parent_field: parent, "file": "icofr/legacy/" + name})
+            rows.append(row)
+        # an .xls under the private root; the other file exists nowhere there
+        legacy_dir = self.Path(self.private_root) / "icofr" / "legacy"
+        legacy_dir.mkdir(parents=True)
+        (legacy_dir / names[0]).write_bytes(b"old-xls")
+        return rows
+
+    def _post_untouched(self, admin_cls, model, obj, inline_prefix, rows, extra=None):
+        from django.contrib.admin.sites import AdminSite  # noqa: F401
+
+        self.client.force_login(self.superuser)
+        from django.urls import reverse
+
+        opts = model._meta
+        url = reverse(f"risk_admin:{opts.app_label}_{opts.model_name}_change", args=[obj.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        form = response.context["adminform"].form
+        data = {}
+        for name in form.fields:
+            value = form[name].value()
+            if value not in (None, ""):
+                data[name] = value.pk if hasattr(value, "pk") else value
+        for ifs in response.context["inline_admin_formsets"]:
+            fs = ifs.formset
+            for f in fs.management_form:
+                data[f"{fs.prefix}-{f.name}"] = f.value() if f.value() is not None else ""
+            for f in fs.forms:
+                for name in f.fields:
+                    value = f[name].value()
+                    if value in (None, "") or hasattr(value, "name"):
+                        continue
+                    data[f"{f.prefix}-{name}"] = value.pk if hasattr(value, "pk") else value
+        return url, data
+
+    def _check(self, model, parent_field, parent):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        rows = self._legacy(model, parent_field, parent, ["old.xls", "gone.pdf"])
+        url, data = self._post_untouched(None, type(parent), parent, None, rows)
+        response = self.client.post(url, data)
+        errors = response.context["errors"] if response.status_code == 200 else None
+        self.assertEqual(response.status_code, 302, errors)
+        prefix = next(
+            ifs.formset.prefix
+            for ifs in self.client.get(url).context["inline_admin_formsets"]
+            if ifs.formset.model is model
+        )
+        total = int(data[f"{prefix}-TOTAL_FORMS"])
+        data[f"{prefix}-TOTAL_FORMS"] = total + 1
+        data[f"{prefix}-{total}-file"] = SimpleUploadedFile("new.html", b"<html>")
+        response = self.client.post(url, data)
+        self.assertEqual(response.status_code, 200)
+
+    def test_csa_with_legacy_evidence_saves(self):
+        from icofr.models import CSAEvidence
+
+        distribute_schedule_stage(self.schedule, ICoFRStage.LINE1, user=self.admin_user)
+        self._check(CSAEvidence, "assessment", CSAAssessment.objects.get())
+
+    def test_questionnaire_with_legacy_evidence_saves(self):
+        from icofr.models import QuestionnaireEvidence
+
+        distribute_schedule_stage(self.schedule, ICoFRStage.QUESTIONNAIRE, user=self.admin_user)
+        self._check(QuestionnaireEvidence, "submission", QuestionnaireSubmission.objects.get())

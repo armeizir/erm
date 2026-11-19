@@ -10,6 +10,14 @@ from django.utils import timezone
 from monthly_report.evidence_storage import private_evidence_storage, validate_evidence_file
 
 
+def validate_new_evidence_file(value):
+    # Django re-runs field validators on every bound inline row. Files already
+    # stored were validated at upload time, or are legacy: do not block saves.
+    if getattr(value, "_committed", False):
+        return
+    validate_evidence_file(value)
+
+
 class TimeStampedModel(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -803,7 +811,7 @@ class QuestionnaireEvidence(TimeStampedModel):
     )
     file = models.FileField(
         upload_to="icofr/questionnaire/%Y/%m/", storage=private_evidence_storage,
-        validators=[validate_evidence_file], verbose_name="Dokumen Pendukung",
+        validators=[validate_new_evidence_file], verbose_name="Dokumen Pendukung",
     )
     description = models.CharField(max_length=255, blank=True, verbose_name="Keterangan")
     uploaded_by = models.ForeignKey(
@@ -1199,7 +1207,7 @@ class CSAEvidence(TimeStampedModel):
     )
     file = models.FileField(
         upload_to="icofr/csa/%Y/%m/", storage=private_evidence_storage,
-        validators=[validate_evidence_file], verbose_name="File",
+        validators=[validate_new_evidence_file], verbose_name="File",
     )
     description = models.CharField(max_length=255, blank=True, verbose_name="Keterangan")
     uploaded_by = models.ForeignKey(
