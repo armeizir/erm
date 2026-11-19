@@ -152,3 +152,51 @@ class CorporateProfilePdfTests(TestCase):
         r = self.client.get(url)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r["Content-Type"], "application/pdf")
+
+
+class FinalizeSignTests(TestCase):
+    def setUp(self):
+        from risk.models import RKMSummary
+
+        self.unit_a = Group.objects.create(name="BID ALPHA")
+        self.unit_b = Group.objects.create(name="BID BETA")
+        self.rkm = {}
+        for key, unit in (("a", self.unit_a), ("b", self.unit_b)):
+            km = KontrakManajemen.objects.create(judul=f"KM {key}", tahun=2026, unit_bisnis=unit)
+            self.rkm[key] = RKMSummary.objects.create(
+                judul=f"RKM {key}", tahun=2026, bulan=1, unit_bisnis=unit, kontrak_manajemen=km
+            )
+        self.viewer = User.objects.create_user("viewer", password="x", is_staff=True)
+        self.editor = User.objects.create_user("editor", password="x", is_staff=True)
+        for u in (self.viewer, self.editor):
+            u.groups.add(self.unit_a)
+            u.user_permissions.add(Permission.objects.get(codename="view_rkmsummary"))
+        self.editor.user_permissions.add(Permission.objects.get(codename="change_rkmsummary"))
+
+    def _post(self, user, *keys):
+        self.client.force_login(user)
+        return self.client.post(
+            "/admin/risk/rkmsummary/",
+            {"action": "finalize_sign_selected", "_selected_action": [self.rkm[k].pk for k in keys]},
+        )
+
+    def test_finalize_sign_requires_change_permission(self):
+        from risk.models import RKMSummary
+
+        ma = risk_admin_site._registry[RKMSummary]
+        req = RequestFactory().get("/admin/risk/rkmsummary/")
+        req.user = self.viewer
+        self.assertNotIn("finalize_sign_selected", ma.get_actions(req))
+        req.user = self.editor
+        self.assertIn("finalize_sign_selected", ma.get_actions(req))
+
+        self._post(self.viewer, "a")
+        self.rkm["a"].refresh_from_db()
+        self.assertNotEqual(self.rkm["a"].status, "Final")
+
+        self._post(self.editor, "a", "b")
+        for k in ("a", "b"):
+            self.rkm[k].refresh_from_db()
+        self.assertEqual(self.rkm["a"].status, "Final")
+        self.assertEqual(self.rkm["a"].status_pengajuan, "Disetujui")
+        self.assertNotEqual(self.rkm["b"].status, "Final")

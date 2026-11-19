@@ -2383,12 +2383,13 @@ class RKMSummaryAdmin(admin.ModelAdmin):
             return allowed
         return user_can_access_unit(request, obj.unit_bisnis_id)
 
-    @admin.action(description="Final/Sign RKM terpilih")
+    @admin.action(description="Final/Sign RKM terpilih", permissions=["change"])
     def finalize_sign_selected(self, request, queryset):
         accessible = queryset
         if not request.user.is_superuser:
             accessible = accessible.filter(unit_bisnis__in=assigned_unit_businesses_for_user(request.user))
-        updated = accessible.exclude(status="Final", status_pengajuan="Disetujui").update(
+        allowed_ids = [obj.pk for obj in accessible if self.has_change_permission(request, obj)]
+        updated = RKMSummary.objects.filter(pk__in=allowed_ids).exclude(status="Final", status_pengajuan="Disetujui").update(
             status="Final",
             status_pengajuan="Disetujui",
             tanggal_pengajuan=date.today(),
