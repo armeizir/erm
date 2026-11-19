@@ -90,6 +90,24 @@ def _pairing_officer_for_report(report):
     return assignment.user if assignment else None
 
 
+def current_reviewer(report):
+    """The unit's active Risk Champion: the rule the report form uses for Reviewed by."""
+    if not report.reassessment_id or not report.reassessment.unit_bisnis_id:
+        return None
+    assignment = (
+        PenugasanUnitBisnis.objects.filter(
+            unit_bisnis=report.reassessment.unit_bisnis,
+            peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
+            aktif=True,
+            user__is_active=True,
+        )
+        .select_related("user")
+        .order_by("user__first_name", "user__last_name", "user__username", "id")
+        .first()
+    )
+    return assignment.user if assignment else None
+
+
 def _risk_officers_for_report(report):
     if not report.reassessment_id or not report.reassessment.unit_bisnis_id:
         return []

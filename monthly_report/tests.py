@@ -1832,6 +1832,11 @@ class MonthlyRiskReportAdminTests(TestCase):
             email="reviewer@example.com",
         )
         report = self._report("INFRA REVISION")
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=report.reassessment.unit_bisnis,
+            user=reviewer,
+            peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
+        )
         report.status = "submitted"
         report.reviewed_by = reviewer
         report.save(update_fields=["status", "reviewed_by"])

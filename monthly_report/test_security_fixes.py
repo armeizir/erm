@@ -274,3 +274,57 @@ class ImportWorkbookStorageTests(ReportFixtureMixin, TestCase):
         batch = MonthlyRiskReportImportBatch.objects.get(report=report)
         self.assertEqual(batch.status, batch.STATUS_FAILED)
         self.assertFalse(batch.source_file)
+
+
+class LiveReviewerTests(ReportFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        from risk.models import PenugasanUnitBisnis
+        self.PUB = PenugasanUnitBisnis
+        self.new_champion = get_user_model().objects.create_user(
+            username="newchamp", email="newchamp@example.com", is_staff=True)
+
+    def rotate_champion(self, report):
+        unit = report.reassessment.unit_bisnis
+        old = self.PUB.objects.get(unit_bisnis=unit, user=self.reviewer, peran=self.PUB.ROLE_RISK_CHAMPION)
+        old.aktif = False
+        old.save()
+        self.PUB.objects.create(unit_bisnis=unit, user=self.new_champion, peran=self.PUB.ROLE_RISK_CHAMPION)
+
+    def admin(self):
+        from django.contrib.admin.sites import AdminSite
+        from monthly_report.admin import MonthlyRiskReportAdmin
+        return MonthlyRiskReportAdmin(MonthlyRiskReport, AdminSite())
+
+    def submitted_report(self, name):
+        report = self.make_report(name, status="submitted", reviewed_by=self.reviewer,
+                                  approved_by=self.approver)
+        self.PUB.objects.create(unit_bisnis=report.reassessment.unit_bisnis, user=self.reviewer,
+                                peran=self.PUB.ROLE_RISK_CHAMPION)
+        return report
+
+    def test_review_uses_live_risk_champion(self):
+        from django.core.exceptions import ValidationError
+        report = self.submitted_report("BID LIVE")
+        self.rotate_champion(report)
+        adm = self.admin()
+        with self.assertRaises(ValidationError):
+            adm._apply_flow_action(report, "review", self.reviewer)
+        with self.assertRaises(ValidationError):
+            adm._apply_flow_action(report, "revise", self.reviewer, note="koreksi")
+        report.refresh_from_db()
+        self.assertEqual(report.status, "submitted")
+        adm._apply_flow_action(report, "review", self.new_champion)
+        report.refresh_from_db()
+        self.assertEqual((report.status, report.reviewed_by_id), ("under_review", self.new_champion.pk))
+
+    def test_new_champion_can_revise_and_superuser_keeps_access(self):
+        report = self.submitted_report("BID LIVE2")
+        self.rotate_champion(report)
+        self.admin()._apply_flow_action(report, "revise", self.new_champion, note="koreksi")
+        report.refresh_from_db()
+        self.assertEqual((report.status, report.reviewed_by_id), ("revision", self.new_champion.pk))
+        report2 = self.submitted_report("BID LIVE3")
+        self.admin()._apply_flow_action(report2, "review", self.admin_user)
+        report2.refresh_from_db()
+        self.assertEqual(report2.status, "under_review")

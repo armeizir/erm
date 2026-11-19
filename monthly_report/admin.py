@@ -65,6 +65,7 @@ from risk.models import (
 )
 from risk.services.kpmr_automation import calculate_kpmr_for_report
 from risk.services.kpmr_automation import month_to_quarter
+from .notifications import current_reviewer
 from .notifications import (
     monthly_report_notification_stage,
     resolve_monthly_report_notification_recipients,
@@ -2583,19 +2584,6 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         names = [officer.get_full_name().strip() or officer.get_username() for officer in officers]
         return ", ".join(names) if names else "Belum ada Risk Officer aktif pada BID/Unit Bisnis ini."
 
-    def save_model(self, request, obj, form, change):
-        if obj.reassessment_id:
-            if not obj.prepared_by_id:
-                obj.prepared_by = _users_for_unit_role(
-                    obj.reassessment.unit_bisnis,
-                    PenugasanUnitBisnis.ROLE_RISK_OFFICER,
-                ).first()
-            obj.reviewed_by = _users_for_unit_role(
-                obj.reassessment.unit_bisnis,
-                PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
-            ).first()
-        super().save_model(request, obj, form, change)
-
     @admin.display(description="Reassessment", ordering="reassessment__judul")
     def profile_display(self, obj):
         name = obj.display_profile_name
@@ -3341,6 +3329,20 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             )
         return sent
 
+    def _require_current_reviewer(self, report, user):
+        # reviewed_by follows the active Risk Champion (form help text); re-derive it when the action runs.
+        reviewer = current_reviewer(report)
+        if reviewer is None:
+            if user.is_superuser and report.reviewed_by_id:
+                return []  # superusers keep today's access; nothing to re-derive
+            raise ValidationError("Belum ada Risk Champion aktif pada BID/Unit Bisnis laporan.")
+        if not user.is_superuser and user.pk != reviewer.pk:
+            raise ValidationError(
+                "Hanya Risk Champion aktif (Reviewed by) yang dapat mereview atau mengembalikan laporan."
+            )
+        report.reviewed_by = reviewer
+        return ["reviewed_by"]
+
     @transaction.atomic
     def _apply_flow_action(self, report, flow_action, user, note=""):
         MonthlyRiskReport.objects.select_for_update().get(pk=report.pk)
@@ -3378,10 +3380,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             update_fields.append("submitted_at")
             action_note = "Submitted oleh Prepared by/Risk Office."
         elif flow_action == "review":
-            if not report.reviewed_by_id:
-                raise ValidationError("Reviewed by belum diisi.")
-            if not user.is_superuser and user.pk != report.reviewed_by_id:
-                raise ValidationError("Hanya user Reviewed by yang dapat melakukan review dan paraf.")
+            update_fields += self._require_current_reviewer(report, user)
             report.status = "under_review"
             action_note = "Review dan paraf oleh Reviewed by."
         elif flow_action == "approve":
@@ -3398,12 +3397,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
             if not correction_note:
                 raise ValidationError("Komentar koreksi wajib diisi.")
             if report.status == "submitted":
-                if not report.reviewed_by_id:
-                    raise ValidationError("Reviewed by belum diisi.")
-                if not user.is_superuser and user.pk != report.reviewed_by_id:
-                    raise ValidationError(
-                        "Hanya user Reviewed by yang dapat mengembalikan laporan."
-                    )
+                update_fields += self._require_current_reviewer(report, user)
                 actor_role = "Reviewed by"
             else:
                 if not report.approved_by_id:
