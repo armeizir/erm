@@ -102,3 +102,36 @@ class OfficialKPMRReadOnlyTests(TestCase):
                 self.assertIn(("risk", f"view_{model}"), specs)
                 for action in ("add", "change", "delete"):
                     self.assertNotIn(("risk", f"{action}_{model}"), specs)
+
+
+class KMPdfAuthorizationTests(TestCase):
+    def setUp(self):
+        self.unit_a = Group.objects.create(name="BID ALPHA")
+        self.unit_b = Group.objects.create(name="BID BETA")
+        self.corp = Group.objects.create(name="KORPORAT")
+        self.km_a = KontrakManajemen.objects.create(judul="KM a", tahun=2026, unit_bisnis=self.unit_a)
+        self.km_b = KontrakManajemen.objects.create(judul="KM b", tahun=2026, unit_bisnis=self.unit_b)
+        self.km_c = KontrakManajemen.objects.create(judul="KM c", tahun=2026, unit_bisnis=self.corp)
+        self.user = User.objects.create_user("u.a", password="x", is_staff=True)
+        self.user.groups.add(self.unit_a)
+        self.user.user_permissions.add(
+            Permission.objects.get(codename="view_kontrakmanajemen", content_type__app_label="risk", content_type__model="kontrakmanajemen")
+        )
+        self.su = User.objects.create_superuser("root", "r@example.com", "x")
+
+    def test_km_pdf_requires_object_view_permission(self):
+        self.client.force_login(self.user)
+        r = self.client.get(f"/admin/risk/kontrakmanajemen/{self.km_b.pk}/pdf/")
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get(f"/admin/risk/kontrakmanajemen/{self.km_a.pk}/pdf/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        # Korporat route refuses non-corporate contracts
+        self.client.force_login(self.su)
+        r = self.client.get(f"/admin/risk/kontrakmanajemenkorporat/{self.km_a.pk}/pdf/")
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get(f"/admin/risk/kontrakmanajemenkorporat/{self.km_c.pk}/pdf/")
+        self.assertEqual(r.status_code, 200)
+        for km in (self.km_a, self.km_b):
+            r = self.client.get(f"/admin/risk/kontrakmanajemen/{km.pk}/pdf/")
+            self.assertEqual(r.status_code, 200)

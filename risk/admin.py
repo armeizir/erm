@@ -861,6 +861,8 @@ def _filter_operational_km_queryset(qs, request):
 
 @admin.register(KontrakManajemen)
 class KontrakManajemenAdmin(admin.ModelAdmin):
+    pdf_url_name = "risk_kontrakmanajemen_pdf"
+
     list_display = (
         "judul",
         "tahun",
@@ -1031,7 +1033,7 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
                 )
 
     def pdf_button(self, obj):
-        url = reverse("admin:risk_kontrakmanajemen_pdf", args=[obj.pk])
+        url = reverse(f"admin:{self.pdf_url_name}", args=[obj.pk])
         max_month = (
             RKMSummary.objects
             .filter(kontrak_manajemen=obj, tahun=obj.tahun)
@@ -1066,7 +1068,7 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
             path(
                 "<int:kontrak_id>/pdf/",
                 self.admin_site.admin_view(self.pdf_view),
-                name="risk_kontrakmanajemen_pdf",
+                name=self.pdf_url_name,
             ),
         ]
         return custom_urls + urls
@@ -1415,8 +1417,13 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
         ])
         return response
 
+    def _authorize_pdf(self, request, kontrak):
+        if not self.has_view_permission(request, kontrak):
+            raise PermissionDenied
+
     def pdf_view(self, request, kontrak_id):
         kontrak = get_object_or_404(KontrakManajemen, pk=kontrak_id)
+        self._authorize_pdf(request, kontrak)
         if not request.GET.get("bulan"):
             return self.contract_pdf_view(request, kontrak)
         rkm = self.rkm_laporan_km(kontrak, request)
@@ -6765,6 +6772,14 @@ def _km_corporate_perm(user, action, model_name):
 
 @admin.register(KontrakManajemenKorporat)
 class KontrakManajemenKorporatAdmin(KontrakManajemenAdmin):
+    pdf_url_name = "risk_kontrakmanajemenkorporat_pdf"
+
+    def _authorize_pdf(self, request, kontrak):
+        if not self.get_queryset(request).filter(pk=kontrak.pk).exists():
+            raise PermissionDenied
+        if not self.has_view_permission(request, kontrak):
+            raise PermissionDenied
+
     def get_queryset(self, request):
         # Bypass unit-assignment filter parent khusus view corporate.
         qs = admin.ModelAdmin.get_queryset(self, request)
