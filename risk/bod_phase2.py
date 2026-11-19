@@ -9,6 +9,8 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 
+from risk.services.permissions import get_accessible_corporate_risk_items
+
 
 RED_KRI_TOKENS = ("merah", "red", "bahaya", "danger")
 YELLOW_KRI_TOKENS = ("kuning", "yellow", "hati-hati", "hati hati", "warning", "waspada")
@@ -328,9 +330,10 @@ def bod_phase2_api(request):
     MultiResult = apps.get_model("corporate_risk", "MultiMetricMonteCarloResult")
     SingleResult = apps.get_model("corporate_risk", "MonteCarloKorporatResult")
 
+    accessible_items = get_accessible_corporate_risk_items(request.user)
     metrics = list(
         RiskMetric.objects
-        .filter(is_active=True)
+        .filter(is_active=True, corporate_risk_item__in=accessible_items)
         .select_related("corporate_risk_item")
     )
 
@@ -339,7 +342,9 @@ def bod_phase2_api(request):
         metrics_by_risk[metric.corporate_risk_item_id].append(metric)
 
     def latest_result_map(model):
-        qs = model.objects.select_related("corporate_risk_item", "forecast_periode")
+        qs = model.objects.filter(
+            corporate_risk_item__in=accessible_items
+        ).select_related("corporate_risk_item", "forecast_periode")
         try:
             qs = qs.filter(forecast_periode__tanggal_mulai__year=year)
         except Exception:

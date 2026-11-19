@@ -546,3 +546,65 @@ class OfficialKPMRReviewerTests(TestCase):
         self.assertEqual(r.status_code, 302)
         self.periode.refresh_from_db()
         self.assertEqual(str(self.periode.skor_total), "50.00")
+
+
+class CorporateQuerysetScopingTests(TestCase):
+    def setUp(self):
+        from corporate_risk.models import RiskMetric
+        from risk.models import ProfilRisikoKorporatItem, ProfilRisikoKorporatSummary
+
+        from masterdata.models import MasterBUMN
+
+        summary = ProfilRisikoKorporatSummary.objects.create(judul="P", tahun=2026)
+        bumn = MasterBUMN.objects.create(nama="B", kode="B")
+        self.items = [
+            ProfilRisikoKorporatItem.objects.create(
+                summary=summary, no_item=n, peristiwa_risiko=f"R{n}", bumn=bumn
+            )
+            for n in (1, 2)
+        ]
+        for item in self.items:
+            RiskMetric.objects.create(
+                corporate_risk_item=item, name=f"M{item.no_item}", risk_appetite_threshold=5,
+            )
+        self.holder = User.objects.create_user("holder", password="x", is_staff=True)
+        self.holder.user_permissions.add(Permission.objects.get(codename="view_profilrisikokorporatitem"))
+
+    def _only_first(self, user):
+        from risk.models import ProfilRisikoKorporatItem
+
+        return ProfilRisikoKorporatItem.objects.filter(pk=self.items[0].pk)
+
+    def test_bod_phase2_metrics_derive_from_accessible_corporate_items(self):
+        from unittest.mock import patch
+
+        self.client.force_login(self.holder)
+        with patch("risk.bod_phase2.get_accessible_corporate_risk_items", self._only_first):
+            data = self.client.get("/api/bod-phase2/").json()
+        ids = {row["corporate_risk_item_id"] for row in data["risk_appetite"]["assessments"]}
+        self.assertEqual(ids, {self.items[0].pk})
+        data = self.client.get("/api/bod-phase2/").json()
+        ids = {row["corporate_risk_item_id"] for row in data["risk_appetite"]["assessments"]}
+        self.assertEqual(ids, {i.pk for i in self.items})
+
+    def test_strategy_risk_map_items_derive_from_accessible_corporate_items(self):
+        from unittest.mock import patch
+
+        from risk.strategy_risk_map import _corporate_items
+
+        with patch("risk.strategy_risk_map.get_accessible_corporate_risk_items", self._only_first):
+            got = set(_corporate_items(2026, self.holder).values_list("pk", flat=True))
+        self.assertEqual(got, {self.items[0].pk})
+        plain = User.objects.create_user("plain", password="x", is_staff=True)
+        self.assertEqual(_corporate_items(2026, plain).count(), 0)
+        self.assertEqual(_corporate_items(2026, self.holder).count(), 2)
+
+    def test_executive_v2_empty_state_has_no_workbook_data(self):
+        from risk.models import ProfilRisikoKorporatItem
+
+        ProfilRisikoKorporatItem.objects.all().delete()
+        self.client.force_login(self.holder)
+        r = self.client.get("/executive-risk-v2/")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, "Gangguan Padam")
+        self.assertNotContains(r, "6726701018")
