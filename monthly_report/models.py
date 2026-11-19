@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from django.utils.text import get_valid_filename
 from pathlib import Path
 from uuid import uuid4
-from django.db import models
+from django.db import models, transaction
 from decimal import Decimal
 
 from core.models import TimeStampedModel
@@ -1330,7 +1330,14 @@ class MonthlyRiskReportImportBatch(TimeStampedModel):
     blocking_reason = models.TextField(blank=True, default="")
 
     def discard_source_file(self):
-        """Delete the stored workbook once the batch is imported, failed or superseded."""
+        """Delete the stored workbook once the batch is imported, failed or superseded.
+
+        Deferred to commit so a rolled-back apply keeps the file for re-analysis.
+        """
+        transaction.on_commit(self._discard_source_file_now)
+
+    def _discard_source_file_now(self):
+        self.refresh_from_db(fields=["source_file"])
         if self.source_file:
             self.source_file.delete(save=False)
             self.save(update_fields=["source_file", "updated_at"])
