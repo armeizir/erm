@@ -202,3 +202,135 @@ class QuestionnaireTests(SecurityBase):
             submission.refresh_from_db()
             submission.submit()
             self.assertEqual(submission.status, S.FINISH)
+
+
+class PrivateFilesTests(SecurityBase):
+    def setUp(self):
+        from pathlib import Path
+        from unittest import mock
+
+        from monthly_report.evidence_storage import private_evidence_storage
+
+        super().setUp()
+        self.private_root = tempfile.mkdtemp(prefix="icofr-private-")
+        for attr in ("base_location", "location"):
+            patcher = mock.patch.object(private_evidence_storage, attr, self.private_root)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.Path = Path
+        for user in (self.preparer, self.other):
+            _grant(
+                user, "view_csaassessment", "change_csaassessment", "view_csaevidence", "add_csaevidence",
+                "change_csaevidence", "delete_csaevidence", "view_questionnairesubmission",
+                "change_questionnairesubmission", "view_questionnaireevidence", "add_questionnaireevidence",
+                "change_questionnaireevidence", "delete_questionnaireevidence",
+            )
+
+    def _csa(self):
+        from icofr.models import CSAEvidence
+
+        distribute_schedule_stage(self.schedule, ICoFRStage.LINE1, user=self.admin_user)
+        csa = CSAAssessment.objects.get()
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        ev = CSAEvidence.objects.create(assessment=csa, file=SimpleUploadedFile("a.txt", b"csa-secret"))
+        return csa, ev
+
+    def test_icofr_files_private_and_served_only_when_authorized(self):
+        from django.conf import settings
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import default_storage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.urls import reverse
+
+        from icofr.models import CSAEvidence, QuestionnaireEvidence, RCMImportBatch
+
+        csa, ev = self._csa()
+        batch = RCMImportBatch.objects.create(upload=ContentFile(b"x", name="x.xlsx"), original_filename="x.xlsx")
+        distribute_schedule_stage(self.schedule, ICoFRStage.QUESTIONNAIRE, user=self.admin_user)
+        submission = QuestionnaireSubmission.objects.get()
+        qev = QuestionnaireEvidence.objects.create(submission=submission, file=SimpleUploadedFile("q.txt", b"q-secret"))
+
+        media = self.Path(settings.MEDIA_ROOT).resolve()
+        for stored in (ev.file, qev.file, batch.upload):
+            path = self.Path(stored.path).resolve()
+            self.assertNotIn(media, (path, *path.parents))
+            with self.assertRaises(ValueError):
+                stored.url
+
+        csa_url = reverse("risk_admin:icofr_csa_evidence_download", args=[csa.pk, ev.pk])
+        q_url = reverse("risk_admin:icofr_questionnaire_evidence_download", args=[submission.pk, qev.pk])
+        for user, ok in ((self.preparer, True), (self.admin_user, True), (self.superuser, True), (self.other, False)):
+            self.client.force_login(user)
+            r = self.client.get(csa_url)
+            self.assertEqual(r.status_code, 200 if ok else 403, user)
+            if ok:
+                self.assertEqual(b"".join(r.streaming_content), b"csa-secret")
+                self.assertEqual(r["X-Content-Type-Options"], "nosniff")
+                self.assertIn("attachment", r["Content-Disposition"])
+            self.assertEqual(self.client.get(q_url).status_code, 200 if ok else 403, user)
+        self.client.logout()
+        self.assertEqual(self.client.get(csa_url).status_code, 302)
+
+        # File stored before the change (public MEDIA_ROOT, old relative name) is still served.
+        default_storage.save("icofr/csa/2025/01/old.txt", ContentFile(b"legacy"))
+        old = CSAEvidence.objects.create(assessment=csa, file="icofr/csa/2025/01/old.txt")
+        self.client.force_login(self.preparer)
+        r = self.client.get(reverse("risk_admin:icofr_csa_evidence_download", args=[csa.pk, old.pk]))
+        self.assertEqual(b"".join(r.streaming_content), b"legacy")
+
+    def test_html_upload_rejected(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from icofr.models import CSAEvidence
+
+        csa, _ = self._csa()
+        bad = CSAEvidence(assessment=csa, file=SimpleUploadedFile("x.html", b"<script>"))
+        with self.assertRaises(ValidationError):
+            bad.full_clean()
+
+    def test_change_views_render_with_evidence(self):
+        from django.urls import reverse
+
+        from icofr.models import QuestionnaireEvidence
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        csa, _ = self._csa()
+        distribute_schedule_stage(self.schedule, ICoFRStage.QUESTIONNAIRE, user=self.admin_user)
+        submission = QuestionnaireSubmission.objects.get()
+        QuestionnaireEvidence.objects.create(submission=submission, file=SimpleUploadedFile("q.txt", b"q"))
+        sample = CSASample.objects.create(assessment=csa, description="s")
+        from icofr.models import CSAEvidence
+
+        CSAEvidence.objects.create(assessment=csa, sample=sample, file=SimpleUploadedFile("s.txt", b"s"))
+        views = lambda: [
+            reverse("risk_admin:icofr_csaassessment_change", args=[csa.pk]),
+            reverse("risk_admin:icofr_csa_review", args=[csa.pk]),
+            reverse("risk_admin:icofr_questionnairesubmission_change", args=[submission.pk]),
+            reverse("risk_admin:icofr_csasample_change", args=[sample.pk]),
+        ]
+        for status in (CSAAssessment.Status.DRAFT, CSAAssessment.Status.SUBMITTED):
+            CSAAssessment.objects.filter(pk=csa.pk).update(status=status)
+            QuestionnaireSubmission.objects.filter(pk=submission.pk).update(
+                status=QuestionnaireSubmission.Status.DRAFT if status == "DRAFT" else QuestionnaireSubmission.Status.APPROVED
+            )
+            for user in (self.preparer, self.superuser):
+                self.client.force_login(user)
+                for url in views():
+                    if user is self.preparer and "csasample" in url:
+                        continue  # menu hidden for business users; covered for admins
+                    self.assertEqual(self.client.get(url).status_code, 200, (status, user, url))
+
+    def test_rcm_batch_change_view_and_download(self):
+        from django.core.files.base import ContentFile
+        from django.urls import reverse
+
+        from icofr.models import RCMImportBatch
+
+        batch = RCMImportBatch.objects.create(upload=ContentFile(b"wb", name="x.xlsx"), original_filename="x.xlsx")
+        self.client.force_login(self.superuser)
+        self.assertEqual(self.client.get(reverse("risk_admin:icofr_rcmimportbatch_change", args=[batch.pk])).status_code, 200)
+        r = self.client.get(reverse("risk_admin:icofr_rcm_batch_download", args=[batch.pk]))
+        self.assertEqual(b"".join(r.streaming_content), b"wb")
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(reverse("risk_admin:icofr_rcm_batch_download", args=[batch.pk])).status_code, 403)

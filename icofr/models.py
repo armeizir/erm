@@ -5,6 +5,8 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
+from monthly_report.evidence_storage import private_evidence_storage, validate_evidence_file
+
 
 class TimeStampedModel(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
@@ -328,7 +330,10 @@ class RCMImportBatch(TimeStampedModel):
         IMPORTED = "IMPORTED", "Imported"
         FAILED = "FAILED", "Failed"
 
-    upload = models.FileField(upload_to="icofr/import_staging/%Y/%m/", verbose_name="File RCM")
+    upload = models.FileField(
+        upload_to="icofr/import_staging/%Y/%m/", storage=private_evidence_storage,
+        validators=[validate_evidence_file], verbose_name="File RCM",
+    )
     original_filename = models.CharField(max_length=255)
     source_sha256 = models.CharField(max_length=64, blank=True, db_index=True)
     detected_type = models.CharField(max_length=10, choices=RCMType.choices, blank=True)
@@ -794,7 +799,10 @@ class QuestionnaireEvidence(TimeStampedModel):
         on_delete=models.CASCADE,
         related_name="evidences",
     )
-    file = models.FileField(upload_to="icofr/questionnaire/%Y/%m/", verbose_name="Dokumen Pendukung")
+    file = models.FileField(
+        upload_to="icofr/questionnaire/%Y/%m/", storage=private_evidence_storage,
+        validators=[validate_evidence_file], verbose_name="Dokumen Pendukung",
+    )
     description = models.CharField(max_length=255, blank=True, verbose_name="Keterangan")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1185,7 +1193,10 @@ class CSAEvidence(TimeStampedModel):
         default=EvidenceType.SUPPORTING,
         verbose_name="Jenis Evidence",
     )
-    file = models.FileField(upload_to="icofr/csa/%Y/%m/", verbose_name="File")
+    file = models.FileField(
+        upload_to="icofr/csa/%Y/%m/", storage=private_evidence_storage,
+        validators=[validate_evidence_file], verbose_name="File",
+    )
     description = models.CharField(max_length=255, blank=True, verbose_name="Keterangan")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

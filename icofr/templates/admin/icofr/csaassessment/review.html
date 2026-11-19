@@ -62,7 +62,7 @@
           {% for evidence in sample.evidences.all %}
             <tr>
               <td>{{ evidence.supporting_document.text|default:"Dokumen Evidence" }}</td>
-              <td>{% if evidence.file %}<a href="{{ evidence.file.url }}" target="_blank" rel="noopener">Lihat Evidence</a>{% else %}-{% endif %}</td>
+              <td>{% if evidence.file %}<a href="{% url 'risk_admin:icofr_csa_evidence_download' assessment.pk evidence.pk %}" target="_blank" rel="noopener">Lihat Evidence</a>{% else %}-{% endif %}</td>
               <td>{{ evidence.description|default:"-" }}</td>
             </tr>
           {% empty %}<tr><td colspan="3">Belum ada evidence sampel.</td></tr>{% endfor %}
@@ -79,7 +79,7 @@
         <thead><tr><th>Jenis</th><th>File</th><th>Keterangan</th></tr></thead>
         <tbody>
         {% for evidence in general_evidences %}
-          <tr><td>{{ evidence.get_evidence_type_display }}</td><td><a href="{{ evidence.file.url }}" target="_blank" rel="noopener">Lihat Evidence</a></td><td>{{ evidence.description|default:"-" }}</td></tr>
+          <tr><td>{{ evidence.get_evidence_type_display }}</td><td><a href="{% url 'risk_admin:icofr_csa_evidence_download' assessment.pk evidence.pk %}" target="_blank" rel="noopener">Lihat Evidence</a></td><td>{{ evidence.description|default:"-" }}</td></tr>
         {% endfor %}
         </tbody>
       </table>

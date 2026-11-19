@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
+from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponse, HttpResponseRedirect
+from django.core.files.storage import default_storage
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
@@ -345,7 +349,30 @@ class RCMImportBatchAdmin(admin.ModelAdmin):
     list_display = ("created_at", "original_filename", "detected_type", "detected_version", "status", "row_count", "uploaded_by", "imported_rcm")
     list_filter = ("status", "detected_type")
     search_fields = ("original_filename", "detected_version", "source_sha256")
-    readonly_fields = tuple(field.name for field in RCMImportBatch._meta.fields)
+    exclude = ("upload",)  # private storage: no url(); use the download route
+    readonly_fields = tuple(field.name for field in RCMImportBatch._meta.fields if field.name != "upload") + ("unduh",)
+
+    def get_urls(self):
+        custom = [
+            path(
+                "<int:batch_id>/download/",
+                self.admin_site.admin_view(self.download_view),
+                name="icofr_rcm_batch_download",
+            ),
+        ]
+        return custom + super().get_urls()
+
+    def download_view(self, request, batch_id):
+        batch = get_object_or_404(RCMImportBatch, pk=batch_id)
+        if not self.has_view_permission(request, batch):
+            raise PermissionDenied
+        return _serve_private_file(batch.upload)
+
+    @admin.display(description="Berkas tersimpan")
+    def unduh(self, batch):
+        if not batch.pk or not batch.upload:
+            return "-"
+        return format_html('<a href="{}">Unduh</a>', reverse("risk_admin:icofr_rcm_batch_download", args=[batch.pk]))
 
     def has_add_permission(self, request):
         return False
@@ -371,6 +398,53 @@ def _is_icofr_admin(user):
         and user.is_authenticated
         and (user.is_superuser or user.groups.filter(name="ROLE - ICOFR ADMIN").exists())
     )
+
+
+def _serve_private_file(fieldfile):
+    """Stream a stored upload as an attachment. Files saved before the move to
+    private storage live under MEDIA_ROOT at the same relative name."""
+    if not fieldfile:
+        raise Http404
+    name = fieldfile.name
+    storage = fieldfile.storage
+    if not storage.exists(name):
+        if not default_storage.exists(name):
+            raise Http404
+        storage = default_storage
+    response = FileResponse(storage.open(name, "rb"), as_attachment=True, filename=Path(name).name)
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def _private_file_form(model_class):
+    class Meta:
+        model = model_class
+        fields = "__all__"
+        widgets = {"file": forms.FileInput()}  # private storage: never render a url()
+
+    return type(f"{model_class.__name__}Form", (forms.ModelForm,), {"Meta": Meta})
+
+
+class PrivateFileInlineMixin:
+    """Inline whose file lives in private storage: no url() rendering anywhere."""
+
+    readonly_fields = ("unduh",)
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        parent_admin = self.admin_site._registry[self.parent_model]
+        if obj and not (parent_admin.has_change_permission(request, obj) and self.has_change_permission(request, obj)):
+            return [name for name in fields if name != "file"]
+        return fields
+
+    def download_url(self, evidence):
+        raise NotImplementedError
+
+    @admin.display(description="Berkas tersimpan")
+    def unduh(self, evidence):
+        if not evidence.pk or not evidence.file:
+            return "-"
+        return format_html('<a href="{}">Unduh</a>', self.download_url(evidence))
 
 
 class ICoFRScheduleUnitInline(admin.TabularInline):
@@ -709,10 +783,14 @@ class QuestionnaireAnswerInline(admin.TabularInline):
         return super().has_change_permission(request, obj=obj)
 
 
-class QuestionnaireEvidenceInline(admin.TabularInline):
+class QuestionnaireEvidenceInline(PrivateFileInlineMixin, admin.TabularInline):
     model = QuestionnaireEvidence
+    form = _private_file_form(QuestionnaireEvidence)
     extra = 0
     exclude = ("uploaded_by",)
+
+    def download_url(self, evidence):
+        return reverse("risk_admin:icofr_questionnaire_evidence_download", args=[evidence.submission_id, evidence.pk])
 
     def has_add_permission(self, request, obj=None):
         if obj and obj.status not in {QuestionnaireSubmission.Status.READY, QuestionnaireSubmission.Status.DRAFT, QuestionnaireSubmission.Status.REJECTED}:
@@ -741,6 +819,23 @@ class QuestionnaireSubmissionAdmin(admin.ModelAdmin):
         if _is_icofr_admin(request.user):
             return qs
         return qs.filter(work_item__preparer_user=request.user)
+
+    def get_urls(self):
+        custom = [
+            path(
+                "<int:submission_id>/evidence/<int:evidence_id>/",
+                self.admin_site.admin_view(self.evidence_download_view),
+                name="icofr_questionnaire_evidence_download",
+            ),
+        ]
+        return custom + super().get_urls()
+
+    def evidence_download_view(self, request, submission_id, evidence_id):
+        submission = get_object_or_404(QuestionnaireSubmission.objects.select_related("work_item"), pk=submission_id)
+        if not (_is_icofr_admin(request.user) or submission.work_item.preparer_user_id == request.user.pk):
+            raise PermissionDenied
+        evidence = get_object_or_404(QuestionnaireEvidence, pk=evidence_id, submission=submission)
+        return _serve_private_file(evidence.file)
 
     def has_change_permission(self, request, obj=None):
         base = super().has_change_permission(request, obj=obj)
@@ -852,13 +947,17 @@ class CSASampleInline(admin.TabularInline):
         return self._editable(obj) and super().has_delete_permission(request, obj=obj)
 
 
-class CSAEvidenceAssessmentInline(admin.TabularInline):
+class CSAEvidenceAssessmentInline(PrivateFileInlineMixin, admin.TabularInline):
     model = CSAEvidence
+    form = _private_file_form(CSAEvidence)
     fk_name = "assessment"
     extra = 0
     exclude = ("sample", "uploaded_by")
     verbose_name = "Evidence Umum / TAT"
     verbose_name_plural = "3. Evidence Umum / TAT"
+
+    def download_url(self, evidence):
+        return reverse("risk_admin:icofr_csa_evidence_download", args=[evidence.assessment_id, evidence.pk])
 
     def _editable(self, obj):
         return not obj or obj.status in {CSAAssessment.Status.READY, CSAAssessment.Status.DRAFT, CSAAssessment.Status.REJECTED}
@@ -948,6 +1047,11 @@ class CSAAssessmentAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.review_view),
                 name="icofr_csa_review",
             ),
+            path(
+                "<int:assessment_id>/evidence/<int:evidence_id>/",
+                self.admin_site.admin_view(self.evidence_download_view),
+                name="icofr_csa_evidence_download",
+            ),
         ]
         return custom + urls
 
@@ -956,6 +1060,14 @@ class CSAAssessmentAdmin(admin.ModelAdmin):
             request.user.is_superuser
             or obj.work_item.reviewer_user_id == request.user.pk
         )
+
+    def evidence_download_view(self, request, assessment_id, evidence_id):
+        obj = get_object_or_404(CSAAssessment.objects.select_related("work_item"), pk=assessment_id)
+        work_item = obj.work_item
+        if not (_is_icofr_admin(request.user) or request.user.pk in {work_item.preparer_user_id, work_item.reviewer_user_id}):
+            raise PermissionDenied
+        evidence = get_object_or_404(CSAEvidence, pk=evidence_id, assessment=obj)
+        return _serve_private_file(evidence.file)
 
     def review_view(self, request, assessment_id):
         obj = get_object_or_404(
@@ -1191,11 +1303,17 @@ class CSASampleAttributeResultInline(admin.TabularInline):
     extra = 0
 
 
-class CSAEvidenceSampleInline(admin.TabularInline):
+class CSAEvidenceSampleInline(PrivateFileInlineMixin, admin.TabularInline):
     model = CSAEvidence
+    form = _private_file_form(CSAEvidence)
     fk_name = "sample"
     extra = 0
     exclude = ("assessment", "uploaded_by", "evidence_type")
+
+    def download_url(self, evidence):
+        return reverse(
+            "risk_admin:icofr_csa_evidence_download", args=[evidence.assessment_id or evidence.sample.assessment_id, evidence.pk]
+        )
 
 
 class CSASampleAdmin(admin.ModelAdmin):
