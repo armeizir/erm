@@ -722,7 +722,10 @@ class QuestionnaireSubmission(TimeStampedModel):
             if answer.answer and not answer.change_description.strip():
                 raise ValidationError("Setiap jawaban 'Ya' wajib mempunyai deskripsi perubahan.")
 
+    @transaction.atomic
     def submit(self):
+        if self.status not in {self.Status.READY, self.Status.DRAFT, self.Status.REJECTED}:
+            raise ValidationError("Kuesioner hanya dapat dikirim dari status Ready, Draft, atau Rejected.")
         self.validate_ready_to_submit()
         self.status = self.Status.REQUESTED if self.has_change else self.Status.FINISH
         self.submitted_at = timezone.now()

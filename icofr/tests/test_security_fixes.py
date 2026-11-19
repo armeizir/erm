@@ -183,3 +183,22 @@ class QuestionnaireTests(SecurityBase):
         self.assertIn("admin_note", model_admin.get_readonly_fields(self.req(self.preparer), submission))
         self.assertNotIn("admin_note", model_admin.get_readonly_fields(self.req(self.admin_user), submission))
         self.assertNotIn("admin_note", model_admin.get_readonly_fields(self.req(self.superuser), submission))
+
+    def test_submit_only_from_ready_draft_rejected(self):
+        S = QuestionnaireSubmission.Status
+        submission = self._submission()
+        for status in (S.REQUESTED, S.FINISH, S.APPROVED):
+            QuestionnaireSubmission.objects.filter(pk=submission.pk).update(status=status)
+            ICoFRWorkItem.objects.filter(pk=submission.work_item_id).update(status=ICoFRWorkItem.Status.APPROVED)
+            submission.refresh_from_db()
+            with self.assertRaises(ValidationError):
+                submission.submit()
+            submission.refresh_from_db()
+            submission.work_item.refresh_from_db()
+            self.assertEqual(submission.status, status)
+            self.assertEqual(submission.work_item.status, ICoFRWorkItem.Status.APPROVED)
+        for status in (S.READY, S.DRAFT, S.REJECTED):
+            QuestionnaireSubmission.objects.filter(pk=submission.pk).update(status=status)
+            submission.refresh_from_db()
+            submission.submit()
+            self.assertEqual(submission.status, S.FINISH)
