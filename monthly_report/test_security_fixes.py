@@ -328,3 +328,71 @@ class LiveReviewerTests(ReportFixtureMixin, TestCase):
         self.admin()._apply_flow_action(report2, "review", self.admin_user)
         report2.refresh_from_db()
         self.assertEqual(report2.status, "under_review")
+
+
+class LiveRecipientsTests(ReportFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        from risk.models import PenugasanUnitBisnis
+        User = get_user_model()
+        self.PUB = PenugasanUnitBisnis
+
+        def user(name):
+            return User.objects.create_user(username=name, email=f"{name}@example.com", is_staff=True)
+
+        self.old_champ, self.champ = user("oldchamp"), user("champ")
+        self.old_officer, self.officer = user("oldofficer"), user("officer")
+        self.approver_ok = user("approver_ok")
+        self.moved = user("moved")
+
+    def build(self, status, approver=None, tag="", **kw):
+        report = self.make_report(f"BID MAIL {status}{tag}", status=status, reviewed_by=self.old_champ,
+                                  approved_by=approver or self.moved, **kw)
+        report.prepared_by = self.old_officer
+        report.save()
+        unit = report.reassessment.unit_bisnis
+        group = unit
+        group.user_set.add(self.approver_ok)
+        mk = lambda u, role, aktif: self.PUB.objects.create(unit_bisnis=unit, user=u, peran=role, aktif=aktif)
+        mk(self.old_champ, self.PUB.ROLE_RISK_CHAMPION, False)
+        mk(self.champ, self.PUB.ROLE_RISK_CHAMPION, True)
+        mk(self.old_officer, self.PUB.ROLE_RISK_OFFICER, False)
+        mk(self.officer, self.PUB.ROLE_RISK_OFFICER, True)
+        return report
+
+    def all_addresses(self, delivery):
+        return {a for key in ("recipients", "cc_recipients", "bcc_recipients") for a in delivery[key]}
+
+    def test_pre_approval_mail_goes_to_live_designees(self):
+        from django.core import mail
+        from monthly_report.notifications import (
+            resolve_monthly_report_notification_recipients, send_monthly_report_notification)
+        stale = {"oldchamp@example.com", "oldofficer@example.com", "moved@example.com"}
+        for status in ("draft", "revision", "submitted", "under_review"):
+            report = self.build(status, approver=self.approver_ok if status == "under_review" else None)
+            delivery = resolve_monthly_report_notification_recipients(report, delivery_mode="final")
+            addresses = self.all_addresses(delivery)
+            self.assertFalse(addresses & stale, (status, addresses))
+            self.assertIn("officer@example.com", addresses, status)
+            if status in ("draft", "revision", "submitted"):
+                self.assertIn("champ@example.com", addresses, status)
+            if status == "submitted":
+                self.assertEqual(delivery["recipients"], ["champ@example.com"])
+        # under_review with an approver who left the unit fails closed
+        report = self.build("under_review", tag="-left")
+        with self.assertRaises(Exception):
+            resolve_monthly_report_notification_recipients(report, delivery_mode="final")
+        # real send
+        report = self.build("submitted", tag="-send")
+        mail.outbox.clear()
+        send_monthly_report_notification(report, delivery_mode="final")
+        self.assertTrue(mail.outbox)
+        sent = {a for m in mail.outbox for a in (*m.to, *m.cc, *m.bcc)}
+        self.assertIn("champ@example.com", sent)
+        self.assertFalse(sent & stale)
+
+    def test_approved_recipients_unchanged(self):
+        from monthly_report.notifications import monthly_report_notification_stage
+        report = self.build("approved", approver=self.approver_ok)
+        stage = monthly_report_notification_stage(report)
+        self.assertEqual(stage["stage"], "completed")

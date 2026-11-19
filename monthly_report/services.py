@@ -151,7 +151,13 @@ def duplicate_approved_report_to_next_month(source_report, user):
         status="draft",
         prepared_by=prepared_by,
         reviewed_by=reviewed_by,
-        approved_by=source.approved_by,
+        approved_by=(
+            source.approved_by
+            if source.approved_by_id
+            and source.approved_by.is_active
+            and source.approved_by.groups.filter(pk=unit.pk).exists()
+            else None
+        ),
         summary_km=source.summary_km,
         summary_rkm=source.summary_rkm,
         summary_risiko=source.summary_risiko,

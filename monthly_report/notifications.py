@@ -6,6 +6,7 @@ from django.core.mail import EmailMultiAlternatives, get_connection
 from django.template.loader import render_to_string
 from django.urls import reverse
 
+from risk.access_policy import organizational_groups_for_user
 from risk.models import AppSetting
 from risk.models import KnowledgeBaseArticle
 from risk.models import PenugasanUnitBisnis
@@ -124,6 +125,19 @@ def _risk_officers_for_report(report):
     ]
 
 
+def _report_unit_id(report):
+    return report.reassessment.unit_bisnis_id if getattr(report, "reassessment_id", None) else None
+
+
+def _live_approver(report):
+    """Stored approver, only while still active and in the report unit's BID/UB group."""
+    user = getattr(report, "approved_by", None)
+    unit_id = _report_unit_id(report)
+    if user is None or not user.is_active or not unit_id:
+        return None
+    return user if organizational_groups_for_user(user).filter(pk=unit_id).exists() else None
+
+
 def monthly_report_notification_stage(report):
     normalized_status = (report.status or "").strip().lower()
     if normalized_status in {"draft", "revision"}:
@@ -145,7 +159,7 @@ def monthly_report_notification_stage(report):
     if normalized_status == "submitted":
         return {
             "stage": STAGE_REVIEW,
-            "recipient": report.reviewed_by,
+            "recipient": current_reviewer(report),
             "recipient_role": "Reviewed by",
             "bcc_recipient": _pairing_officer_for_report(report),
             "bcc_recipient_role": "Pairing Officer",
@@ -155,7 +169,7 @@ def monthly_report_notification_stage(report):
     if normalized_status == "under_review":
         return {
             "stage": STAGE_APPROVE,
-            "recipient": report.approved_by,
+            "recipient": _live_approver(report),
             "recipient_role": "Approved by",
             "bcc_recipient": _pairing_officer_for_report(report),
             "bcc_recipient_role": "Pairing Officer",
@@ -368,17 +382,23 @@ def resolve_monthly_report_notification_recipients(
     stage_recipient = stage.get("recipient")
     pairing = stage.get("bcc_recipient")
 
-    prepared_users = (
-        stage_recipients
-        if stage_recipients
-        else ([prepared_by] if prepared_by is not None else [])
-    )
+    if status != "approved" and getattr(report, "reassessment_id", None):
+        # Pre-approval mail follows live roles and unit membership, never the stored designees.
+        reviewed_by = current_reviewer(report)
+        approved_by = _live_approver(report)
+        prepared_users = stage_recipients or _risk_officers_for_report(report)
+    else:
+        prepared_users = (
+            stage_recipients
+            if stage_recipients
+            else ([prepared_by] if prepared_by is not None else [])
+        )
 
-    if reviewed_by is None and status == "submitted":
-        reviewed_by = stage_recipient
+        if reviewed_by is None and status == "submitted":
+            reviewed_by = stage_recipient
 
-    if approved_by is None and status == "under_review":
-        approved_by = stage_recipient
+        if approved_by is None and status == "under_review":
+            approved_by = stage_recipient
 
     pairing_users = [pairing] if pairing is not None else []
 
