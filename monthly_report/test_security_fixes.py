@@ -110,3 +110,75 @@ class AddFormStatusTests(ReportFixtureMixin, TestCase):
         self.client.post(self.flow_url(new, "approve"))
         new.refresh_from_db()
         self.assertEqual(new.status, "draft")
+
+
+class EditorFixtureMixin(ReportFixtureMixin):
+    """A unit editor (non-superuser) holding all monthly_report permissions."""
+
+    def setUp(self):
+        super().setUp()
+        from django.contrib.auth.models import Permission
+        from risk.models import PenugasanUnitBisnis
+        self.editor = self.prepared_by
+        self.editor.is_staff = True
+        self.editor.save()
+        self.editor.user_permissions.set(
+            Permission.objects.filter(content_type__app_label="monthly_report"))
+        self.PUB = PenugasanUnitBisnis
+
+    def make_unit_report(self, name, **kw):
+        report = self.make_report(name, **kw)
+        unit = report.reassessment.unit_bisnis
+        self.PUB.objects.create(unit_bisnis=unit, user=self.reviewer, peran=self.PUB.ROLE_RISK_CHAMPION)
+        self.PUB.objects.create(unit_bisnis=unit, user=self.editor, peran=self.PUB.ROLE_RISK_OFFICER)
+        return report
+
+    def change_post(self, client, report, **overrides):
+        url = reverse("risk_admin:monthly_report_monthlyriskreport_change", args=[report.pk])
+        ctx = client.get(url).context
+        data = {}
+        for name, bf in ctx["adminform"].form.fields.items():
+            val = ctx["adminform"].form[name].value()
+            if val is not None:
+                data[name] = val
+        for fs in ctx["inline_admin_formsets"]:
+            f = fs.formset
+            if f.prefix == "items" or not f.forms or True:
+                pre = f.prefix
+                data.update({f"{pre}-TOTAL_FORMS": str(len(f.forms)), f"{pre}-INITIAL_FORMS": str(len(f.initial_forms)),
+                             f"{pre}-MIN_NUM_FORMS": "0", f"{pre}-MAX_NUM_FORMS": "1000"})
+        data.update(overrides)
+        return client.post(url, data)
+
+
+class ApproverFrozenTests(EditorFixtureMixin, TestCase):
+    def test_approver_frozen_after_submit(self):
+        for status, frozen in (("submitted", True), ("under_review", True),
+                               ("draft", False), ("revision", False)):
+            report = self.make_unit_report(f"BID {status}", status=status,
+                                           reviewed_by=self.reviewer, approved_by=self.approver, versi=1)
+            client = Client()
+            client.force_login(self.editor)
+            r = self.change_post(client, report, approved_by=self.editor.pk, versi="7", bulan_laporan="5")
+            report.refresh_from_db()
+            if frozen:
+                self.assertEqual((report.approved_by_id, report.versi), (self.approver.pk, 1), status)
+                self.assertEqual(report.periode.tanggal_mulai.month, 2, status)
+            else:
+                self.assertEqual((report.approved_by_id, report.versi), (self.editor.pk, 7),
+                                 (status, r.status_code))
+                self.assertEqual(report.periode.tanggal_mulai.month, 5, status)
+
+    def test_content_inlines_frozen_after_submit(self):
+        from django.contrib.admin.sites import AdminSite
+        from monthly_report.admin import (
+            MonthlyRiskReportChangeInline, MonthlyRiskReportItemInline, MonthlyRiskReportLossEventInline)
+        from types import SimpleNamespace
+        req = SimpleNamespace(user=self.admin_user)
+        for cls in (MonthlyRiskReportItemInline, MonthlyRiskReportChangeInline, MonthlyRiskReportLossEventInline):
+            inl = cls(MonthlyRiskReport, AdminSite())
+            for st, ok in (("submitted", False), ("draft", True)):
+                obj = SimpleNamespace(status=st, is_locked=False)
+                self.assertEqual(inl.has_add_permission(req, obj), ok, (cls, st))
+                if not ok:
+                    self.assertEqual(inl.get_extra(req, obj), 0, (cls, st))

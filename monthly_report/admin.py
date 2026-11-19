@@ -393,6 +393,12 @@ class MonthlyRiskReportAdminForm(forms.ModelForm):
                 + " Ketik nama, username, atau email untuk mencari pengguna pada pilihan yang diizinkan."
             ).strip()
 
+        if self.instance.pk and self.instance.status not in {"draft", "revision"}:
+            # Sign-off designation and period are frozen once the report is submitted.
+            for name in ("approved_by", "reassessment", "bulan_laporan", "versi"):
+                if name in self.fields:
+                    self.fields[name].disabled = True
+
 
     def _selected_unit_bisnis(self):
         if self.instance and self.instance.reassessment_id:
@@ -1373,7 +1379,30 @@ class MonthlyRiskReportItemForm(forms.ModelForm):
         return self.instance.get_status_rencana_perlakuan_display() if self.instance.pk else "-"
 
 
-class MonthlyRiskReportItemInline(admin.StackedInline):
+class FrozenReportInlineMixin:
+    """Report content inlines are editable only while the report is draft/revision."""
+
+    @staticmethod
+    def _is_frozen_report(obj):
+        return bool(obj and (
+            getattr(obj, "status", None) not in {"draft", "revision"}
+            or getattr(obj, "is_locked", False)
+        ))
+
+    def has_change_permission(self, request, obj=None):
+        return not self._is_frozen_report(obj) and super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request, obj=None):
+        return not self._is_frozen_report(obj) and super().has_add_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._is_frozen_report(obj) and super().has_delete_permission(request, obj)
+
+    def get_extra(self, request, obj=None, **kwargs):
+        return 0 if self._is_frozen_report(obj) else super().get_extra(request, obj, **kwargs)
+
+
+class MonthlyRiskReportItemInline(FrozenReportInlineMixin, admin.StackedInline):
     model = MonthlyRiskReportItem
     form = MonthlyRiskReportItemForm
 
@@ -1555,33 +1584,6 @@ class MonthlyRiskReportItemInline(admin.StackedInline):
             },
         ),
     )
-
-    @staticmethod
-    def _is_approved_report(obj):
-        return bool(
-            obj
-            and getattr(obj, "status", None) == "approved"
-        )
-
-    def has_change_permission(self, request, obj=None):
-        if self._is_approved_report(obj):
-            return False
-        return super().has_change_permission(request, obj)
-
-    def has_add_permission(self, request, obj=None):
-        if self._is_approved_report(obj):
-            return False
-        return super().has_add_permission(request, obj)
-
-    def has_delete_permission(self, request, obj=None):
-        if self._is_approved_report(obj):
-            return False
-        return super().has_delete_permission(request, obj)
-
-    def get_extra(self, request, obj=None, **kwargs):
-        if self._is_approved_report(obj):
-            return 0
-        return super().get_extra(request, obj, **kwargs)
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = list(super().get_fieldsets(request, obj))
@@ -1824,7 +1826,7 @@ class MonthlyRiskReportItemInline(admin.StackedInline):
         return formset
 
 
-class MonthlyRiskReportChangeInline(admin.TabularInline):
+class MonthlyRiskReportChangeInline(FrozenReportInlineMixin, admin.TabularInline):
     model = MonthlyRiskReportChange
     extra = 1
     verbose_name = "Perubahan Profil/Strategi Risiko"
@@ -1836,7 +1838,7 @@ class MonthlyRiskReportChangeInline(admin.TabularInline):
     ]
 
 
-class MonthlyRiskReportLossEventInline(admin.StackedInline):
+class MonthlyRiskReportLossEventInline(FrozenReportInlineMixin, admin.StackedInline):
     model = MonthlyRiskReportLossEvent
     extra = 1
     verbose_name = "Kejadian Kerugian"
