@@ -2578,6 +2578,9 @@
     const detailBody = document.getElementById('detail-body');
     const detailSubtitle = document.getElementById('detail-subtitle');
 
+    const esc = (v) => { const d = document.createElement('div'); d.textContent = String(v ?? ''); return d.innerHTML; };
+    const safeColor = (v) => /^#[0-9a-fA-F]{3,8}$/.test(v || '') ? v : '#e5e7eb';
+
     function renderCell(button) {
         if (!button || !detailBody || !detailSubtitle) {
             return;
@@ -2609,17 +2612,17 @@
         detailBody.innerHTML = risks.map((risk) => `
             <div class="risk-item">
                 <div class="risk-header">
-                    <strong>Risk #${risk.no_risiko || '-'} — ${risk.peristiwa_risiko || '-'}</strong>
-                    <span class="risk-badge" style="background:${risk.color || '#e5e7eb'};">
-                        ${risk.level || '-'} · ${risk.score || '-'}
+                    <strong>Risk #${esc(risk.no_risiko || '-')} — ${esc(risk.peristiwa_risiko || '-')}</strong>
+                    <span class="risk-badge" style="background:${safeColor(risk.color)};">
+                        ${esc(risk.level || '-')} · ${esc(risk.score || '-')}
                     </span>
                 </div>
-                <div class="muted">${risk.summary || '-'}</div>
+                <div class="muted">${esc(risk.summary || '-')}</div>
                 <div class="risk-meta">
-                    <div><strong>Kategori:</strong> ${risk.kategori_risiko || '-'}</div>
-                    <div><strong>Pemilik:</strong> ${risk.pemilik_risiko || '-'}</div>
-                    <div><strong>Status:</strong> ${risk.status || '-'}</div>
-                    <div><strong>Matriks:</strong> Dampak ${impact} / Kemungkinan ${likelihood}</div>
+                    <div><strong>Kategori:</strong> ${esc(risk.kategori_risiko || '-')}</div>
+                    <div><strong>Pemilik:</strong> ${esc(risk.pemilik_risiko || '-')}</div>
+                    <div><strong>Status:</strong> ${esc(risk.status || '-')}</div>
+                    <div><strong>Matriks:</strong> Dampak ${esc(impact)} / Kemungkinan ${esc(likelihood)}</div>
                 </div>
             </div>
         `).join('');
@@ -2649,6 +2652,7 @@
 /* BOD_EXECUTIVE_DASHBOARD_V3_JS */
 (function(){
  const root=document.getElementById("bodExecutiveV3"); if(!root)return;
+ const esc=v=>{const d=document.createElement("div");d.textContent=String(v??"");return d.innerHTML};
  const n=v=>String(v??"").replace(/\s+/g," ").trim().toLowerCase(), c=v=>String(v??"").replace(/\s+/g," ").trim();
  const num=v=>{if(v==null||String(v).trim()==="")return null;let s=String(v).replace(/%/g,"").replace(/\s/g,"").replace(/[^\d.,-]/g,"");if(s.includes(",")&&s.includes("."))s=s.lastIndexOf(",")>s.lastIndexOf(".")?s.replace(/\./g,"").replace(",","."):s.replace(/,/g,"");else if(s.includes(","))s=s.replace(",",".");let x=Number(s);return Number.isFinite(x)?x:null};
  const set=(id,v)=>{let e=document.getElementById(id);if(e)e.textContent=v??"–"};
@@ -2666,9 +2670,9 @@
  if(unmapped&&unmapped>0){let w=document.getElementById("bodWarn");w.hidden=false;w.innerHTML="<strong>Data belum lengkap:</strong> "+Math.round(unmapped)+' risiko belum dipetakan. Angka 0 pada heatmap tidak berarti "tidak ada risiko".'}
  let risk=rows(tableByTitle("Drilldown Risiko")).map((r,i)=>{let event=pick(r,["peristiwa risiko","risiko"]),owner=pick(r,["pemilik"]),score=pick(r,["skor"]),level=pick(r,["level"]),status=pick(r,["status"]);return{i,event,owner,score,level,status,s:sev(level,score)}}).filter(x=>x.event);
  risk.sort((a,b)=>(b.s-a.s)||((num(b.score)||-1)-(num(a.score)||-1))||(a.i-b.i));let high=risk.filter(x=>x.s>=4);set("bodHigh",high.length);
- let top=document.getElementById("bodTop");top.innerHTML="";(risk.slice(0,5).length?risk.slice(0,5):[{event:"Belum ada skor/level risiko yang dapat diprioritaskan."}]).forEach((r,i)=>{let tr=document.createElement("tr");if(!r.level&&!r.score){tr.innerHTML='<td colspan="6">'+r.event+"</td>"}else{let cl=r.s>=4?"high":r.s===3?"medium":r.s>0?"low":"";tr.innerHTML="<td><strong>"+(i+1)+"</strong></td><td>"+r.event+"</td><td>"+(r.owner||"–")+"</td><td>"+(r.score||"–")+'</td><td><span class="bodx-level '+cl+'">'+(r.level||"Belum dipetakan")+"</span></td><td>"+(r.status||"–")+"</td>"}top.appendChild(tr)});
+ let top=document.getElementById("bodTop");top.innerHTML="";(risk.slice(0,5).length?risk.slice(0,5):[{event:"Belum ada skor/level risiko yang dapat diprioritaskan."}]).forEach((r,i)=>{let tr=document.createElement("tr");if(!r.level&&!r.score){tr.innerHTML='<td colspan="6">'+esc(r.event)+"</td>"}else{let cl=r.s>=4?"high":r.s===3?"medium":r.s>0?"low":"";tr.innerHTML="<td><strong>"+(i+1)+"</strong></td><td>"+esc(r.event)+"</td><td>"+esc(r.owner||"–")+"</td><td>"+esc(r.score||"–")+'</td><td><span class="bodx-level '+cl+'">'+esc(r.level||"Belum dipetakan")+"</span></td><td>"+esc(r.status||"–")+"</td>"}top.appendChild(tr)});
  let att=[];high.slice(0,3).forEach(r=>att.push(["red",r.event,"Level "+(r.level||"tinggi")+(r.score?" · skor "+r.score:"")+". Perlu prioritas mitigasi dan eskalasi."]));if(unmapped>0)att.push(["amber",Math.round(unmapped)+" risiko belum dipetakan","Lengkapi penilaian agar keputusan BoD tidak menggunakan heatmap yang masih kosong."]);if(katt>0)att.push(["amber",Math.round(katt)+" unit KPMR perlu atensi","Rata-rata KPMR saat ini "+(kpmr||"belum tersedia")+"."]);if(reported!=null&&units&&reported<units)att.push(["amber","Reporting belum lengkap ("+Math.round(reported)+"/"+units+" unit)","Perlu percepatan pelaporan agar posisi risiko korporat mencerminkan seluruh unit."]);if(!att.length)att.push(["green","Tidak ada exception utama yang terdeteksi","Tetap review Top Corporate Risks dan detail RCC."]);
- let al=document.getElementById("bodAtt");al.innerHTML="";att.slice(0,6).forEach(a=>{let d=document.createElement("div");d.className="bodx-att-item";d.innerHTML='<span class="bodx-sig '+a[0]+'"></span><div><div class="bodx-atitle">'+a[1]+'</div><div class="bodx-atext">'+a[2]+"</div></div>";al.appendChild(d)});set("bodAttCount",att.length);
+ let al=document.getElementById("bodAtt");al.innerHTML="";att.slice(0,6).forEach(a=>{let d=document.createElement("div");d.className="bodx-att-item";d.innerHTML='<span class="bodx-sig '+a[0]+'"></span><div><div class="bodx-atitle">'+esc(a[1])+'</div><div class="bodx-atext">'+esc(a[2])+"</div></div>";al.appendChild(d)});set("bodAttCount",att.length);
  /* BOD_EXECUTIVE_DASHBOARD_STANDALONE_LINK_V1 */
  const bodExecutiveUrl=(tvMode,financeMode=false)=>{
    const current=new URLSearchParams(window.location.search);
