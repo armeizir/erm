@@ -281,3 +281,49 @@ class GenerateItemsTests(TestCase):
         final.__class__.objects.filter(pk=final.pk).update(status="Final", status_pengajuan="Disetujui")
         self.client.post(self._url("a"))
         self.assertEqual(final.item.count(), 0)
+
+
+class ReAssessmentKMItemScopeTests(TestCase):
+    def setUp(self):
+        from risk.models import ItemKontrakManajemen, MasterBagianKM, MasterTemplateKM
+
+        self.unit_a = Group.objects.create(name="BID ALPHA")
+        self.unit_b = Group.objects.create(name="BID BETA")
+        template = MasterTemplateKM.objects.create(tahun=2026, nama="T")
+        master = MasterBagianKM.objects.create(template=template, kode_bagian="A", nama_bagian="K", urutan=1)
+        self.items, self.profiles = {}, {}
+        for key, unit in (("a", self.unit_a), ("b", self.unit_b)):
+            km = KontrakManajemen.objects.create(judul=f"KM {key}", tahun=2026, unit_bisnis=unit)
+            self.items[key] = ItemKontrakManajemen.objects.create(
+                kontrak=km, master_bagian=master, no_urut=1, indikator_kinerja_kunci=f"KPI {key}"
+            )
+            self.profiles[key] = ReAssessmentSummary.objects.create(
+                judul=f"RA {key}", tahun=2026, unit_bisnis=unit, kontrak_manajemen=km
+            )
+        self.user = User.objects.create_user("u.a", password="x", is_staff=True)
+        self.user.groups.add(self.unit_a)
+        self.su = User.objects.create_superuser("root", "r@example.com", "x")
+
+    def _choices(self, admin_obj, user, **params):
+        from types import SimpleNamespace
+
+        from risk.models import ReAssessmentItem
+
+        request = RequestFactory().get("/admin/risk/reassessmentsummary/add/", params)
+        request.user = user
+        request.resolver_match = SimpleNamespace(kwargs={})
+        field = admin_obj.formfield_for_foreignkey(ReAssessmentItem._meta.get_field("km_item"), request)
+        return set(field.queryset.values_list("pk", flat=True))
+
+    def test_reassessment_km_item_choices_scoped(self):
+        from risk.models import ReAssessmentItem
+
+        a, b = self.items["a"].pk, self.items["b"].pk
+        for admin_obj in (
+            risk_admin_site._registry[ReAssessmentSummary].inlines[0](ReAssessmentSummary, risk_admin_site),
+            risk_admin_site._registry[ReAssessmentItem],
+        ):
+            self.assertEqual(self._choices(admin_obj, self.user), {a})
+            self.assertNotIn(b, self._choices(admin_obj, self.user, summary=self.profiles["b"].pk))
+            self.assertLessEqual(self._choices(admin_obj, self.user, summary=self.profiles["a"].pk), {a})
+            self.assertEqual(self._choices(admin_obj, self.su), {a, b})

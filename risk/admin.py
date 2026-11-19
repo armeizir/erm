@@ -3670,32 +3670,27 @@ class ReAssessmentItemInline(QuarterlyRiskLevelDisplayMixin, admin.TabularInline
             kwargs["queryset"] = permitted_organization_units(request.user)
 
         if db_field.name == "km_item":
-            summary_id = request.POST.get("summary") or request.GET.get("summary")
-
-            object_id = request.resolver_match.kwargs.get("object_id")
-            if not summary_id and object_id:
+            summary_id = (
+                request.POST.get("summary")
+                or request.GET.get("summary")
                 # Inline ini berada pada halaman ReAssessmentSummary, sehingga
                 # object_id adalah ID profil induk, bukan ID ReAssessmentItem.
-                summary_id = object_id
-
+                or request.resolver_match.kwargs.get("object_id")
+            )
+            items = ItemKontrakManajemen.objects.all()
+            summaries = ReAssessmentSummary.objects.all()
+            if not request.user.is_superuser:
+                units = assigned_unit_businesses_for_user(request.user)
+                items = items.filter(kontrak__unit_bisnis__in=units)
+                summaries = summaries.filter(unit_bisnis__in=units)
             if summary_id:
-                summary = ReAssessmentSummary.objects.filter(pk=summary_id).first()
-
-                if summary and summary.kontrak_manajemen_id:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.filter(
-                        kontrak_id=summary.kontrak_manajemen_id
-                    ).order_by(
-                        "master_bagian__urutan",
-                        "no_urut",
-                    )
-                else:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.none()
-            else:
-                kwargs["queryset"] = ItemKontrakManajemen.objects.all().order_by(
-                    "kontrak__judul",
-                    "master_bagian__urutan",
-                    "no_urut",
+                summary = summaries.filter(pk=summary_id).first()
+                items = (
+                    items.filter(kontrak_id=summary.kontrak_manajemen_id)
+                    if summary and summary.kontrak_manajemen_id
+                    else items.none()
                 )
+            kwargs["queryset"] = items.order_by("kontrak__judul", "master_bagian__urutan", "no_urut")
 
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
@@ -4676,22 +4671,20 @@ class ReAssessmentItemAdmin(QuarterlyRiskLevelDisplayMixin, admin.ModelAdmin):
             )
 
         if db_field.name == "km_item":
-            object_id = request.resolver_match.kwargs.get("object_id")
-
-            if object_id:
-                obj = ReAssessmentItem.objects.filter(pk=object_id).first()
-                if obj and obj.summary_id:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.filter(
-                        kontrak_id=obj.summary.kontrak_manajemen_id
-                    ).order_by("master_bagian__urutan", "no_urut")
-                else:
-                    kwargs["queryset"] = ItemKontrakManajemen.objects.none()
-            else:
-                kwargs["queryset"] = ItemKontrakManajemen.objects.all().order_by(
-                    "kontrak__judul",
-                    "master_bagian__urutan",
-                    "no_urut",
+            items = ItemKontrakManajemen.objects.all()
+            if not request.user.is_superuser:
+                items = items.filter(
+                    kontrak__unit_bisnis__in=assigned_unit_businesses_for_user(request.user)
                 )
+            object_id = request.resolver_match.kwargs.get("object_id")
+            if object_id:
+                obj = ReAssessmentItem.objects.select_related("summary").filter(pk=object_id).first()
+                items = (
+                    items.filter(kontrak_id=obj.summary.kontrak_manajemen_id)
+                    if obj and obj.summary_id
+                    else items.none()
+                )
+            kwargs["queryset"] = items.order_by("kontrak__judul", "master_bagian__urutan", "no_urut")
 
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
