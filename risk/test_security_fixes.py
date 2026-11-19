@@ -90,3 +90,15 @@ class KPMRAdminScopeTests(TestCase):
             KPMRSummary._meta.get_field("unit_bisnis"), self._req(self.su)
         )
         self.assertEqual(ff.queryset.count(), 2)
+
+
+class OfficialKPMRReadOnlyTests(TestCase):
+    def test_official_kpmr_models_are_read_only_for_unit_roles(self):
+        from risk.access_policy import permission_specs_for_level
+
+        for level in ("READ", "EDIT", "ADMIN"):
+            specs = permission_specs_for_level(level)
+            for model in ("kpmrperiode", "kpmrindikatorresmi", "kpmrsubindikatorresmi"):
+                self.assertIn(("risk", f"view_{model}"), specs)
+                for action in ("add", "change", "delete"):
+                    self.assertNotIn(("risk", f"{action}_{model}"), specs)

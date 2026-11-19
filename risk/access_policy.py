@@ -156,6 +156,9 @@ READ_ONLY_MODELS = {
     ("monthly_report", "monthlyriskreportsubmissionlog"),
     ("masterdata", "kpmrparameter"),
     ("masterdata", "kpmrparameteropsi"),
+    ("risk", "kpmrperiode"),
+    ("risk", "kpmrindikatorresmi"),
+    ("risk", "kpmrsubindikatorresmi"),
 }
 
 
