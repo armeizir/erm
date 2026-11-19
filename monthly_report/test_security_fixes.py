@@ -424,3 +424,39 @@ class LiveRecipientsTests(ReportFixtureMixin, TestCase):
         report = self.build("approved", approver=self.approver_ok)
         stage = monthly_report_notification_stage(report)
         self.assertEqual(stage["stage"], "completed")
+
+
+class FreezeApprovedSnapshotsCommandTests(TestCase):
+    """C15 backfill: reports approved before the deploy have no snapshot."""
+
+    def setUp(self):
+        from monthly_report.test_approved_profile_snapshot import ApprovedReportProfileSnapshotTests as Snap
+
+        self.snap = Snap("test_approved_report_renders_snapshot")
+        self.snap.setUp()
+        self.snap.client = self.client
+        # simulate a report approved before the deploy: approved, no snapshot
+        MonthlyRiskReport.objects.filter(pk=self.snap.report.pk).update(status="approved")
+        self.snap.report.refresh_from_db()
+        self.assertIsNone(self.snap.report.items.get().profile_snapshot)
+
+    def run_command(self, *args):
+        from io import StringIO
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("freeze_approved_report_snapshots", *args, stdout=out)
+        return out.getvalue()
+
+    def test_dry_run_is_default_and_changes_nothing(self):
+        self.run_command()
+        self.run_command("--dry-run")
+        self.assertIsNone(self.snap.report.items.get().profile_snapshot)
+
+    def test_apply_freezes_values_against_later_live_edits(self):
+        out = self.run_command("--apply")
+        self.assertIn(str(self.snap.report.pk), out)
+        self.snap.alter_live_profile()
+        self.assertEqual(self.snap.excel_plan(), "Mitigasi")
+        html = self.snap.web_html()
+        self.assertNotIn("ALTERED AFTER APPROVAL", html)
