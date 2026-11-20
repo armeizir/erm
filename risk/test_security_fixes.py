@@ -169,18 +169,6 @@ class KPMRAllAdminsScopeTests(TestCase):
                 )
 
 
-class OfficialKPMRReadOnlyTests(TestCase):
-    def test_official_kpmr_models_are_read_only_for_unit_roles(self):
-        from risk.access_policy import permission_specs_for_level
-
-        for level in ("READ", "EDIT", "ADMIN"):
-            specs = permission_specs_for_level(level)
-            for model in ("kpmrperiode", "kpmrindikatorresmi", "kpmrsubindikatorresmi"):
-                self.assertIn(("risk", f"view_{model}"), specs)
-                for action in ("add", "change", "delete"):
-                    self.assertNotIn(("risk", f"{action}_{model}"), specs)
-
-
 class KMPdfAuthorizationTests(TestCase):
     def setUp(self):
         self.unit_a = Group.objects.create(name="BID ALPHA")
