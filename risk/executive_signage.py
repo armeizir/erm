@@ -1065,4 +1065,4 @@ def executive_risk_dashboard(request):
         "ai_management_provider": app_setting.get_ai_provider_display() if ai_management_enabled else "",
         "ai_management_model": app_setting.ai_model if ai_management_enabled else "",
     }
-    return render(request, "executive_risk_dashboard.html", context)
+    return render(request, "risk/executive_risk_dashboard.html", context)

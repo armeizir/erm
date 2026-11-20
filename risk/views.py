@@ -1133,7 +1133,7 @@ def dashboard(request):
         else "Semua periode"
     )
     context["page_title"] = "Risk Control Center (RCC)"
-    return render(request, "dashboard.html", context)
+    return render(request, "risk/dashboard.html", context)
 
 
 @login_required

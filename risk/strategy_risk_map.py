@@ -1281,7 +1281,7 @@ def strategy_risk_map(request):
 
     return render(
         request,
-        "strategy_risk_map.html",
+        "risk/strategy_risk_map.html",
         {
             "page_title": "Executive Risk Relationship Map",
             "page_subtitle": (

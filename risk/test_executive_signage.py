@@ -22,7 +22,7 @@ class ExecutiveRiskDashboardTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("executive_risk_dashboard"), secure=True)
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "executive_risk_dashboard.html")
+        self.assertTemplateUsed(response, "risk/executive_risk_dashboard.html")
         self.assertContains(response, "Executive Risk Dashboard")
 
     def test_tv_mode_is_supported(self):

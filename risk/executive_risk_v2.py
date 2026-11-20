@@ -937,7 +937,7 @@ def executive_risk_v2_dashboard(request):
         "tv_mode": request.GET.get("tv") in {"1", "true", "yes"},
     })
     context["page_title"] = "Executive Risk Dashboard V2"
-    return render(request, "executive_risk_dashboard_v2.html", context)
+    return render(request, "risk/executive_risk_dashboard_v2.html", context)
 
 
 # COP_DASHBOARD_POSITION_V1
