@@ -1,0 +1,210 @@
+
+  .mrr-page {
+    max-width: none;
+  }
+
+  .mrr-toolbar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 16px;
+  }
+
+  .mrr-title {
+    margin: 0 0 4px;
+  }
+
+  .mrr-meta {
+    color: #4b5563;
+    margin: 0 0 18px;
+  }
+
+  .mrr-summary {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(4, minmax(150px, 1fr));
+    margin: 0 0 18px;
+  }
+
+  .mrr-card {
+    background: #f8fafc;
+    border: 1px solid #d7dde5;
+    padding: 12px;
+  }
+
+  .mrr-card span {
+    color: #64748b;
+    display: block;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+
+  .mrr-card strong {
+    color: #111827;
+    font-size: 24px;
+  }
+
+  .mrr-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 14px;
+  }
+
+  .mrr-tabs a {
+    background: #eef3f7;
+    border: 1px solid #cbd5e1;
+    color: #1f4e78;
+    padding: 7px 10px;
+    text-decoration: none;
+  }
+
+  .mrr-section {
+    margin: 22px 0;
+  }
+
+  .mrr-section h2 {
+    background: #1f4e78;
+    color: #fff;
+    font-size: 16px;
+    letter-spacing: 0;
+    margin: 0;
+    padding: 9px 12px;
+  }
+
+  .mrr-scroll {
+    border: 1px solid #b7b7b7;
+    max-height: 78vh;
+    overflow: auto;
+  }
+
+  .mrr-table {
+    border-collapse: collapse;
+    min-width: 2600px;
+    width: max-content;
+  }
+
+  .mrr-table th,
+  .mrr-table td {
+    border: 1px solid #111;
+    font-size: 12px;
+    line-height: 1.25;
+    padding: 6px 7px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .mrr-table th {
+    background: #808080;
+    color: #fff;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .mrr-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+
+  .mrr-table thead tr:nth-child(2) th {
+    top: 31px;
+  }
+
+  .mrr-table thead tr:nth-child(3) th {
+    top: 62px;
+  }
+
+  .mrr-table tbody td {
+    background: #fff2cc;
+  }
+
+  .mrr-table .note-head {
+    background: #ffff00;
+    color: #111;
+    font-style: italic;
+  }
+
+  .mrr-table .note {
+    background: #fff;
+    color: #0000ff;
+    font-size: 11px;
+    font-style: italic;
+  }
+
+  .mrr-table .group-head {
+    background: #2f75b5;
+    color: #fff;
+  }
+
+  .mrr-table .center {
+    text-align: center;
+  }
+
+  .mrr-table .right {
+    text-align: right;
+  }
+
+  .mrr-table .nowrap {
+    white-space: nowrap;
+  }
+
+  .mrr-table .wide {
+    min-width: 260px;
+  }
+
+  .mrr-table .xwide {
+    min-width: 420px;
+  }
+
+  .mrr-table .small {
+    min-width: 72px;
+  }
+
+  .mrr-table .level-low,
+  .mrr-table .progress-done {
+    background: #c6efce;
+  }
+
+  .mrr-table .level-moderate {
+    background: #ffff00;
+  }
+
+  .mrr-table .level-high,
+  .mrr-table .progress-warning {
+    background: #fff2cc;
+  }
+
+  .mrr-table .level-danger,
+  .mrr-table .progress-danger {
+    background: #f4cccc;
+  }
+
+  .mrr-simple {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .mrr-simple th,
+  .mrr-simple td {
+    border: 1px solid #111;
+    padding: 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .mrr-simple th {
+    background: #808080;
+    color: #fff;
+  }
+
+  .mrr-simple td {
+    background: #fff2cc;
+  }
+
+  @media (max-width: 900px) {
+    .mrr-summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }

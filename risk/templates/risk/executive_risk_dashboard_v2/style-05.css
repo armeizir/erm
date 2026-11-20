@@ -1,0 +1,106 @@
+
+/*
+ * SUSUNAN FINAL:
+ *
+ * Baris 1:
+ * [ Trend Realisasi dan Forecast — dua kolom ] [ Proyeksi ]
+ *
+ * Baris 2:
+ * [ Top Risk Driver ] [ Program Mitigasi ] [ Risk Review + Concern ]
+ */
+.content {
+    grid-template-columns:
+        minmax(0, .90fr)
+        minmax(0, 1.15fr)
+        minmax(0, 1.10fr) !important;
+    grid-template-rows: auto auto !important;
+    align-items: stretch !important;
+}
+
+/* Trend kembali panjang di atas, melintasi dua kolom */
+.content > .row1 > article:first-child {
+    grid-column: 1 / span 2 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Proyeksi berada di kanan Trend */
+.content > .row1 > .outlook-panel-pro {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Top 4 Risk Driver kembali ke kiri bawah */
+.content > .row2 > article:first-child {
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Program Mitigasi berada di tengah bawah */
+.content > .row2 > article:nth-child(2) {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Risk Review dan Management Concern di kanan bawah */
+.content > .row2 > .right-stack {
+    grid-column: 3 !important;
+    grid-row: 2 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+/* Risk Driver tidak lagi dipaksa mengisi dua baris */
+.content > .row2 > article:first-child .number-list {
+    align-content: start !important;
+    gap: 7px !important;
+}
+
+/* Trend tetap proporsional dan panjang */
+.content > .row1 > article:first-child .chart {
+    width: 100% !important;
+}
+
+.content > .row1 > article:first-child .chart-head {
+    width: 100% !important;
+}
+
+/* Penyesuaian responsif */
+@media (max-width: 1100px) {
+    .content {
+        grid-template-columns: 1fr !important;
+        grid-template-rows: auto !important;
+    }
+
+    .content > .row1 > article:first-child {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+    }
+
+    .content > .row1 > .outlook-panel-pro {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+
+    .content > .row2 > article:first-child {
+        grid-column: 1 !important;
+        grid-row: 3 !important;
+    }
+
+    .content > .row2 > article:nth-child(2) {
+        grid-column: 1 !important;
+        grid-row: 4 !important;
+    }
+
+    .content > .row2 > .right-stack {
+        grid-column: 1 !important;
+        grid-row: 5 !important;
+    }
+}

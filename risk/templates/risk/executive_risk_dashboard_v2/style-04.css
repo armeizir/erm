@@ -1,0 +1,221 @@
+
+/*
+ * GRID UTAMA:
+ * Kolom 1 = Risk Driver
+ * Kolom 2 = Trend + Program Mitigasi
+ * Kolom 3 = Proyeksi + Risk Review + Management Concern
+ */
+.content {
+    display: grid !important;
+    grid-template-columns:
+        minmax(0, .82fr)
+        minmax(0, 1.28fr)
+        minmax(0, 1.10fr) !important;
+    grid-template-rows: auto auto !important;
+    gap: 9px !important;
+    align-items: stretch !important;
+}
+
+/* Anak row langsung menjadi item grid utama */
+.content > .row1,
+.content > .row2 {
+    display: contents !important;
+}
+
+/* Top 4 Risk Driver menjadi sidebar kiri */
+.content > .row2 > article:first-child {
+    grid-column: 1 !important;
+    grid-row: 1 / span 2 !important;
+    min-width: 0 !important;
+}
+
+/* Trend tepat di atas Program Mitigasi */
+.content > .row1 > article:first-child {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+}
+
+.content > .row2 > article:nth-child(2) {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    min-width: 0 !important;
+}
+
+/* Proyeksi tepat di atas Risk Review dan Management Concern */
+.content > .row1 > .outlook-panel-pro {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+}
+
+.content > .row2 > .right-stack {
+    grid-column: 3 !important;
+    grid-row: 2 !important;
+    min-width: 0 !important;
+    display: grid !important;
+    grid-template-rows: auto auto !important;
+    align-content: start !important;
+    gap: 9px !important;
+}
+
+/* Trend dan Program memiliki lebar serta garis kolom yang sama */
+.content > .row1 > article:first-child,
+.content > .row2 > article:nth-child(2) {
+    width: 100% !important;
+}
+
+/* Panel kanan juga memiliki garis kolom yang sama */
+.content > .row1 > .outlook-panel-pro,
+.content > .row2 > .right-stack {
+    width: 100% !important;
+}
+
+/* Proyeksi dibuat lebih padat */
+.outlook-panel-pro {
+    padding: 15px 17px 17px !important;
+}
+
+.outlook-panel-pro > h3 {
+    min-height: 28px !important;
+    padding:
+        2px 145px 12px 0 !important;
+    font-size: 18px !important;
+    line-height: 1.15 !important;
+}
+
+.outlook-panel-pro > .scenario-grid {
+    margin-top: 12px !important;
+    gap: 11px !important;
+}
+
+/* Best Case, Baseline, Worst Case tidak terlalu tinggi */
+.outlook-panel-pro .scenario {
+    box-sizing: border-box !important;
+    height: 132px !important;
+    min-height: 132px !important;
+    max-height: 132px !important;
+    padding: 11px 9px !important;
+    margin-top: 0 !important;
+    border-radius: 12px !important;
+}
+
+.outlook-panel-pro .scenario > b {
+    margin-bottom: 6px !important;
+    font-size: 13px !important;
+    line-height: 1.15 !important;
+}
+
+.outlook-panel-pro .scenario > strong {
+    margin-bottom: 7px !important;
+    font-size: 18px !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+}
+
+.outlook-panel-pro .scenario > p {
+    margin: 0 !important;
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+}
+
+/* Badge disesuaikan dengan header yang lebih ringkas */
+.outlook-panel-pro .outlook-status-badge-v1 {
+    top: 14px !important;
+    right: 17px !important;
+    min-width: 102px !important;
+    padding: 6px 13px !important;
+}
+
+.outlook-panel-pro .outlook-status-value {
+    font-size: 18px !important;
+}
+
+/* Risk Review ikut dipadatkan agar Management Concern naik */
+.right-stack .conclusion {
+    min-height: 96px !important;
+    padding: 14px 18px 14px 21px !important;
+    font-size: 13px !important;
+    line-height: 1.38 !important;
+}
+
+.right-stack .conclusion > strong {
+    margin-bottom: 6px !important;
+    font-size: 16px !important;
+}
+
+/* Management Concern dibuat lebih efisien */
+.right-stack .concerns {
+    padding: 13px 16px !important;
+}
+
+.right-stack .concerns > h3 {
+    margin-bottom: 8px !important;
+    font-size: 15px !important;
+}
+
+.right-stack .concerns li {
+    margin: 4px 0 !important;
+    font-size: 11.5px !important;
+    line-height: 1.28 !important;
+}
+
+/* Risk Driver mengisi sidebar dengan lebih seimbang */
+.content > .row2 > article:first-child .number-list {
+    display: grid !important;
+    align-content: start !important;
+    gap: 11px !important;
+}
+
+/* Chart tetap terbaca pada kolom tengah */
+.content > .row1 > article:first-child .chart-head {
+    gap: 10px !important;
+}
+
+.content > .row1 > article:first-child .legend {
+    white-space: nowrap !important;
+    font-size: 10px !important;
+}
+
+.content > .row1 > article:first-child .legend i {
+    margin-left: 7px !important;
+}
+
+/* Tablet dan layar sempit kembali menjadi satu kolom */
+@media (max-width: 1100px) {
+    .content {
+        grid-template-columns: 1fr !important;
+        grid-template-rows: auto !important;
+    }
+
+    .content > .row2 > article:first-child {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+    }
+
+    .content > .row1 > article:first-child {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+
+    .content > .row2 > article:nth-child(2) {
+        grid-column: 1 !important;
+        grid-row: 3 !important;
+    }
+
+    .content > .row1 > .outlook-panel-pro {
+        grid-column: 1 !important;
+        grid-row: 4 !important;
+    }
+
+    .content > .row2 > .right-stack {
+        grid-column: 1 !important;
+        grid-row: 5 !important;
+    }
+
+    .outlook-panel-pro .scenario {
+        height: auto !important;
+        min-height: 125px !important;
+        max-height: none !important;
+    }
+}

@@ -1,0 +1,130 @@
+
+/* Panel Outlook yang lebih ringkas dan profesional */
+.outlook-panel-pro {
+    position: relative !important;
+    padding: 20px 24px 24px !important;
+    background:
+        linear-gradient(145deg, #ffffff 0%, #fbfdff 100%) !important;
+    border: 1px solid rgba(17, 94, 145, .15) !important;
+    box-shadow: 0 8px 24px rgba(16, 68, 105, .08) !important;
+    overflow: visible !important;
+}
+
+/* Header panel */
+.outlook-panel-pro > h3 {
+    margin: 0 !important;
+    padding: 2px 165px 17px 0 !important;
+    min-height: 32px !important;
+    font-size: 20px !important;
+    line-height: 1.15 !important;
+    letter-spacing: -.3px !important;
+    color: #07538d !important;
+    border-bottom: 1px solid rgba(17, 94, 145, .12) !important;
+}
+
+/* Grid tiga skenario */
+.outlook-panel-pro > .scenario-grid {
+    margin-top: 18px !important;
+    padding-top: 0 !important;
+    gap: 18px !important;
+    align-items: stretch !important;
+}
+
+/* Mengalahkan margin inline dari patch lama */
+.outlook-panel-pro .scenario {
+    margin-top: 0 !important;
+    min-height: 128px !important;
+    padding: 20px 18px !important;
+    border-radius: 14px !important;
+    border: 1px solid rgba(16, 76, 112, .08) !important;
+    box-shadow: 0 6px 16px rgba(16, 63, 96, .09) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition:
+        transform 180ms ease,
+        box-shadow 180ms ease !important;
+}
+
+.outlook-panel-pro .scenario:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 10px 22px rgba(16, 63, 96, .13) !important;
+}
+
+/* Accent warna per skenario */
+.outlook-panel-pro .scenario.best {
+    border-top: 4px solid #19a463 !important;
+    background: linear-gradient(180deg, #e6f8ea 0%, #d9f3df 100%) !important;
+}
+
+.outlook-panel-pro .scenario.base {
+    border-top: 4px solid #e0aa00 !important;
+    background: linear-gradient(180deg, #fff8d9 0%, #fff3c5 100%) !important;
+}
+
+.outlook-panel-pro .scenario.worst {
+    border-top: 4px solid #dc2638 !important;
+    background: linear-gradient(180deg, #ffe5e3 0%, #ffd9d6 100%) !important;
+}
+
+/* Tipografi kartu */
+.outlook-panel-pro .scenario > b {
+    margin-bottom: 8px !important;
+    font-size: 15px !important;
+    line-height: 1.2 !important;
+}
+
+.outlook-panel-pro .scenario > strong {
+    margin-bottom: 8px !important;
+    font-size: 21px !important;
+    line-height: 1.2 !important;
+}
+
+.outlook-panel-pro .scenario > p {
+    margin: 0 !important;
+    font-size: 14px !important;
+    line-height: 1.3 !important;
+    text-align: center !important;
+}
+
+/* Badge Outlook */
+.outlook-panel-pro .outlook-status-badge-v1 {
+    top: 17px !important;
+    right: 24px !important;
+    min-width: 108px !important;
+    padding: 7px 16px !important;
+    border-radius: 11px !important;
+    box-shadow: 0 6px 15px rgba(187, 22, 35, .20) !important;
+}
+
+.outlook-panel-pro .outlook-status-value {
+    font-size: 20px !important;
+    line-height: 1.15 !important;
+}
+
+/* Tampilan mobile */
+@media (max-width: 768px) {
+    .outlook-panel-pro {
+        padding: 18px !important;
+    }
+
+    .outlook-panel-pro > h3 {
+        padding-right: 0 !important;
+        padding-bottom: 14px !important;
+    }
+
+    .outlook-panel-pro .outlook-status-badge-v1 {
+        position: relative !important;
+        top: auto !important;
+        right: auto !important;
+        display: block !important;
+        width: fit-content !important;
+        margin: 12px 0 0 auto !important;
+    }
+
+    .outlook-panel-pro > .scenario-grid {
+        margin-top: 14px !important;
+        gap: 12px !important;
+    }
+}

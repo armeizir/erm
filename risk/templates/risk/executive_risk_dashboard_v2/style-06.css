@@ -1,0 +1,61 @@
+
+.board .top {
+    grid-template-columns: 155px minmax(0, 1fr) 155px !important;
+    min-height: 70px !important;
+    height: auto !important;
+    padding: 4px 8px !important;
+    gap: 12px !important;
+}
+.board .headline h1 {
+    font-size: 30px !important;
+    line-height: 1.1 !important;
+    margin: 0 !important;
+    letter-spacing: -0.6px !important;
+}
+.board .headline h2 {
+    font-size: 22px !important;
+    line-height: 1.1 !important;
+    margin: 2px 0 !important;
+}
+.board .headline p {
+    font-size: 13px !important;
+    line-height: 1.2 !important;
+    margin: 3px 0 0 !important;
+}
+.board .top .brand-logo {
+    height: 60px !important;
+    min-height: 0 !important;
+    padding: 2px 4px !important;
+}
+.board .top .brand-logo img {
+    width: 100% !important;
+    height: 54px !important;
+    object-fit: contain !important;
+}
+.board .top .pln-logo img {
+    width: 115px !important;
+    height: 58px !important;
+}
+.board .identity {
+    padding-top: 27px !important;
+}
+.board .identity .period {
+    top: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+    padding: 4px 10px !important;
+}
+@media (max-width: 900px) {
+    .board .top {
+        grid-template-columns: 95px minmax(0, 1fr) 95px !important;
+        gap: 6px !important;
+    }
+    .board .headline h1 { font-size: 22px !important; }
+    .board .headline h2 { font-size: 17px !important; }
+    .board .headline p { font-size: 11px !important; }
+    .board .top .brand-logo img,
+    .board .top .pln-logo img {
+        width: 100% !important;
+        height: 44px !important;
+    }
+}

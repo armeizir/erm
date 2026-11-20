@@ -1,0 +1,70 @@
+
+/* Risk Review sebagai executive summary utama */
+.right-stack .conclusion {
+    position: relative !important;
+    display: block !important;
+    padding: 18px 22px 18px 25px !important;
+    min-height: 112px !important;
+    color: #ffffff !important;
+    background:
+        linear-gradient(
+            135deg,
+            #064d83 0%,
+            #076ba8 58%,
+            #0787bb 100%
+        ) !important;
+    border: 1px solid rgba(255, 255, 255, .22) !important;
+    border-left: 6px solid #f4c542 !important;
+    border-radius: 14px !important;
+    box-shadow:
+        0 10px 24px rgba(4, 66, 110, .22),
+        inset 0 1px 0 rgba(255, 255, 255, .14) !important;
+    font-size: 15px !important;
+    line-height: 1.45 !important;
+    overflow: hidden !important;
+}
+
+/* Efek cahaya halus */
+.right-stack .conclusion::after {
+    content: "" !important;
+    position: absolute !important;
+    top: -55px !important;
+    right: -45px !important;
+    width: 170px !important;
+    height: 170px !important;
+    border-radius: 50% !important;
+    background: rgba(255, 255, 255, .07) !important;
+    pointer-events: none !important;
+}
+
+/* Judul Risk Review */
+.right-stack .conclusion > strong {
+    position: relative !important;
+    z-index: 1 !important;
+    display: block !important;
+    margin: 0 0 8px !important;
+    color: #ffffff !important;
+    font-size: 18px !important;
+    font-weight: 800 !important;
+    line-height: 1.2 !important;
+    letter-spacing: .45px !important;
+}
+
+/* Seluruh teks isi tetap putih dan terbaca */
+.right-stack .conclusion,
+.right-stack .conclusion * {
+    color: #ffffff !important;
+}
+
+/* Responsif */
+@media (max-width: 768px) {
+    .right-stack .conclusion {
+        min-height: auto !important;
+        padding: 17px 18px 17px 21px !important;
+        font-size: 14px !important;
+    }
+
+    .right-stack .conclusion > strong {
+        font-size: 17px !important;
+    }
+}

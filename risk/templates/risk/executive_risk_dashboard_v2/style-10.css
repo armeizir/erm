@@ -1,0 +1,42 @@
+
+  .outlook-status-badge-v1 {
+    position: absolute;
+    top: 18px;
+    right: 20px;
+    z-index: 2;
+    min-width: 125px;
+    padding: 8px 18px;
+    border-radius: 10px;
+    color: #fff;
+    text-align: center;
+    font-weight: 800;
+    line-height: 1.15;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .12);
+  }
+
+  .outlook-status-badge-v1 .outlook-status-value {
+    display: block;
+    font-size: 20px;
+  }
+
+  .outlook-status-badge-v1.status-aman {
+    background: linear-gradient(135deg, #43cf55, #23a938);
+  }
+
+  .outlook-status-badge-v1.status-waspada {
+    background: linear-gradient(135deg, #ffc928, #e6a900);
+    color: #3d3000;
+  }
+
+  .outlook-status-badge-v1.status-bahaya {
+    background: linear-gradient(135deg, #ff3038, #d80e18);
+  }
+
+  @media (max-width: 900px) {
+    .outlook-status-badge-v1 {
+      position: static;
+      display: block;
+      width: fit-content;
+      margin: 8px 0 14px auto;
+    }
+  }

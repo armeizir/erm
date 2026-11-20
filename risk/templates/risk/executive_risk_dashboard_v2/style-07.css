@@ -1,0 +1,54 @@
+
+.outlook-panel-pro {
+    height: auto !important;
+    overflow: visible !important;
+}
+.outlook-panel-pro .scenario-grid {
+    height: auto !important;
+    align-items: stretch !important;
+    overflow: visible !important;
+}
+.outlook-panel-pro .scenario-grid .scenario {
+    height: auto !important;
+    min-height: 230px !important;
+    max-height: none !important;
+    padding: 14px 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    overflow: visible !important;
+}
+.outlook-panel-pro .scenario > b {
+    display: block !important;
+    flex-shrink: 0 !important;
+    margin: 0 0 6px !important;
+    font-size: 15px !important;
+    line-height: 1.2 !important;
+}
+.outlook-panel-pro .scenario > strong {
+    flex-shrink: 0 !important;
+    font-size: 23px !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+}
+.outlook-panel-pro .scenario > p {
+    font-size: 12px !important;
+    line-height: 1.3 !important;
+    margin: 6px 0 !important;
+}
+.outlook-panel-pro .scenario.worst .worst-details {
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    margin-top: 6px !important;
+}
+.outlook-panel-pro .worst-details > div {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 6px !important;
+    text-align: left !important;
+}
+.outlook-panel-pro .worst-details em {
+    white-space: nowrap !important;
+    font-size: 11px !important;
+}

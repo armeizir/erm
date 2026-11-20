@@ -1,0 +1,62 @@
+
+/* Memastikan ukuran kartu termasuk padding dan border */
+.outlook-panel-pro,
+.outlook-panel-pro *,
+.outlook-panel-pro *::before,
+.outlook-panel-pro *::after {
+    box-sizing: border-box !important;
+}
+
+/* Kartu dibuat cukup ringkas agar tidak keluar dari panel */
+.outlook-panel-pro .scenario {
+    height: 165px !important;
+    min-height: 165px !important;
+    max-height: 165px !important;
+    padding: 14px 12px !important;
+    margin-top: 0 !important;
+    overflow: hidden !important;
+}
+
+.outlook-panel-pro .scenario > b {
+    margin: 0 0 7px !important;
+    font-size: 14px !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+}
+
+.outlook-panel-pro .scenario > strong {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 0 8px !important;
+    font-size: 19px !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+}
+
+.outlook-panel-pro .scenario > p {
+    margin: 0 !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+    text-align: center !important;
+}
+
+/* Ruang aman di bawah kartu */
+.outlook-panel-pro > .scenario-grid {
+    margin-top: 16px !important;
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+/* Mencegah panel meluber ke blok selanjutnya */
+.outlook-panel-pro {
+    overflow: hidden !important;
+}
+
+@media (max-width: 768px) {
+    .outlook-panel-pro .scenario {
+        height: auto !important;
+        min-height: 130px !important;
+        max-height: none !important;
+    }
+}
