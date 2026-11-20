@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.http import HttpResponseRedirect
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
 from .models import (
     ReAssessment,
@@ -162,7 +163,8 @@ class ReAssessmentAdmin(admin.ModelAdmin):
         if not buttons:
             return "Tidak ada action tersedia."
 
-        return format_html(" ".join(buttons))
+        # btn() output is built only from reverse() URLs and hardcoded labels/colors.
+        return mark_safe(" ".join(buttons))
 
     workflow_buttons.short_description = "Action Buttons"
 
