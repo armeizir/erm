@@ -475,8 +475,6 @@ def submit_monthly_report(report: MonthlyRiskReport, user, note: str = ""):
     if report.status not in {"draft", "revision"}:
         raise ValidationError("Submit hanya diperbolehkan saat Draft atau Revisi.")
     assert_report_submission_complete(report)
-    from .evidence_services import assert_report_evidence_complete
-    assert_report_evidence_complete(report)
     issues = validate_report_alignment(report)
     if issues:
         raise ValidationError({"report": issues})

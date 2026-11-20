@@ -3363,8 +3363,6 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         update_fields = ["status", "updated_at"]
         action_note = ""
         if flow_action == "submit":
-            from .evidence_services import assert_report_evidence_complete
-            assert_report_evidence_complete(report)
             risk_officers = _users_for_unit_role(
                 report.reassessment.unit_bisnis,
                 PenugasanUnitBisnis.ROLE_RISK_OFFICER,
