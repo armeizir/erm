@@ -18,6 +18,7 @@ from openpyxl import Workbook, load_workbook
 
 from masterdata.models import (
     OrganizationUnit,
+    OrganizationUnitAccessGroup,
     OrganizationUnitUserAssignment,
     PeriodeLaporan,
     TahunBuku,
@@ -228,8 +229,9 @@ class MonthlyRiskReportAdminTests(TestCase):
             report=report,
             risk_event=self._risk_item(
                 report,
-                no_item=5,
-                no_risiko=4,
+                # bfe1d4e: cause rows of one risk share no_item; no_risiko is the source row.
+                no_item=4,
+                no_risiko=5,
                 no_penyebab_risiko="e",
                 peristiwa_risiko="Risiko BES yang sama",
             ),
@@ -1901,11 +1903,31 @@ class MonthlyRiskReportAdminTests(TestCase):
             user=self.prepared_by,
             peran=PenugasanUnitBisnis.ROLE_RISK_OFFICER,
         )
+        # 468e75c: review is authorised from the live Risk Champion assignment.
+        PenugasanUnitBisnis.objects.create(
+            unit_bisnis=report_infra.reassessment.unit_bisnis,
+            user=reviewer,
+            peran=PenugasanUnitBisnis.ROLE_RISK_CHAMPION,
+        )
         report_admin = MonthlyRiskReportAdmin(MonthlyRiskReport, AdminSite())
         report_infra.evidence_url = (
             "https://brightbox.plnbatam.com/drive/d/f/test-evidence"
         )
         report_infra.save(update_fields=["evidence_url"])
+        # 9356f24: submit needs at least one complete monitoring item.
+        self._seed_risk_scales()
+        MonthlyRiskReportItem.objects.create(
+            report=report_infra,
+            risk_event=self._risk_item(report_infra),
+            realisasi_nilai_dampak=Decimal("1000"),
+            realisasi_nilai_probabilitas=Decimal("50"),
+            status_rencana_perlakuan="continue",
+            progress_pelaksanaan_percent=Decimal("0"),
+            realisasi_rencana_perlakuan="Belum dilaksanakan",
+            realisasi_output_perlakuan="Belum ada",
+            realisasi_biaya_perlakuan=Decimal("0"),
+            realisasi_pic="PIC",
+        )
         report_admin._apply_flow_action(report_infra, "submit", self.admin_user)
         report_infra.refresh_from_db()
         self.assertEqual(report_infra.status, "submitted")
@@ -2090,7 +2112,8 @@ class MonthlyRiskReportAdminTests(TestCase):
             "realisasi_rencana_perlakuan": "Realisasi Rencana Perlakuan Risiko",
             "realisasi_output_perlakuan": "Realisasi Output atas Masing-masing Breakdown Perlakuan Risiko",
             "realisasi_biaya_perlakuan": "Realisasi Biaya Perlakuan Risiko (Rp/USD)",
-            "realisasi_pic_organization_unit": "Mapping PIC ke Master Organisasi",
+            # 6026a44 relabelled the scoped PIC select.
+            "realisasi_pic_organization_unit": "PIC pelaksanaan — unit organisasi",
             "status_rencana_perlakuan": "Status Rencana Perlakuan Risiko",
             "penjelasan_status_rencana": "Penjelasan Status Rencana Perlakuan",
             "progress_pelaksanaan_percent": "Progress Pelaksanaan Rencana Perlakuan (%)",
@@ -2123,8 +2146,12 @@ class MonthlyRiskReportAdminTests(TestCase):
         organization = OrganizationUnit.objects.create(
             code="MAN-KOM", name="Manajemen Komunikasi", aktif=True
         )
+        # 6026a44: PIC choices are limited to the report group's mapped branch.
+        OrganizationUnitAccessGroup.objects.create(
+            organization_unit=organization, group=report.reassessment.unit_bisnis
+        )
         inactive = OrganizationUnit.objects.create(
-            code="OLD-PIC", name="PIC Tidak Aktif", aktif=False
+            code="OLD-PIC", name="PIC Tidak Aktif", aktif=False, parent=organization
         )
         item = MonthlyRiskReportItem.objects.create(report=report, risk_event=risk_event)
 
@@ -2141,6 +2168,9 @@ class MonthlyRiskReportAdminTests(TestCase):
         risk_event = self._risk_item(report)
         organization = OrganizationUnit.objects.create(
             code="MAN KOM", name="Manajemen Komunikasi", aktif=True
+        )
+        OrganizationUnitAccessGroup.objects.create(
+            organization_unit=organization, group=report.reassessment.unit_bisnis
         )
         item = MonthlyRiskReportItem.objects.create(
             report=report, risk_event=risk_event, realisasi_pic="MAN KOM"
@@ -2168,16 +2198,13 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertFalse(
             form.initial.get("realisasi_pic_organization_unit")
         )
+        # 6026a44: scoped PIC select with its own label and help text.
         self.assertEqual(
             form.fields["realisasi_pic_organization_unit"].label,
-            "Mapping PIC ke Master Organisasi",
+            "PIC pelaksanaan — unit organisasi",
         )
         self.assertIn(
-            "Belum terhubung ke Master Organisasi",
-            form.fields["realisasi_pic_organization_unit"].help_text,
-        )
-        self.assertIn(
-            "Biarkan kosong sampai mapping resmi PIC diketahui",
+            "Cakupan organisasi bidang ini belum terdaftar",
             form.fields["realisasi_pic_organization_unit"].help_text,
         )
         item.refresh_from_db()
@@ -2300,18 +2327,16 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertIsInstance(form.fields["realisasi_level_risiko_bumn"].widget, forms.TextInput)
         self.assertIsInstance(form.fields["realisasi_nilai_kri"].widget, forms.NumberInput)
         self.assertNotIsInstance(form.fields["realisasi_level_risiko_bumn"].widget, forms.Select)
+        for field_name in ("realisasi_eksposur", "realisasi_skor_risiko"):
+            self.assertIsInstance(form.fields[field_name].widget, forms.NumberInput)
+        # 781e9c8 removed the KBUMN fields from the monthly monitoring form.
         for field_name in (
             "realisasi_skala_dampak_kbumn",
             "realisasi_skala_probabilitas_kbumn",
-            "realisasi_eksposur",
-            "realisasi_skor_risiko",
             "realisasi_skala_nilai_risiko_kbumn",
+            "realisasi_level_risiko_kbumn",
         ):
-            self.assertIsInstance(form.fields[field_name].widget, forms.NumberInput)
-        self.assertIsInstance(
-            form.fields["realisasi_level_risiko_kbumn"].widget,
-            forms.TextInput,
-        )
+            self.assertNotIn(field_name, form.fields)
         self.assertEqual(
             [value for value, _ in form.fields["efektivitas_perlakuan_risiko"].choices],
             ["", "efektif", "tidak_efektif"],
@@ -2335,7 +2360,8 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "III.A &amp; III.B – PEMANTAUAN RISIKO BULANAN", html=False)
         self.assertNotContains(response, "INPUT REALISASI RISIKO BULANAN")
-        self.assertContains(response, "Risiko 7 – Pemantauan Februari 2026")
+        # bfe1d4e: the accordion title shows no_item (1), not no_risiko (7).
+        self.assertContains(response, "Risiko 1 – Gangguan proses bisnis")
         self.assertContains(response, "Gangguan proses bisnis")
         self.assertContains(response, 'name="items-TOTAL_FORMS"', html=False)
         self.assertContains(response, "monthly_report/admin/monthly_report_monitoring.js")
@@ -2345,7 +2371,8 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertContains(response, "REALISASI RESIDUAL RISK – Q1 / FEBRUARI 2026")
         self.assertContains(response, "III.B – REALISASI PERLAKUAN RISIKO BULAN INI")
         self.assertContains(response, "REALISASI KEY RISK INDICATOR BULAN INI")
-        self.assertContains(response, "Belum diisi: skala dampak")
+        # 06af245: missing fields are rendered as direct "Isi Data" links.
+        self.assertContains(response, "skala dampak — Isi Data")
         self.assertContains(response, "CATATAN TAMBAHAN ERM")
         self.assertContains(response, "Quarter aktif: Q1 | Periode laporan: Februari 2026")
         self.assertNotContains(response, "A. IDENTITAS RISIKO")
@@ -2359,7 +2386,7 @@ class MonthlyRiskReportAdminTests(TestCase):
             content.index("III.B – REALISASI PERLAKUAN RISIKO BULAN INI"),
         )
         self.assertLess(
-            content.index("Level Risiko KBUMN"),
+            content.index("Level Risiko BUMN"),  # 781e9c8: KBUMN fields were removed
             content.index("III.B – REALISASI PERLAKUAN RISIKO BULAN INI"),
         )
 
@@ -2435,8 +2462,19 @@ class MonthlyRiskReportAdminTests(TestCase):
 
     def test_peta_risiko_iiic_includes_automatic_kpmr_calculation(self):
         report_infra = self._report("INFRA")
+        # 99faf41: the official KPMR is only calculated for quarter-closing months (here March).
+        report_infra.periode, _ = PeriodeLaporan.objects.get_or_create(
+            kode_periode="2026-03",
+            defaults={
+                "tahun_buku": self.tahun_buku,
+                "nama_periode": "Maret 2026",
+                "jenis_periode": "bulanan",
+                "tanggal_mulai": date(2026, 3, 1),
+                "tanggal_selesai": date(2026, 3, 31),
+            },
+        )
         report_infra.status = "approved"
-        report_infra.save(update_fields=["status"])
+        report_infra.save(update_fields=["periode", "status"])
         request = RequestFactory().get(
             f"/admin/monthly_report/monthlyriskreport/{report_infra.pk}/peta-risiko-iiic/"
         )
@@ -2484,7 +2522,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertTrue(response.context_data["show_kpmr"])
         self.assertTrue(response.context_data["kpmr_is_preview"])
         self.assertIsNotNone(response.context_data["kpmr_calculation"])
-        self.assertIn(b"KPMR Otomatis Bulanan", response.content)
+        self.assertIn(b"KPMR Otomatis Triwulanan", response.content)
         self.assertIn(
             "Pratinjau KPMR — hasil masih dapat berubah selama laporan belum diajukan.",
             response.content.decode(),
@@ -2540,7 +2578,7 @@ class MonthlyRiskReportAdminTests(TestCase):
                 self.assertTrue(response.context_data["show_kpmr"])
                 self.assertFalse(response.context_data["kpmr_is_preview"])
                 self.assertIn(
-                    b"KPMR Otomatis Bulanan",
+                    b"KPMR Otomatis Triwulanan",
                     response.content,
                 )
 
@@ -2587,8 +2625,19 @@ class MonthlyRiskReportAdminTests(TestCase):
 
     def test_peta_risiko_iiic_calculates_kpmr_from_monthly_data_even_when_saved_result_exists(self):
         report_infra = self._report("INFRA")
+        # 99faf41: the official KPMR is only calculated for quarter-closing months (here March).
+        report_infra.periode, _ = PeriodeLaporan.objects.get_or_create(
+            kode_periode="2026-03",
+            defaults={
+                "tahun_buku": self.tahun_buku,
+                "nama_periode": "Maret 2026",
+                "jenis_periode": "bulanan",
+                "tanggal_mulai": date(2026, 3, 1),
+                "tanggal_selesai": date(2026, 3, 31),
+            },
+        )
         report_infra.status = "approved"
-        report_infra.save(update_fields=["status"])
+        report_infra.save(update_fields=["periode", "status"])
         period = KPMRPeriode.objects.create(
             tahun=2026,
             triwulan=1,
@@ -2615,16 +2664,17 @@ class MonthlyRiskReportAdminTests(TestCase):
 
         self.assertNotEqual(response.context_data["kpmr_calculation"].score_total, Decimal("81.00"))
         notes = response.context_data["kpmr_calculation"].notes
+        # bfe1d4e replaced the hybrid I1 method with the cumulative ratio method.
         self.assertTrue(
             any(
-                "I1 hybrid belum dapat dihitung"
+                "I1 kumulatif belum dapat dinilai"
                 in note
                 for note in notes
             )
         )
         self.assertTrue(
             any(
-                "[METODE HYBRID KUANTITATIF-KUALITATIF]"
+                "[METODE KUMULATIF RASIO - BOBOT SAMA PER TOP-RISK]"
                 in note
                 for note in notes
             )
@@ -3174,9 +3224,10 @@ class MonthlyRiskReportAdminTests(TestCase):
 
         label = _monthly_risk_item_label(item)
 
-        self.assertIn("UB INFRA-25.ae", label)
-        self.assertIn("Risiko 25", label)
-        self.assertNotIn("Item 42", label)
+        # bfe1d4e: labels use no_item (the parent risk number), not the source row number no_risiko.
+        self.assertIn("UB INFRA-42.ae", label)
+        self.assertIn("Risiko 42", label)
+        self.assertNotIn("Item 25", label)
 
     def test_inline_risk_event_label_includes_item_number_and_event(self):
         report_infra = self._report("INFRA")
@@ -3254,9 +3305,10 @@ class MonthlyRiskReportAdminTests(TestCase):
         payload = json.loads(response.content)
         labels = [item["text"] for item in payload["items"]]
 
+        # bfe1d4e: no_item is the parent risk number shown in labels; no_risiko is only the source row.
         self.assertIn("INFRA-1.a", labels[0])
-        self.assertIn("INFRA-2.b", labels[1])
-        self.assertIn("INFRA-3.c", labels[2])
+        self.assertIn("INFRA-1.b", labels[1])
+        self.assertIn("INFRA-1.c", labels[2])
 
     def test_risk_items_endpoint_uses_excel_risk_number_when_internal_item_number_jumps(self):
         report_infra = self._report("INFRA")
@@ -3286,9 +3338,10 @@ class MonthlyRiskReportAdminTests(TestCase):
         payload = json.loads(response.content)
         labels = [item["text"] for item in payload["items"]]
 
-        self.assertIn("INFRA-26.p", labels[0])
-        self.assertIn("INFRA-11.q", labels[1])
-        self.assertNotIn("INFRA-28.q", labels[1])
+        # bfe1d4e: labels use no_item (the parent risk number), not the source row number no_risiko.
+        self.assertIn("INFRA-10.p", labels[0])
+        self.assertIn("INFRA-28.q", labels[1])
+        self.assertNotIn("INFRA-11.q", labels[1])
 
 
     def test_notification_test_mode_only_uses_explicit_test_email(self):
