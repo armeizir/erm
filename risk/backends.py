@@ -185,11 +185,6 @@ class PLNLDAPBackend(BaseBackend):
                 "mail",
                 "name",
                 "sAMAccountName",
-                "employeeID",
-                "title",
-                "department",
-                "manager",
-                "distinguishedName",
             ]
 
             result = conn.search_s(
@@ -204,7 +199,7 @@ class PLNLDAPBackend(BaseBackend):
                     print("[LDAP DEBUG] search result empty")
                 return None
 
-            dn, entry = result[0]
+            entry = result[0][1]
 
             def get_attr(name, default=""):
                 value = entry.get(name)
@@ -218,10 +213,6 @@ class PLNLDAPBackend(BaseBackend):
             email = get_attr("mail", f"{username.lower()}@{ldap_settings['email_domain']}")
             full_name = get_attr("name", username)
             samaccountname = get_attr("sAMAccountName", username)
-            employee_id = get_attr("employeeID", "")
-            title = get_attr("title", "")
-            department = get_attr("department", "")
-            manager = get_attr("manager", "")
 
             if ldap_settings["debug"]:
                 print(f"[LDAP DEBUG] bind success, ldap user={samaccountname}, email={email}")
