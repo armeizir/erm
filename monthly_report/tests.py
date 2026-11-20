@@ -34,8 +34,11 @@ from risk.models import (
     KnowledgeBaseCategory,
     MasterBagianKM,
     MasterTemplateKM,
+    MasterLevelRisiko,
     MasterSkalaDampak,
     MasterSkalaProbabilitas,
+    RiskMatrix,
+    RiskMatrixCell,
     PenugasanUnitBisnis,
     ReAssessmentItem,
     ReAssessmentSummary,
@@ -93,6 +96,19 @@ class MonthlyRiskReportAdminTests(TestCase):
             tanggal_mulai=date(2026, 2, 1),
             tanggal_selesai=date(2026, 2, 28),
         )
+
+    def _seed_risk_scales(self):
+        """Level 1-5 scales plus a default matrix, which derive_scales (781e9c8) requires."""
+        level = MasterLevelRisiko.objects.get_or_create(kode="LOW", defaults={"nama": "Low", "urutan": 1})[0]
+        matrix = RiskMatrix.objects.create(kode="M5", nama="Matriks 5x5", is_default=True)
+        for n in range(1, 6):
+            impact = MasterSkalaDampak.objects.create(nama=f"Dampak {n}", urutan=n)
+            for m in range(1, 6):
+                prob = MasterSkalaProbabilitas.objects.get_or_create(nama=f"Probabilitas {m}", urutan=m)[0]
+                RiskMatrixCell.objects.create(
+                    matrix=matrix, skala_dampak=impact, skala_probabilitas=prob,
+                    skor=n * m, level_risiko=level,
+                )
 
     def _report(self, group_name):
         group = Group.objects.create(name=group_name)
@@ -331,6 +347,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         return pairing
 
     def test_duplicate_approved_report_creates_next_month_draft_with_lineage(self):
+        self._seed_risk_scales()
         User = get_user_model()
         source = self._report("BID BIS")
         source.kode = "MRR-BIS-2026-02"
@@ -340,6 +357,8 @@ class MonthlyRiskReportAdminTests(TestCase):
         source.is_locked = True
         source.save()
 
+        # 9226b49: the approver is copied only while active and a member of the unit group.
+        self.admin_user.groups.add(source.reassessment.unit_bisnis)
         risk_officer = User.objects.create_user(username="bis.ro")
         risk_champion = User.objects.create_user(username="bis.rc")
         PenugasanUnitBisnis.objects.create(
@@ -464,6 +483,26 @@ class MonthlyRiskReportAdminTests(TestCase):
         iiib = workbook.create_sheet("III.B")
         iiia.cell(9, 1, "Start pengisian")
         iiib.cell(9, 1, "Start pengisian")
+        # fd59402: the semantic parser locates columns by header text above the anchor.
+        for col, label in {2: "No Risiko", 3: "Peristiwa Risiko", 12: "Asumsi Perhitungan Dampak",
+                           13: "Nilai Dampak", 17: "Skala Dampak", 25: "Nilai Probabilitas",
+                           29: "Skala Probabilitas", 33: "Nilai Eksposur Risiko",
+                           57: "Efektivitas Perlakuan Risiko"}.items():
+            iiia.cell(7, col, label)
+            if col != 57:
+                iiia.cell(6, col, "Residual")
+        for col, label in {2: "No Risiko", 3: "Peristiwa Risiko", 6: "Kode Penyebab Risiko",
+                           11: "Realisasi Rencana Perlakuan Risiko",
+                           12: "Realisasi Output Perlakuan Risiko",
+                           13: "Realisasi Biaya Perlakuan Risiko", 15: "Realisasi PIC",
+                           28: "Status Rencana Perlakuan Risiko",
+                           29: "Penjelasan Status Rencana Perlakuan",
+                           30: "Progress Pelaksanaan Rencana Perlakuan",
+                           41: "Realisasi Threshold KRI"}.items():
+            iiib.cell(7, col, label)
+        iiib.cell(8, 41, "Threshold")
+        iiib.cell(8, 42, "Skor")
+        iiib.merge_cells(start_row=7, start_column=41, end_row=7, end_column=42)
         iiia.cell(10, 2, 1)
         iiia.cell(10, 3, "Risiko BID BIS")
         iiia.cell(10, 12, "Asumsi dampak Februari")
@@ -471,6 +510,8 @@ class MonthlyRiskReportAdminTests(TestCase):
         iiia.cell(10, 17, 3)
         iiia.cell(10, 25, probability)
         iiia.cell(10, 29, 2)
+        # Quantitative rows must carry impact, probability and a matching exposure together.
+        iiia.cell(10, 33, 1500000 * probability / 100)
         iiia.cell(10, 57, "Efektif")
         iiib.cell(10, 2, 1)
         iiib.cell(10, 3, "Risiko BID BIS")
@@ -497,11 +538,32 @@ class MonthlyRiskReportAdminTests(TestCase):
         iiia = workbook.active
         iiia.title = "III.A"
         iiib = workbook.create_sheet("III.B")
+        # fd59402: the semantic parser reads quarter columns from merged headers with Q1..Q4 labels;
+        # KBUMN blocks (ignored since 781e9c8) sit beside the BUMN blocks of the same field.
+        iiia.cell(2, 2, "Residual")
+        iiia.merge_cells(start_row=2, start_column=2, end_row=2, end_column=60)
+        iiia.cell(5, 2, "No Risiko")
+        iiia.cell(5, 3, "Peristiwa Risiko")
         iiia.cell(5, 14, "Asumsi Perhitungan Dampak")
-        iiia.cell(5, 15, "Nilai Dampak")
-        iiia.cell(5, 19, "Skala Dampak")
-        iiia.cell(5, 27, "Nilai Probabilitas")
-        iiia.cell(5, 31, "Skala Probabilitas")
+        iiia.cell(5, 59, "Efektivitas Perlakuan Risiko")
+        for left, label, kbumn in [
+            (15, "Nilai Dampak", False), (19, "Skala Dampak", True),
+            (27, "Nilai Probabilitas", False), (31, "Skala Probabilitas", True),
+            (39, "Nilai Eksposur Risiko", False), (43, "Skala Nilai Risiko", True),
+            (51, "Level Risiko", True),
+        ]:
+            width = 8 if kbumn else 4
+            iiia.cell(5, left, label)
+            iiia.merge_cells(start_row=5, start_column=left, end_row=5, end_column=left + width - 1)
+            if kbumn:
+                iiia.cell(6, left, "BUMN")
+                iiia.merge_cells(start_row=6, start_column=left, end_row=6, end_column=left + 3)
+                iiia.cell(6, left + 4, "KBUMN")
+                iiia.merge_cells(start_row=6, start_column=left + 4, end_row=6, end_column=left + 7)
+            for offset in range(width):
+                iiia.cell(7, left + offset, "Q%d" % (offset % 4 + 1))
+        for col in (27, 28, 29, 30):
+            iiia.cell(13, col).number_format = "0%"
         iiia.cell(11, 1, "Start pengisian")
         iiia.cell(13, 2, 1)
         iiia.cell(13, 3, "Risiko BID BIS")
@@ -522,6 +584,13 @@ class MonthlyRiskReportAdminTests(TestCase):
         iiia.cell(13, 53, "Low")  # BA / Q3 BUMN risk level
         iiia.cell(13, 57, "Rendah")  # BE / Q3 KBUMN risk level
         iiia.cell(13, 59, "Efektif")
+        for col, label in {2: "No Risiko", 3: "Peristiwa Risiko", 6: "Kode Penyebab Risiko",
+                           11: "Realisasi Rencana Perlakuan Risiko Juli 2026",
+                           51: "Realisasi Threshold KRI Juli 2026"}.items():
+            iiib.cell(7, col, label)
+        iiib.merge_cells(start_row=7, start_column=51, end_row=7, end_column=52)
+        iiib.cell(8, 51, "Threshold")
+        iiib.cell(8, 52, "Skor")
         iiib.cell(10, 1, "Start pengisian")
         iiib.cell(11, 2, 1)
         iiib.cell(11, 3, "Risiko BID BIS")
@@ -550,6 +619,7 @@ class MonthlyRiskReportAdminTests(TestCase):
             tanggal_mulai=date(2026, 7, 1),
             tanggal_selesai=date(2026, 7, 31),
         )
+        self._seed_risk_scales()
         report = self._report("BID BIS JULY")
         report.periode = july
         report.save(update_fields=["periode"])
@@ -562,8 +632,8 @@ class MonthlyRiskReportAdminTests(TestCase):
             risk_event=risk_event,
             realisasi_nilai_probabilitas=Decimal("31"),
         )
-        impact_scale = MasterSkalaDampak.objects.create(nama="Rendah", urutan=2)
-        probability_scale = MasterSkalaProbabilitas.objects.create(nama="Jarang", urutan=1)
+        impact_scale = MasterSkalaDampak.objects.get(urutan=2)
+        probability_scale = MasterSkalaProbabilitas.objects.get(urutan=1)
 
         with tempfile.TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
             batch = MonthlyRiskReportImportBatch.objects.create(
@@ -577,29 +647,32 @@ class MonthlyRiskReportAdminTests(TestCase):
 
         residual = batch.rows.get(source_reference="III.A:13")
         treatment = batch.rows.get(source_reference="III.B:11")
-        self.assertEqual(residual.raw_data["selected_quarter"], "Q3")
+        self.assertEqual(batch.analysis_summary["parser_diagnostics"]["III.A"]["selected_quarter"], "Q3")
         self.assertEqual(residual.raw_data["source_cells"]["realisasi_nilai_probabilitas"], "III.A!AC13")
-        self.assertEqual(residual.proposed_data["realisasi_nilai_dampak"], "2")
+        self.assertEqual(residual.proposed_data["realisasi_nilai_dampak"], "2.00")  # fd59402 quantizes to 0.01
         self.assertEqual(residual.proposed_data["realisasi_skala_dampak_id"], impact_scale.pk)
         self.assertEqual(residual.proposed_data["realisasi_nilai_probabilitas"], "25.00")
         self.assertEqual(residual.proposed_data["realisasi_skala_probabilitas_id"], probability_scale.pk)
-        self.assertEqual(residual.proposed_data["realisasi_skala_dampak_kbumn"], 2)
-        self.assertEqual(residual.proposed_data["realisasi_skala_probabilitas_kbumn"], 1)
-        self.assertEqual(residual.proposed_data["realisasi_skala_nilai_risiko_kbumn"], 6)
+        # 781e9c8 dropped the KBUMN fields from the monthly form; fd59402 skips KBUMN columns on import.
+        for kbumn_field in ("realisasi_skala_dampak_kbumn", "realisasi_skala_probabilitas_kbumn",
+                            "realisasi_skala_nilai_risiko_kbumn", "realisasi_level_risiko_kbumn"):
+            self.assertNotIn(kbumn_field, residual.proposed_data)
         self.assertEqual(residual.proposed_data["realisasi_level_risiko_bumn"], "Low")
-        self.assertEqual(residual.proposed_data["realisasi_level_risiko_kbumn"], "Rendah")
-        self.assertEqual(residual.proposed_data["realisasi_eksposur"], "417340650")
+        self.assertEqual(residual.proposed_data["realisasi_eksposur"], "417340650.00")
         self.assertEqual(residual.proposed_data["realisasi_skor_risiko"], 6)
-        self.assertEqual(residual.raw_data["source_cells"]["source_realisasi_eksposur"], "III.A!AO13")
-        self.assertEqual(residual.raw_data["source_cells"]["source_realisasi_skor_risiko"], "III.A!AS13")
-        self.assertEqual(treatment.proposed_data["realisasi_threshold_kri"], "3. Hijau")
-        self.assertEqual(treatment.proposed_data["realisasi_threshold_kri_skor"], "100")
+        self.assertEqual(residual.raw_data["source_cells"]["realisasi_eksposur"], "III.A!AO13")
+        self.assertEqual(residual.raw_data["source_cells"]["realisasi_skor_risiko"], "III.A!AS13")
+        # fd59402: the monthly KRI actual is imported as text; the source status is kept for review only.
+        self.assertEqual(treatment.raw_data["source_kri_status"], "3. Hijau")
+        self.assertEqual(treatment.proposed_data["realisasi_kri_text"], "100")
+        self.assertIsNone(treatment.proposed_data["realisasi_threshold_kri"])
 
     def test_official_july_import_does_not_fallback_when_q3_is_blank(self):
         july = PeriodeLaporan.objects.create(
             tahun_buku=self.tahun_buku, kode_periode="2026-07", nama_periode="Juli 2026",
             jenis_periode="bulanan", tanggal_mulai=date(2026, 7, 1), tanggal_selesai=date(2026, 7, 31),
         )
+        self._seed_risk_scales()
         report = self._report("BID BIS JULY BLANK")
         report.periode = july
         report.save(update_fields=["periode"])
@@ -618,14 +691,19 @@ class MonthlyRiskReportAdminTests(TestCase):
             analyze_import_batch(batch)
 
         residual = batch.rows.get(source_reference="III.A:13")
-        self.assertIsNone(residual.proposed_data["realisasi_nilai_probabilitas"])
-        self.assertIn("III.A!AC13", " ".join(residual.issues))
-        self.assertEqual(residual.validation_level, residual.LEVEL_YELLOW)
+        # fd59402: a blank Q3 cell is not filled from Q2 and never overwrites; an incomplete quantitative
+        # row is blocked (red) so old and new snapshot values are not mixed.
+        self.assertNotIn("realisasi_nilai_probabilitas", residual.proposed_data)
+        self.assertEqual(residual.raw_data["source_cells"]["realisasi_nilai_probabilitas"], "III.A!AC13")
+        self.assertIn("Komponen kuantitatif tidak lengkap", " ".join(residual.issues))
+        self.assertEqual(residual.validation_level, residual.LEVEL_RED)
         residual.user_decision = residual.DECISION_IMPORT
         residual.save(update_fields=["user_decision"])
-        apply_import_batch(batch, self.admin_user)
+        batch.rows.exclude(pk=residual.pk).update(user_decision="skip")
+        with self.assertRaisesMessage(ValidationError, "Baris merah"):
+            apply_import_batch(batch, self.admin_user)
         item.refresh_from_db()
-        self.assertIsNone(item.realisasi_nilai_probabilitas)
+        self.assertEqual(item.realisasi_nilai_probabilitas, Decimal("31"))
 
     def test_excel_import_blank_kri_cells_do_not_delete_existing_value(self):
         july = PeriodeLaporan.objects.create(
@@ -633,7 +711,8 @@ class MonthlyRiskReportAdminTests(TestCase):
             nama_periode="Juli 2026 KRI", jenis_periode="bulanan",
             tanggal_mulai=date(2026, 7, 1), tanggal_selesai=date(2026, 7, 31),
         )
-        report = self._report("BID KRI IMPORT BLANK")
+        # fd59402: III.B rows are matched to the unit by code (BIS), so the unit name must end in BIS.
+        report = self._report("BID BIS")
         report.periode = july
         report.save(update_fields=["periode"])
         risk_event = self._risk_item(
@@ -656,6 +735,9 @@ class MonthlyRiskReportAdminTests(TestCase):
                 uploaded_by=self.admin_user,
             )
             analyze_import_batch(batch)
+            # fd59402: every row needs a decision; the III.A row is not part of this KRI scenario.
+            batch.rows.filter(source_reference__startswith="III.A").update(user_decision="skip")
+            batch.rows.filter(source_reference__startswith="III.B").update(user_decision="import")
             apply_import_batch(batch, self.admin_user)
 
         item.refresh_from_db()
@@ -691,6 +773,8 @@ class MonthlyRiskReportAdminTests(TestCase):
             item.refresh_from_db()
             self.assertIsNone(item.realisasi_nilai_dampak)
 
+            # fd59402: the yellow III.B row (KRI read as text) needs an explicit decision.
+            batch.rows.filter(user_decision="pending").update(user_decision="import")
             apply_import_batch(batch, self.admin_user)
             item.refresh_from_db()
             batch.refresh_from_db()
@@ -703,7 +787,8 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(report.submission_logs.filter(action="import").count(), 1)
 
     def test_excel_import_rejects_invalid_value_until_user_skips_row(self):
-        report = self._report("BID BIS INVALID")
+        # fd59402: III.B rows are matched to the unit by code (BIS), so the unit name must end in BIS.
+        report = self._report("BID BIS")
         risk_event = self._risk_item(
             report, no_item=1, no_risiko=1, no_penyebab_risiko="a",
             peristiwa_risiko="Risiko BID BIS",
@@ -720,10 +805,12 @@ class MonthlyRiskReportAdminTests(TestCase):
             analyze_import_batch(batch)
             row = batch.rows.get(source_reference="III.A:10")
             self.assertEqual(row.validation_level, row.LEVEL_RED)
-            with self.assertRaisesMessage(ValidationError, "belum dikonfirmasi"):
+            with self.assertRaisesMessage(ValidationError, "Putuskan setiap baris"):
                 apply_import_batch(batch, self.admin_user)
             row.user_decision = row.DECISION_SKIP
             row.save(update_fields=["user_decision"])
+            # fd59402: every row needs an explicit decision; confirm the other (yellow) row.
+            batch.rows.exclude(pk=row.pk).update(user_decision="import")
             apply_import_batch(batch, self.admin_user)
 
     def _anchored_spi_workbook(self, risks=15, treatments=22):
@@ -737,6 +824,13 @@ class MonthlyRiskReportAdminTests(TestCase):
             "Nama peristiwa risiko harus sama persis dengan nama peristiwa risiko "
             "yang ada pada tabel profil risiko",
         )
+        # fd59402: columns are found by header text, not by position.
+        iiia.cell(9, 2, "No Risiko")
+        iiia.cell(9, 3, "Peristiwa Risiko")
+        iiib.cell(9, 2, "No Risiko")
+        iiib.cell(9, 3, "Peristiwa Risiko")
+        iiib.cell(9, 6, "Kode Penyebab Risiko")
+        iiib.cell(9, 11, "Realisasi Rencana Perlakuan Risiko")
         iiia.cell(11, 1, " Start Pengisian ")
         for offset in range(risks):
             row = 13 + offset
@@ -756,7 +850,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         stream = BytesIO()
         workbook.save(stream)
         return SimpleUploadedFile(
-            "spi_mei_2026.xlsx",
+            "spi_februari_2026.xlsx",
             stream.getvalue(),
             content_type=(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -803,7 +897,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         stream = BytesIO()
         workbook.save(stream)
         return SimpleUploadedFile(
-            "bis_mei_2026.xlsx",
+            "bis_februari_2026.xlsx",
             stream.getvalue(),
             content_type=(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -848,9 +942,9 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(summary["source_risks"], 2)
         self.assertEqual(summary["source_treatments"], 2)
         self.assertEqual(summary["source_total"], 4)
-        self.assertEqual(summary["parser_diagnostics"]["III.A"]["anchor"], "A11")
+        self.assertEqual(summary["parser_diagnostics"]["III.A"]["anchor"], "III.A!A11")
         self.assertEqual(
-            summary["parser_diagnostics"]["III.A"]["columns"]["risk_number"],
+            summary["parser_diagnostics"]["III.A"]["columns"]["Nomor/kode risiko"],
             {"index": 2, "letter": "B"},
         )
         self.assertEqual(
@@ -902,6 +996,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         iiib = workbook.create_sheet("III.B")
         iiib["B4"], iiib["C4"] = "No Risiko", "Nama Peristiwa Risiko"
         iiib["F4"], iiib["H4"] = "Kode Penyebab", "Rencana Perlakuan"
+        iiib["K4"] = "Realisasi Rencana Perlakuan Risiko"  # fd59402 requires this column
         iiib["A10"] = "Start pengisian"
         iiib["B10"], iiib["C10"] = "1-A.2-KEU-1", "Risiko KEU"
         iiib["F10"], iiib["H10"] = "KEU-1-a", "Mitigasi KEU"
@@ -993,7 +1088,8 @@ class MonthlyRiskReportAdminTests(TestCase):
             )
             with self.assertRaisesMessage(
                 ValidationError,
-                "Kolom Nomor Risiko dan Peristiwa Risiko tidak ditemukan pada sheet III.A.",
+                # fd59402: the semantic parser reports the first missing required column (III.B treatment).
+                "Kolom realisasi perlakuan untuk bulan tujuan tidak tunggal/ditemukan pada III.B",
             ):
                 analyze_import_batch(batch)
 
@@ -1005,7 +1101,7 @@ class MonthlyRiskReportAdminTests(TestCase):
             batch = MonthlyRiskReportImportBatch.objects.create(
                 report=report,
                 source_file=self._anchored_spi_workbook(),
-                original_filename="spi_mei_2026.xlsx",
+                original_filename="spi_februari_2026.xlsx",
                 file_sha256="c" * 64,
                 uploaded_by=self.admin_user,
             )
@@ -1029,7 +1125,7 @@ class MonthlyRiskReportAdminTests(TestCase):
             batch = MonthlyRiskReportImportBatch.objects.create(
                 report=report,
                 source_file=self._anchored_spi_workbook(),
-                original_filename="spi_mei_2026.xlsx",
+                original_filename="spi_februari_2026.xlsx",
                 file_sha256="1" * 64,
                 uploaded_by=self.admin_user,
             )
@@ -1072,7 +1168,7 @@ class MonthlyRiskReportAdminTests(TestCase):
                 uploaded_by=self.admin_user,
             )
             with self.assertRaisesMessage(
-                ValidationError, "Anchor 'Start pengisian' tidak ditemukan"
+                ValidationError, "Awal data tidak ditemukan pada III.A"
             ):
                 analyze_import_batch(batch)
 
@@ -1093,22 +1189,24 @@ class MonthlyRiskReportAdminTests(TestCase):
                 uploaded_by=self.admin_user,
             )
             with self.assertRaisesMessage(
-                ValidationError, "sheet III.A dan III.B"
+                ValidationError, "Sheet III.B tidak tunggal/ditemukan"
             ):
                 analyze_import_batch(batch)
 
     def test_risk_number_prevents_duplicate_names_from_cross_matching(self):
-        report = self._report("SPI DUPLICATE NAMES")
+        report = self._report("BID SPI")  # fd59402 matches by unit code (SPI), not by name
         risk_five = self._risk_item(
             report,
             no_item=5,
             no_risiko=5,
+            no_penyebab_risiko="a",
             peristiwa_risiko="Tim SPI tidak menerima reminder penugasan HCR OCR",
         )
         risk_six = self._risk_item(
             report,
             no_item=6,
             no_risiko=6,
+            no_penyebab_risiko="a",
             peristiwa_risiko="Tim SPI tidak menerima reminder penugasan HCR OCR",
         )
         MonthlyRiskReportItem.objects.create(report=report, risk_event=risk_five)
@@ -1116,16 +1214,15 @@ class MonthlyRiskReportAdminTests(TestCase):
             report=report, risk_event=risk_six
         )
         entry = {
-            "no_risiko": 6,
-            "normalized_code": "",
-            "cause": "",
+            # fd59402: matching is by source code/name; a bare risk number is no longer an identity.
+            "risk_code": "BID SPI-6-a",
             "risk_event_text": risk_six.peristiwa_risiko,
         }
 
         matched, strategy, confidence, candidates = _match_item(report, entry)
 
         self.assertEqual(matched, item_six)
-        self.assertEqual(strategy, "exact_risk_number")
+        self.assertEqual(strategy, "exact_code")
         self.assertEqual(confidence, Decimal("100"))
         self.assertEqual(candidates, [])
 
@@ -1153,12 +1250,12 @@ class MonthlyRiskReportAdminTests(TestCase):
         )
 
     def test_treatment_matching_uses_parent_number_and_normalized_code(self):
-        report = self._report("SPI TREATMENT MATCH")
+        report = self._report("BID SPI")
         risk_five = self._risk_item(
-            report, no_item=5, no_risiko=5, no_penyebab_risiko="a"
+            report, no_item=5, no_risiko=5, no_penyebab_risiko="a",
         )
         risk_six = self._risk_item(
-            report, no_item=6, no_risiko=6, no_penyebab_risiko="a"
+            report, no_item=6, no_risiko=6, no_penyebab_risiko="a",
         )
         item_five = MonthlyRiskReportItem.objects.create(
             report=report, risk_event=risk_five
@@ -1166,29 +1263,27 @@ class MonthlyRiskReportAdminTests(TestCase):
         item_six = MonthlyRiskReportItem.objects.create(
             report=report, risk_event=risk_six
         )
-        common = {"cause": "a", "risk_event_text": ""}
+        common = {"risk_event_text": ""}
 
         matched_five, method_five, _, _ = _match_item(
             report,
             {
                 **common,
-                "no_risiko": 5,
-                "normalized_code": normalize_treatment_code("SPI-5a"),
+                "risk_code": "BID SPI-5a",
             },
         )
         matched_six, method_six, _, _ = _match_item(
             report,
             {
                 **common,
-                "no_risiko": 6,
-                "normalized_code": normalize_treatment_code("SPI 6a"),
+                "risk_code": "BID SPI 6a",
             },
         )
 
         self.assertEqual(matched_five, item_five)
         self.assertEqual(matched_six, item_six)
-        self.assertEqual(method_five, "exact_risk_number_and_code")
-        self.assertEqual(method_six, "exact_risk_number_and_code")
+        self.assertEqual(method_five, "exact_code")
+        self.assertEqual(method_six, "exact_code")
 
     def test_duplicate_normalized_name_without_number_is_ambiguous(self):
         report = self._report("SPI AMBIGUOUS NAME")
@@ -1216,6 +1311,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(len(candidates), 2)
 
     def test_empty_report_can_copy_structure_without_monthly_realization_or_logs(self):
+        self._seed_risk_scales()
         report = self._report("SPI COPY STRUCTURE")
         january = PeriodeLaporan.objects.create(
             tahun_buku=self.tahun_buku,
@@ -1341,6 +1437,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(report.items.count(), 2)
 
     def test_approved_future_reference_is_recommended_and_copies_final_structure(self):
+        self._seed_risk_scales()
         target = self._report("SPI REFERENCE SELECTOR")
 
         def period(month, name):
@@ -1459,6 +1556,8 @@ class MonthlyRiskReportAdminTests(TestCase):
             )
         )
 
+        # fd59402: every analysed row needs an explicit decision before apply.
+        batch.rows.filter(user_decision="pending").update(user_decision="import")
         apply_import_batch(batch, self.admin_user)
 
         self.assertEqual(target.items.count(), 22)
@@ -1585,6 +1684,8 @@ class MonthlyRiskReportAdminTests(TestCase):
         item = MonthlyRiskReportItem.objects.create(
             report=report, risk_event=risk_event
         )
+        MasterSkalaDampak.objects.create(nama="Menengah", urutan=3)
+        MasterSkalaProbabilitas.objects.create(nama="Jarang", urutan=2)
         with tempfile.TemporaryDirectory() as media_root, self.settings(
             MEDIA_ROOT=media_root
         ):
@@ -1596,15 +1697,12 @@ class MonthlyRiskReportAdminTests(TestCase):
                 uploaded_by=self.admin_user,
             )
             analyze_import_batch(batch)
-            original_save = MonthlyRiskReportItem.save
+            batch.rows.filter(user_decision="pending").update(user_decision="import")
 
-            def fail_on_treatment(instance, *args, **kwargs):
-                if instance.realisasi_rencana_perlakuan:
-                    raise RuntimeError("simulated critical failure")
-                return original_save(instance, *args, **kwargs)
-
-            with patch.object(
-                MonthlyRiskReportItem, "save", new=fail_on_treatment
+            # fd59402: apply no longer calls item.save(); fail the last step inside the transaction instead.
+            with patch(
+                "monthly_report.import_services.refresh_monthly_report_summary",
+                side_effect=RuntimeError("simulated critical failure"),
             ), self.assertRaisesMessage(RuntimeError, "simulated critical failure"):
                 apply_import_batch(batch, self.admin_user)
 
@@ -1651,6 +1749,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertNotIn("pdf_button", MonthlyRiskReportAdmin.list_display)
 
     def test_monthly_report_excel_export_uses_official_template_and_kpmr_sheet(self):
+        self._seed_risk_scales()
         report = self._report("BID XLSX")
         report.status = "approved"
         report.approved_by = self.admin_user
@@ -2293,6 +2392,7 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(report_item.persentase_serapan_biaya, Decimal("150.00"))
 
     def test_manual_exposure_is_not_recalculated_on_save(self):
+        self._seed_risk_scales()
         report = self._report("BID EXPOSURE QUANTITATIVE")
         risk_event = self._risk_item(report)
         item = MonthlyRiskReportItem.objects.create(
@@ -2304,17 +2404,22 @@ class MonthlyRiskReportAdminTests(TestCase):
             realisasi_eksposur=Decimal("417340650"),
         )
 
+        # bfe1d4e: quantitative exposure is recalculated (impact x probability / 100) on every save.
         self.assertEqual(item.realisasi_eksposur, Decimal("417340650.00"))
         item.realisasi_nilai_probabilitas = Decimal("15")
         item.save()
-        self.assertEqual(item.realisasi_eksposur, Decimal("417340650"))
+        self.assertEqual(item.realisasi_eksposur, Decimal("250404390.00"))
         item.realisasi_nilai_probabilitas = Decimal("31")
         item.save()
-        self.assertEqual(item.realisasi_eksposur, Decimal("417340650"))
+        self.assertEqual(item.realisasi_eksposur, Decimal("517502406.00"))
 
     def test_qualitative_manual_exposure_is_preserved(self):
+        self._seed_risk_scales()
         report = self._report("BID EXPOSURE QUALITATIVE")
         risk_event = self._risk_item(report)
+        # 35ff655: the item risk type follows the risk event, so the event must be qualitative.
+        risk_event.jenis_risiko = "kualitatif"
+        risk_event.save()
         item = MonthlyRiskReportItem.objects.create(
             report=report,
             risk_event=risk_event,
