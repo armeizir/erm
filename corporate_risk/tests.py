@@ -454,6 +454,18 @@ class MultiMetricMonteCarloPDFExportTests(TestCase):
         data.update(overrides)
         return MultiMetricMonteCarloResult.objects.create(**data)
 
+    def test_send_email_page_opens_for_superuser(self):
+        result = self._result()
+        url = reverse(
+            "risk_admin:corporate_risk_multimetricmontecarloresult_send_email",
+            args=[result.pk],
+        )
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Kirim Hasil Multi Metric Monte Carlo")
+
     def test_export_pdf_url_returns_pdf_for_superuser(self):
         result = self._result()
         url = reverse(
