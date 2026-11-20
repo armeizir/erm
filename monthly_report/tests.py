@@ -807,12 +807,17 @@ class MonthlyRiskReportAdminTests(TestCase):
             analyze_import_batch(batch)
             row = batch.rows.get(source_reference="III.A:10")
             self.assertEqual(row.validation_level, row.LEVEL_RED)
+            # fd59402: every row needs an explicit decision; confirm the other (yellow) rows first,
+            # so the only undecided row is the invalid one.
+            batch.rows.exclude(pk=row.pk).update(user_decision="import")
             with self.assertRaisesMessage(ValidationError, "Putuskan setiap baris"):
+                apply_import_batch(batch, self.admin_user)
+            row.user_decision = row.DECISION_IMPORT
+            row.save(update_fields=["user_decision"])
+            with self.assertRaisesMessage(ValidationError, "Baris merah"):
                 apply_import_batch(batch, self.admin_user)
             row.user_decision = row.DECISION_SKIP
             row.save(update_fields=["user_decision"])
-            # fd59402: every row needs an explicit decision; confirm the other (yellow) row.
-            batch.rows.exclude(pk=row.pk).update(user_decision="import")
             apply_import_batch(batch, self.admin_user)
 
     def _anchored_spi_workbook(self, risks=15, treatments=22):
