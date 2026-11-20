@@ -19,6 +19,10 @@ class PDFTests(TestCase):
         self.assertTrue(build_document_pdf(self.pi).startswith(b'%PDF-'))
         self.assertTrue(build_document_pdf(self.ik).startswith(b'%PDF-'))
 
+    def test_pdf_embeds_logo_and_cover_images(self):
+        # 1 PLN Batam logo + 6 certification covers; a missing logo silently falls back to text.
+        self.assertGreaterEqual(build_document_pdf(self.pi).count(b'/Subtype /Image'), 7)
+
     def test_login_required(self):
         self.assertEqual(self.client.get(self.url).status_code,302)
 

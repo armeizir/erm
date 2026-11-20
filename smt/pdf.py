@@ -1,8 +1,8 @@
 """PDF PI/IK dengan susunan dokumen SMT; lampiran sumber tetap terpisah."""
 from io import BytesIO
-from pathlib import Path
 from xml.sax.saxutils import escape
 
+from django.contrib.staticfiles import finders
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -61,11 +61,11 @@ def build_document_pdf(document):
     def p(value, style='SMTBody'):
         return Paragraph(escape(str(value or '-')).replace('\n', '<br/>'), styles[style])
 
-    logo = Path(__file__).resolve().parent.parent / 'static/risk/brand/pln-batam.jpg'
+    logo = finders.find('risk/brand/pln-batam.jpg')
 
     def brand(width):
-        if logo.is_file():
-            image = Image(str(logo))
+        if logo:
+            image = Image(logo)
             image.drawHeight *= width / image.drawWidth
             image.drawWidth = width
             return image
@@ -112,17 +112,15 @@ def build_document_pdf(document):
             polygon(left, top, w, h,
                     [(0, 1), (xleft/xmax, 0), (1, 0), (xright/xmax, 1)], color)
 
-        assets = Path(__file__).resolve().parent.parent / 'static/smt/cover'
         image = brand(4.8*cm)
         image.wrap(4.8*cm, 3*cm)
         image.drawOn(canvas, width - 6.2*cm, height - 3.1*cm)
 
-        assets = Path(__file__).resolve().parent.parent / 'static/smt/cover'
         names = ['smk3.png', 'smp.png', 'iso45001.jpg', 'iso14001.jpeg',
                  'iso9001.png', 'iso37001.png']
         cell_width = usable / len(names)
         for index, name in enumerate(names):
-            image = Image(str(assets / name))
+            image = Image(finders.find(f'smt/cover/{name}'))
             scale = min((cell_width-.3*cm)/image.drawWidth, 1.9*cm/image.drawHeight)
             image.drawWidth *= scale
             image.drawHeight *= scale
