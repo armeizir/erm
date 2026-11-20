@@ -1795,7 +1795,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             .first()
         )
         if metric is None:
-            return format_html(
+            return mark_safe(
                 '<div style="padding:12px 16px;border:1px solid #d1d5db;'
                 'border-radius:10px;background:#f8fafc;color:#475569;font-weight:700;">'
                 'POLARITAS BELUM DITETAPKAN — tentukan Direction pada Risk Metric target utama.'
