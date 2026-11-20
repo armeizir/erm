@@ -258,16 +258,6 @@ class PLNLDAPBackend(BaseBackend):
 
             user.save()
 
-            # simpan atribut tambahan ke session kalau perlu
-            if request is not None:
-                request.session["ldap_name"] = full_name
-                request.session["ldap_email"] = email
-                request.session["ldap_employee_id"] = employee_id
-                request.session["ldap_title"] = title
-                request.session["ldap_department"] = department
-                request.session["ldap_manager"] = manager
-                request.session["ldap_dn"] = dn
-
             return user
 
         except ldap.INVALID_CREDENTIALS:

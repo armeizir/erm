@@ -32,14 +32,6 @@ def blue_badges(items):
     )
 
 
-class StaffCanViewAdminMixin:
-    def has_module_permission(self, request):
-        return super().has_module_permission(request)
-
-    def has_view_permission(self, request, obj=None):
-        return super().has_view_permission(request, obj)
-
-
 class BusinessAreaInline(admin.TabularInline):
     model = BusinessArea
     extra = 0
@@ -105,7 +97,7 @@ class OrganizationUnitUserAssignmentInline(OrganizationScopedAssignmentMixin, ad
 
 
 @admin.register(CompanyCode)
-class CompanyCodeAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class CompanyCodeAdmin(admin.ModelAdmin):
     list_display = ("code", "description", "business_area_badges", "aktif")
     search_fields = ("code", "description", "business_areas__code", "business_areas__description")
     list_filter = ("aktif",)
@@ -117,7 +109,7 @@ class CompanyCodeAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(BusinessArea)
-class BusinessAreaAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class BusinessAreaAdmin(admin.ModelAdmin):
     list_display = ("code", "description", "company", "aktif")
     search_fields = ("code", "description", "company__code", "company__description")
     list_filter = ("company", "aktif")
@@ -125,7 +117,7 @@ class BusinessAreaAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(PersonnelArea)
-class PersonnelAreaAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class PersonnelAreaAdmin(admin.ModelAdmin):
     list_display = ("code", "description", "personnel_sub_area_badges", "aktif")
     search_fields = ("code", "description", "sub_areas__code", "sub_areas__description")
     list_filter = ("aktif",)
@@ -138,7 +130,7 @@ class PersonnelAreaAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(PersonnelSubArea)
-class PersonnelSubAreaAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class PersonnelSubAreaAdmin(admin.ModelAdmin):
     list_display = ("code", "description", "personnel_area", "aktif")
     search_fields = ("code", "description", "personnel_area__code", "personnel_area__description")
     list_filter = ("personnel_area", "aktif")
@@ -146,7 +138,7 @@ class PersonnelSubAreaAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Directorate)
-class DirectorateAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class DirectorateAdmin(admin.ModelAdmin):
     list_display = ("code", "description", "child_badges", "aktif")
     search_fields = ("code", "description", "organization_units__code", "organization_units__name")
     list_filter = ("aktif",)
@@ -157,7 +149,7 @@ class DirectorateAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(Division)
-class DivisionAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class DivisionAdmin(admin.ModelAdmin):
     list_display = ("code", "description", "child_badges", "aktif")
     search_fields = ("code", "description", "organization_units__code", "organization_units__name")
     list_filter = ("directorate", "aktif")
@@ -169,7 +161,7 @@ class DivisionAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(OrganizationUnit)
-class OrganizationUnitAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
+class OrganizationUnitAdmin(admin.ModelAdmin):
     list_display = (
         "code",
         "name",
@@ -214,7 +206,7 @@ class OrganizationUnitAdmin(StaffCanViewAdminMixin, admin.ModelAdmin):
 
 @admin.register(OrganizationUnitUserAssignment)
 class OrganizationUnitUserAssignmentAdmin(
-    OrganizationScopedAssignmentMixin, StaffCanViewAdminMixin, admin.ModelAdmin
+    OrganizationScopedAssignmentMixin, admin.ModelAdmin
 ):
     list_display = (
         "user",
