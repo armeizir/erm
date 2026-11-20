@@ -71,10 +71,15 @@ class AIInsightSingleFlowV411Test(SimpleTestCase):
             defaults["user_context"],
             "Pertimbangkan kontrak gas dan keterbatasan pasokan.",
         )
+        prompt = polish_mock.call_args.args[1]
+        self.assertIn("Pertimbangkan kontrak gas dan keterbatasan pasokan.", prompt)
+        self.assertIn("SYSTEM / MONTE CARLO FACTS", prompt)
+        self.assertIn("tidak boleh diubah", prompt)
         self.assertIn("AI SUMMARY", defaults["management_decision_draft"])
         self.assertIn("Action A", defaults["management_decision_draft"])
         # 4767b6a: the draft is now a compact 2-3 line text without the "AI Draft" label.
         self.assertLessEqual(len(defaults["management_decision_draft"]), 431)
+        self.assertNotIn("AI Draft", defaults["management_decision_draft"])
 
 class AIInsightContextAwareV4112Test(AIInsightSingleFlowV411Test):
     @patch("corporate_risk.services.AppSetting.get_solo", return_value=AI_SETTING)
@@ -106,9 +111,12 @@ class AIInsightContextAwareV4112Test(AIInsightSingleFlowV411Test):
         self.assertIn("USER BUSINESS CONTEXT", prompt)
         self.assertIn("keterbatasan pasokan gas", prompt)
         self.assertIn("Jangan memaksa konteks tidak relevan", prompt)
+        self.assertIn("SYSTEM / MONTE CARLO FACTS", prompt)
+        self.assertIn("tidak boleh diubah", prompt)
 
         defaults = update_mock.call_args.kwargs["defaults"]
         self.assertEqual(defaults["executive_summary"], "AI SUMMARY TERPADU menjadi ringkasan utama.")
         self.assertEqual(defaults["key_findings"], "AI FINDINGS TERPADU")
         self.assertIn("ACTION TERPADU", defaults["management_decision_draft"])
+        self.assertNotIn("keterbatasan pasokan gas", defaults["executive_summary"])
 
