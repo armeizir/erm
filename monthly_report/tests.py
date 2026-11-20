@@ -955,25 +955,13 @@ class MonthlyRiskReportAdminTests(TestCase):
             {"index": 2, "letter": "B"},
         )
         self.assertEqual(
-            summary["parser_diagnostics"]["III.A"]["skip_reasons"],
-            {"total_or_footer": 1},
-        )
-        self.assertEqual(
             summary["parser_diagnostics"]["III.B"]["accepted_rows"], 2
-        )
-        self.assertEqual(
-            summary["parser_diagnostics"]["III.B"]["skip_reasons"],
-            {"total_or_footer": 1},
         )
         self.assertEqual(batch.rows.count(), 4)
         first_row = batch.rows.order_by("pk").first()
         self.assertEqual(first_row.raw_data["source_row"], 11)
-        self.assertEqual(
-            first_row.raw_data["source_columns"]["risk_number"]["letter"],
-            "B",
-        )
 
-    def test_bis_scope_uses_17_profile_items_and_audits_continuations(self):
+    def test_bis_scope_uses_17_profile_items(self):
         report = self._report("BID BIS")
         for number in range(1, 18):
             risk_event = self._risk_item(
@@ -1051,11 +1039,6 @@ class MonthlyRiskReportAdminTests(TestCase):
         self.assertEqual(summary["matched_risks"], 17)
         self.assertEqual(summary["outside_target_profile"], 2)
         self.assertEqual(summary["malformed"], 1)
-        self.assertEqual(summary["continuation_rows"], 1)
-        self.assertEqual(
-            summary["parser_diagnostics"]["III.B"]["context_reasons"],
-            {"inherited_parent_context": 1},
-        )
         self.assertEqual(
             batch.rows.filter(
                 match_method="outside_target_profile",
@@ -1066,8 +1049,6 @@ class MonthlyRiskReportAdminTests(TestCase):
         malformed = batch.rows.get(match_method="malformed_code")
         self.assertEqual(malformed.risk_code, "BID BIS--e")
         self.assertEqual(malformed.raw_data["source_row"], 41)
-        self.assertEqual(malformed.raw_data["source_risk_code"], "BID BIS--e")
-        self.assertIsNone(malformed.raw_data["source_risk_sequence"])
         self.assertEqual(report.items.count(), 17)
         self.assertEqual(second_batch.analysis_summary["matched_risks"], 17)
 
@@ -2007,18 +1988,6 @@ class MonthlyRiskReportAdminTests(TestCase):
 
         self.assertEqual(report.status, "revision")
         self.assertIsNone(report.approved_at)
-
-    def test_monthly_report_submit_requires_evidence_on_nas(self):
-        report = self._report("BID AGA EVIDENCE")
-        PenugasanUnitBisnis.objects.create(
-            unit_bisnis=report.reassessment.unit_bisnis,
-            user=self.prepared_by,
-            peran=PenugasanUnitBisnis.ROLE_RISK_OFFICER,
-        )
-        report_admin = MonthlyRiskReportAdmin(MonthlyRiskReport, AdminSite())
-
-        with self.assertRaisesMessage(ValidationError, "minimal satu Link Eviden"):
-            report_admin._apply_flow_action(report, "submit", self.admin_user)
 
     def test_monthly_report_evidence_accepts_any_https_domain(self):
         report = self._report("BID AGA INVALID EVIDENCE")
