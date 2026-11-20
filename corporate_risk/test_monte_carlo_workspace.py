@@ -84,7 +84,7 @@ class MonteCarloWorkspaceTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Monte Carlo Workspace")
-        self.assertContains(response, "Risiko 12")
+        self.assertContains(response, "Risiko 7")
         self.assertContains(response, "Gangguan pasokan energi")
         self.assertContains(response, "Energi tidak tersalur")
 

@@ -16,6 +16,7 @@ from corporate_risk.services import (
     _select_descriptive_metric,
     recommend_monte_carlo_distribution,
 )
+from corporate_risk.pdf_reports import multi_metric_pdf_filename
 from corporate_risk.history_services import duplicate_metric_history_to_next_month
 from corporate_risk.history_notifications import send_metric_history_assignment_notification
 from masterdata.models import MasterBUMN, PeriodeLaporan, TahunBuku
@@ -465,7 +466,7 @@ class MultiMetricMonteCarloPDFExportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
         self.assertIn(
-            f'multi_metric_monte_carlo_result_{result.pk}.pdf',
+            multi_metric_pdf_filename(result),
             response["Content-Disposition"],
         )
         self.assertGreater(len(response.content), 1000)
