@@ -10,7 +10,7 @@ from masterdata.models import (
     OrganizationUnitAccessGroup,
     OrganizationUnitUserAssignment,
 )
-from risk.access_policy import organizational_groups_for_user
+from core.access_policy import organizational_groups_for_user
 
 
 def normalize_pic_text(value):

@@ -2459,7 +2459,7 @@ class ReAssessmentItem(models.Model):
         super().clean()
         errors = {}
         if self.pic_user_assignment_id:
-            from .services.pic import (
+            from masterdata.pic import (
                 assignment_validation_error,
                 profile_reference_date,
             )

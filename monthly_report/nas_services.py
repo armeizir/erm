@@ -16,7 +16,7 @@ def can_access_report(user, report):
         return False
     if user.pk in {report.prepared_by_id,report.reviewed_by_id,report.approved_by_id}:
         return True
-    from risk.access_policy import organizational_groups_for_user
+    from core.access_policy import organizational_groups_for_user
     return organizational_groups_for_user(user).filter(pk=report.reassessment.unit_bisnis_id).exists()
 
 

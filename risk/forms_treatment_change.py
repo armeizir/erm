@@ -4,7 +4,7 @@ from django.db.models import Q
 from masterdata.models import OrganizationUnit
 
 from risk.models import ReAssessmentItem
-from risk.services.pic import (
+from masterdata.pic import (
     assignment_validation_error,
     effective_assignments,
     permitted_organization_units,

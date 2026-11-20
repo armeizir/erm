@@ -208,3 +208,12 @@ def permission_specs_for_level(level):
             )
 
     return specs
+
+
+RISK_ADMIN_GROUPS = {"Risk Admin", "Risk Administrator", "Admin Risiko"}
+
+
+def is_risk_admin(user) -> bool:
+    if not (user and user.is_authenticated and user.is_active):
+        return False
+    return user.is_superuser or user.groups.filter(name__in=RISK_ADMIN_GROUPS).exists()

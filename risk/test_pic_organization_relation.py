@@ -25,7 +25,7 @@ from risk.models import (
     ReAssessmentItem,
     ReAssessmentSummary,
 )
-from risk.services.pic import effective_assignments, resolve_import_pic
+from masterdata.pic import effective_assignments, resolve_import_pic
 
 
 class PICOnlyForm(ReAssessmentItemTimelineForm):

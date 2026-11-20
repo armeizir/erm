@@ -20,7 +20,7 @@ from django.urls import (
 )
 from django.utils.html import format_html
 
-from risk.access_policy import (
+from core.access_policy import (
     organizational_groups_for_user,
 )
 from risk.forms_treatment_change import (

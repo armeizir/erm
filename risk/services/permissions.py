@@ -1,6 +1,6 @@
 from django.db.models import Q
 
-from risk.access_policy import organizational_groups_for_user
+from core.access_policy import is_risk_admin, organizational_groups_for_user
 from risk.models import (
     KPMRItem,
     PenugasanUnitBisnis,
@@ -8,9 +8,6 @@ from risk.models import (
     ReAssessmentItem,
     ReAssessmentSummary,
 )
-
-
-RISK_ADMIN_GROUPS = {"Risk Admin", "Risk Administrator", "Admin Risiko"}
 
 
 def _is_authenticated(user) -> bool:
@@ -21,12 +18,6 @@ def _in_groups(user, names) -> bool:
     if not _is_authenticated(user):
         return False
     return user.groups.filter(name__in=names).exists()
-
-
-def is_risk_admin(user) -> bool:
-    if not _is_authenticated(user):
-        return False
-    return user.is_superuser or _in_groups(user, RISK_ADMIN_GROUPS)
 
 
 def is_risk_officer(user) -> bool:

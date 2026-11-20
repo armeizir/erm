@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase, TestCase
 
-from risk.access_policy import (
+from core.access_policy import (
     is_organizational_group_name,
     permission_specs_for_level,
 )
@@ -152,7 +152,7 @@ class SimpleAccessRoleCommandTests(TestCase):
         from django.contrib.auth.models import Group
         from django.core.management import call_command
 
-        from risk.access_policy import SIMPLE_ACCESS_ROLES
+        from core.access_policy import SIMPLE_ACCESS_ROLES
 
         role_names = list(SIMPLE_ACCESS_ROLES.values())
 
@@ -210,7 +210,7 @@ class OrganizationalScopeTests(TestCase):
         )
 
     def test_org_group_is_scope_without_penugasan(self):
-        from risk.access_policy import (
+        from core.access_policy import (
             organizational_groups_for_user,
         )
 
@@ -234,7 +234,7 @@ class OrganizationalScopeTests(TestCase):
         )
 
     def test_role_group_is_not_data_scope(self):
-        from risk.access_policy import (
+        from core.access_policy import (
             organizational_groups_for_user,
         )
 
@@ -249,7 +249,7 @@ class OrganizationalScopeTests(TestCase):
         )
 
     def test_user_cannot_inherit_other_unit_scope(self):
-        from risk.access_policy import (
+        from core.access_policy import (
             organizational_groups_for_user,
         )
 
@@ -274,7 +274,7 @@ class OrganizationalScopeTests(TestCase):
         )
 
     def test_superuser_is_not_sidebar_limited(self):
-        from risk.access_policy import (
+        from core.access_policy import (
             user_has_organizational_scope,
         )
 

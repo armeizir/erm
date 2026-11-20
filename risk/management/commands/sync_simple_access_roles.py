@@ -3,7 +3,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from risk.access_policy import (
+from core.access_policy import (
     SIMPLE_ACCESS_ROLES,
     is_organizational_group_name,
     permission_specs_for_level,

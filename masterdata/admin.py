@@ -1,9 +1,8 @@
 from django.contrib import admin
 from django.utils.html import format_html, format_html_join
 
-from risk.access_policy import user_has_organizational_scope
-from risk.services.permissions import is_risk_admin
-from risk.services.pic import permitted_organization_units
+from core.access_policy import is_risk_admin, user_has_organizational_scope
+from masterdata.pic import permitted_organization_units
 from riskproject.admin_site import risk_admin_site
 from masterdata.models import (
     BusinessArea,

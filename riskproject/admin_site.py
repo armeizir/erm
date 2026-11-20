@@ -26,7 +26,7 @@ from corporate_risk.models import (
     RiskMetric,
 )
 
-from risk.access_policy import (
+from core.access_policy import (
     organizational_groups_for_user,
     user_has_organizational_scope,
 )

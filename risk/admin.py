@@ -101,10 +101,10 @@ from .models import (
     BagianKontrakManajemen,
 )
 from riskproject.admin_site import risk_admin_site
-from risk.access_policy import organizational_groups_for_user
+from core.access_policy import organizational_groups_for_user
 from risk.services.permissions import is_risk_admin
 from risk.services.risk_level import resolve_item_quarterly_risk_level
-from risk.services.pic import (
+from masterdata.pic import (
     assignment_label,
     assignment_validation_error,
     effective_assignments,

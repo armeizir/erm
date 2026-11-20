@@ -54,7 +54,7 @@ from .models import (
 from masterdata.models import OrganizationUnit, TahunBuku
 # REPORT_PIC_SCOPE_V1
 from .pic_scope import configure_pic_field, pic_baseline, pic_selection_changed, sync_pic_text
-from risk.access_policy import organizational_groups_for_user
+from core.access_policy import organizational_groups_for_user
 from risk.models import (
     MasterSkalaDampak,
     MasterSkalaProbabilitas,

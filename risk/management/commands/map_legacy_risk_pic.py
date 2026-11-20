@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from risk.models import ReAssessmentItem
-from risk.services.pic import match_organization
+from masterdata.pic import match_organization
 
 
 class Command(BaseCommand):

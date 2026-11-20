@@ -6,7 +6,7 @@ from django.core.mail import EmailMultiAlternatives, get_connection
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from risk.access_policy import organizational_groups_for_user
+from core.access_policy import organizational_groups_for_user
 from risk.models import AppSetting
 from risk.models import KnowledgeBaseArticle
 from risk.models import PenugasanUnitBisnis

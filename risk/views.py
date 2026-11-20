@@ -1077,7 +1077,7 @@ def dashboard(request):
     #   operasional yang sudah menerapkan scope organisasi.
     if not request.user.has_perm("risk.view_profilrisikokorporatitem"):
         from django.shortcuts import redirect
-        from risk.access_policy import user_has_organizational_scope
+        from core.access_policy import user_has_organizational_scope
 
         if user_has_organizational_scope(request.user):
             return redirect("risk_admin:index")
