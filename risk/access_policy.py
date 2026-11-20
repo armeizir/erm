@@ -24,11 +24,6 @@ ORG_GROUP_PREFIXES = (
     "UB ",
 )
 
-# Reviewer hasil KPMR resmi. Namanya sengaja bukan group organisasi
-# (BID/UB/KSPI/SETPER) dan bukan "ROLE - ...", agar sync_simple_access_roles
-# tidak menyentuh permission maupun keanggotaannya.
-KPMR_REVIEWER_GROUP = "Reviewer KPMR - Sub Bidang Manajemen Risiko"
-
 ORG_GROUP_EXACT_NAMES = (
     "KSPI",
     "SETPER",

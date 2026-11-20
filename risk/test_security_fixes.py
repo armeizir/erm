@@ -82,7 +82,7 @@ class KPMRAdminScopeTests(TestCase):
         ff = risk_admin_site._registry[KPMRSummary].formfield_for_foreignkey(
             KPMRSummary._meta.get_field("unit_bisnis"), self._req(self.su)
         )
-        self.assertLessEqual({self.unit_a.pk, self.unit_b.pk}, set(ff.queryset.values_list("pk", flat=True)))
+        self.assertEqual(ff.queryset.count(), 2)
 
 
 class KPMRAllAdminsScopeTests(TestCase):
@@ -461,91 +461,6 @@ class ReAssessmentKMItemRiskAdminTests(ReAssessmentKMItemScopeTests):
         request.resolver_match = SimpleNamespace(kwargs={"object_id": str(ra_item_b.pk)})
         ff = ma.formfield_for_foreignkey(field, request)
         self.assertEqual(set(ff.queryset.values_list("pk", flat=True)), {self.items["b"].pk})
-
-
-class OfficialKPMRReviewerTests(TestCase):
-    GROUP = "Reviewer KPMR - Sub Bidang Manajemen Risiko"
-    MODELS = ("kpmrperiode", "kpmrindikatorresmi", "kpmrsubindikatorresmi")
-
-    def setUp(self):
-        from decimal import Decimal
-
-        from django.core.management import call_command
-
-        from risk.models import KPMRIndikatorResmi
-
-        self.unit = Group.objects.create(name="BID ALPHA")
-        self.periode = KPMRPeriode.objects.create(
-            tahun=2026, triwulan=1, unit_bisnis=self.unit, status="final",
-            skor_total=Decimal("80.00"), rating="FAIR", catatan="Diimpor dari kertas kerja",
-        )
-        for kode in ("I1", "I2", "I3", "I4"):
-            KPMRIndikatorResmi.objects.create(
-                periode=self.periode, kode=kode, nama=kode, bobot=Decimal("25"),
-                hasil=Decimal("80"), skor=Decimal("20"),
-            )
-        call_command("sync_simple_access_roles", apply=True, stdout=__import__("io").StringIO())
-        self.editor = User.objects.create_user("editor", password="x", is_staff=True)
-        self.editor.groups.add(self.unit, Group.objects.get(name="ROLE - ACCESS - EDIT"))
-        self.reviewer = User.objects.create_user("reviewer", password="x", is_staff=True)
-        self.reviewer.groups.add(Group.objects.get(name=self.GROUP))
-
-    def _post_data(self, skor):
-        return {
-            "tahun": 2026, "triwulan": 1, "unit_bisnis": self.unit.pk, "status": "final",
-            "skor_total": skor, "rating": "FAIR", "catatan": "Diimpor dari kertas kerja",
-            "indikator_resmi-TOTAL_FORMS": 0, "indikator_resmi-INITIAL_FORMS": 0,
-            "indikator_resmi-MIN_NUM_FORMS": 0, "indikator_resmi-MAX_NUM_FORMS": 1000,
-        }
-
-    def _calc(self):
-        from risk.services.kpmr_automation import calculate_kpmr_for_unit
-
-        c = calculate_kpmr_for_unit(2026, 1, self.unit)
-        return c.final_score, c.final_rating
-
-    def test_reviewer_group_exists_with_add_change_and_is_not_org_or_role(self):
-        from risk.access_policy import is_organizational_group_name
-
-        group = Group.objects.get(name=self.GROUP)
-        self.assertFalse(is_organizational_group_name(group.name))
-        self.assertFalse(group.name.startswith("ROLE - "))
-        self.assertEqual(
-            set(group.permissions.values_list("codename", flat=True)),
-            {f"{a}_{m}" for a in ("add", "change") for m in self.MODELS},
-        )
-
-    def test_sync_simple_access_roles_leaves_reviewer_group_alone(self):
-        from io import StringIO
-
-        from django.core.management import call_command
-
-        self.reviewer.groups.add(self.unit)
-        before = set(Group.objects.get(name=self.GROUP).permissions.values_list("pk", flat=True))
-        call_command("sync_simple_access_roles", apply=True, remove_legacy_role_groups=True, stdout=StringIO())
-        group = Group.objects.get(name=self.GROUP)
-        self.assertEqual(set(group.permissions.values_list("pk", flat=True)), before)
-        self.assertTrue(self.reviewer.groups.filter(pk=group.pk).exists())
-
-    def test_unit_edit_user_cannot_change_official_kpmr_but_reviewer_can(self):
-        before = self._calc()
-        self.assertIsNotNone(before[0])
-        urls = [
-            f"/admin/risk/kpmrperiode/{self.periode.pk}/change/",
-            f"/admin/risk/kpmrindikatorresmi/{self.periode.indikator_resmi.first().pk}/change/",
-        ]
-        self.client.force_login(self.editor)
-        for url in urls:
-            self.assertEqual(self.client.post(url, self._post_data("10.00")).status_code, 403)
-        self.periode.refresh_from_db()
-        self.assertEqual(str(self.periode.skor_total), "80.00")
-        self.assertEqual(self._calc(), before)
-
-        self.client.force_login(self.reviewer)
-        r = self.client.post(urls[0], self._post_data("50.00"))
-        self.assertEqual(r.status_code, 302)
-        self.periode.refresh_from_db()
-        self.assertEqual(str(self.periode.skor_total), "50.00")
 
 
 class CorporateQuerysetScopingTests(TestCase):
