@@ -63,7 +63,7 @@ class KPMRI1HybridTests(SimpleTestCase):
             no_item=1,
             kind="kuantitatif",
             target_impact=Decimal("1000"),
-            target_probability=Decimal("0.20"),
+            target_probability=Decimal("20"),
             actual_impact=Decimal("1000"),
             actual_probability=Decimal("10"),
         )
@@ -92,9 +92,10 @@ class KPMRI1HybridTests(SimpleTestCase):
         ]
         summary = _aggregate_hybrid_i1(items, 3)
         row = summary["groups"][0]
-        self.assertEqual(row["target"], Decimal("8"))
-        self.assertEqual(row["actual"], Decimal("9"))
-        self.assertEqual(row["comparison"], "above")
+        # bfe1d4e: only the III.A owner row (first by pk here) is read.
+        self.assertEqual(row["target"], Decimal("6"))
+        self.assertEqual(row["actual"], Decimal("5"))
+        self.assertEqual(row["comparison"], "below")
         self.assertEqual(summary["group_count"], 1)
 
     def test_mixed_hybrid_keeps_existing_90_60_40_policy(self):
@@ -102,15 +103,17 @@ class KPMRI1HybridTests(SimpleTestCase):
             make_item(
                 no_item=1,
                 kind="kuantitatif",
-                target_exposure=Decimal("100"),
+                target_impact=Decimal("100"),
+                target_probability=Decimal("100"),
                 actual_exposure=Decimal("80"),
                 pk=1,
             ),
             make_item(
                 no_item=2,
                 kind="kualitatif",
-                target_score=8,
-                actual_score=8,
+                # ratios 0.8 and 1.2 average exactly 1 => b/60 (bfe1d4e)
+                target_score=10,
+                actual_score=12,
                 pk=2,
             ),
         ]
@@ -134,14 +137,16 @@ class KPMRI1HybridTests(SimpleTestCase):
             make_item(
                 no_item=1,
                 kind="kuantitatif",
-                target_exposure=Decimal("100"),
+                target_impact=Decimal("100"),
+                target_probability=Decimal("100"),
                 actual_exposure=Decimal("150"),
                 pk=1,
             ),
             make_item(
                 no_item=2,
                 kind="kuantitatif",
-                target_exposure=Decimal("1000"),
+                target_impact=Decimal("1000"),
+                target_probability=Decimal("100"),
                 actual_exposure=Decimal("100"),
                 pk=2,
             ),
@@ -182,4 +187,4 @@ class KPMRI1HybridTests(SimpleTestCase):
         )
         self.assertIsNone(raw)
         self.assertEqual(option, "")
-        self.assertIn("belum semua top-risk", detail)
+        self.assertIn("Data top-risk belum lengkap", detail)

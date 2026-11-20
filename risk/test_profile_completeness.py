@@ -227,10 +227,13 @@ class ProfileCompletenessTests(TestCase):
         self.assertEqual(empty.status_label, "Lengkap")
 
     def test_qualitative_legacy_typo_skips_optional_numeric_findings(self):
+        # 68f526e: kategori_dampak is only a fallback for legacy rows without
+        # jenis_risiko (the field now defaults to "kuantitatif").
+        self.item.jenis_risiko = None
         self.item.kategori_dampak = MasterKategoriDampak.objects.create(
             nama="Dampak Kualilatif"
         )
-        self.item.save(update_fields=["kategori_dampak"])
+        self.item.save(update_fields=["jenis_risiko", "kategori_dampak"])
 
         result = check_profile_completeness(self.profile)
 
