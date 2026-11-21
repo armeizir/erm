@@ -1,59 +1,22 @@
 #!/usr/bin/env bash
+# Source-only export of the committed tree (HEAD). git archive packs tracked files only, so data that is
+# not in git (private_evidence/, private_*, media/, db.sqlite3, .env, backups) cannot end up in the ZIP
+# (R1-N21 / C11). Uncommitted changes are not included: commit first.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 OUTPUT="${1:-$ROOT/riskproject_clean_${STAMP}.zip}"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-
-mkdir -p "$TMP/riskproject"
-rsync -a \
-  --exclude='.git/' \
-  --exclude='.venv/' \
-  --exclude='venv/' \
-  --exclude='env/' \
-  --exclude='__pycache__/' \
-  --exclude='*.py[cod]' \
-  --exclude='.DS_Store' \
-  --include='.env.example' \
-  --exclude='.env' \
-  --exclude='.env.*' \
-  --exclude='db.sqlite3' \
-  --exclude='*.sqlite3' \
-  --exclude='*.sqlite3.*' \
-  --exclude='*.db' \
-  --exclude='*.dump' \
-  --exclude='*.sql' \
-  --exclude='*.sql.gz' \
-  --exclude='backups/' \
-  --exclude='prod_exports/' \
-  --exclude='exports/' \
-  --exclude='*.tar.gz' \
-  --exclude='*.zip' \
-  --exclude='media/' \
-  --exclude='staticfiles/' \
-  --exclude='*.log' \
-  --exclude='*.backup' \
-  --exclude='*.backup.*' \
-  --exclude='*.backup_*' \
-  --exclude='*_backup*' \
-  --exclude='*.bak' \
-  "$ROOT/" "$TMP/riskproject/"
-
-# Fail closed if a sensitive artifact slipped through.
-if find "$TMP/riskproject" -type f \( \
-    -name 'db.sqlite3' -o -name '*.sqlite3' -o -name '*.sqlite3.*' -o \
-    -name '.env' -o -name '*.dump' -o -name '*.sql' -o -name '*.sql.gz' \
-  \) -print -quit | grep -q .; then
-  echo 'ERROR: sensitive data artifact detected in clean export.' >&2
-  exit 1
-fi
 
 mkdir -p "$(dirname "$OUTPUT")"
 rm -f "$OUTPUT"
-(
-  cd "$TMP"
-  zip -qry "$OUTPUT" riskproject
-)
+git -C "$ROOT" archive --format=zip --prefix=riskproject/ -o "$OUTPUT" HEAD
+
+# Fail closed if a sensitive artifact was ever committed. grep reads the whole listing (no -q): an early
+# exit would SIGPIPE unzip, and under pipefail the check would then pass silently.
+if unzip -Z1 "$OUTPUT" | grep -E '(^|/)(\.env|[^/]*\.(sqlite3|sqlite3\..*|dump|sql|sql\.gz))$' >/dev/null; then
+  rm -f "$OUTPUT"
+  echo 'ERROR: sensitive data artifact detected in clean export.' >&2
+  exit 1
+fi
 echo "$OUTPUT"
