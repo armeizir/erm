@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -18,6 +19,8 @@ from .models import (
     MonthlyRiskReportSubmissionLog,
 )
 from .services import refresh_monthly_report_summary
+
+logger = logging.getLogger(__name__)
 
 
 IMPORTABLE_FIELDS = (
@@ -1200,11 +1203,25 @@ def _run_ai_review(batch, rows):
         return False, f"AI tidak tersedia ({exc}); analisis deterministik tetap dapat direview."
 
 
-@transaction.atomic
+def _assert_batch_still_analyzable(batch):
+    # Read again under the write lock: an import or a lock can land while the workbook is being parsed.
+    current = MonthlyRiskReportImportBatch.objects.select_related("report").get(pk=batch.pk)
+    if (
+        current.status == current.STATUS_IMPORTED
+        or current.report.is_locked
+        or current.report.status not in {"draft", "revision"}
+    ):
+        raise ValidationError(
+            "Batch atau laporan berubah selama analisis. Muat ulang halaman, lalu analisis ulang bila masih perlu."
+        )
+
+
 def analyze_import_batch(batch):
+    # R3-N04 / C16 (a): the workbook parse, the matching and the AI review (an HTTP call) run outside any
+    # transaction, because under SQLite's rollback journal an open transaction blocks every other writer.
+    # Only the row rewrite and the batch update are atomic, and they re-check the batch first.
     if batch.report.status not in {"draft", "revision"}:
         raise ValidationError("Import hanya dapat dilakukan pada laporan Draft atau Revision.")
-    batch.rows.all().delete()
     entries, parser_diagnostics = _parse_workbook(
         batch, include_diagnostics=True
     )
@@ -1250,22 +1267,25 @@ def analyze_import_batch(batch):
         )
         batch.analyzed_at = timezone.now()
         batch.error_message = ""
-        batch.save(
-            update_fields=[
-                "status",
-                "parser_version",
-                "target_fingerprint",
-                "analysis_summary",
-                "blocking_reason",
-                "ai_used",
-                "ai_summary",
-                "analyzed_at",
-                "error_message",
-                "updated_at",
-            ]
-        )
+        with transaction.atomic():
+            batch.rows.all().delete()
+            _assert_batch_still_analyzable(batch)
+            batch.save(
+                update_fields=[
+                    "status",
+                    "parser_version",
+                    "target_fingerprint",
+                    "analysis_summary",
+                    "blocking_reason",
+                    "ai_used",
+                    "ai_summary",
+                    "analyzed_at",
+                    "error_message",
+                    "updated_at",
+                ]
+            )
         return batch
-    rows = []
+    row_values = []
     for entry in entries:
         item, method, confidence, candidates = _match_item(batch.report, entry)
         level, issues = _validate_entry(
@@ -1281,8 +1301,8 @@ def analyze_import_batch(batch):
                 and key in entry["raw_data"].get("empty_quarter_fields", [])
             )
         }
-        rows.append(
-            MonthlyRiskReportImportRow.objects.create(
+        row_values.append(
+            dict(
                 batch=batch,
                 source_reference=entry["source_reference"],
                 risk_code=entry["risk_code"],
@@ -1323,39 +1343,49 @@ def analyze_import_batch(batch):
             summary["unmatched"] += 1
         if level == MonthlyRiskReportImportRow.LEVEL_RED:
             summary["invalid"] += 1
-    matched_risk_ids = {
-        row.matched_report_item_id
-        for row in rows
-        if row.raw_data.get("source_sheet") == "III.A"
-        and row.matched_report_item_id
-    }
     target_ids = set(batch.report.items.values_list("pk", flat=True))
-    target_only_ids = sorted(target_ids - matched_risk_ids)
-    summary["matched_risks"] = len(matched_risk_ids)
-    summary["target_only"] = len(target_only_ids)
-    summary["target_only_ids"] = target_only_ids
-    ai_used, ai_summary = _run_ai_review(batch, rows)
-    batch.status = batch.STATUS_REVIEW
-    batch.ai_used = ai_used
-    batch.ai_summary = ai_summary
-    batch.analyzed_at = timezone.now()
-    batch.error_message = ""
-    batch.parser_version = IMPORT_PARSER_VERSION
-    batch.target_fingerprint = fingerprint
-    batch.analysis_summary = summary
-    batch.blocking_reason = ""
-    batch.save(update_fields=[
-        "status",
-        "ai_used",
-        "ai_summary",
-        "analyzed_at",
-        "error_message",
-        "parser_version",
-        "target_fingerprint",
-        "analysis_summary",
-        "blocking_reason",
-        "updated_at",
-    ])
+    with transaction.atomic():
+        batch.rows.all().delete()
+        _assert_batch_still_analyzable(batch)
+        rows = [MonthlyRiskReportImportRow.objects.create(**values) for values in row_values]
+        matched_risk_ids = {
+            row.matched_report_item_id
+            for row in rows
+            if row.raw_data.get("source_sheet") == "III.A"
+            and row.matched_report_item_id
+        }
+        target_only_ids = sorted(target_ids - matched_risk_ids)
+        summary["matched_risks"] = len(matched_risk_ids)
+        summary["target_only"] = len(target_only_ids)
+        summary["target_only_ids"] = target_only_ids
+        batch.status = batch.STATUS_REVIEW
+        batch.ai_used = False
+        batch.ai_summary = "AI tidak dijalankan; analisis deterministik digunakan."
+        batch.analyzed_at = timezone.now()
+        batch.error_message = ""
+        batch.parser_version = IMPORT_PARSER_VERSION
+        batch.target_fingerprint = fingerprint
+        batch.analysis_summary = summary
+        batch.blocking_reason = ""
+        batch.save(update_fields=[
+            "status",
+            "ai_used",
+            "ai_summary",
+            "analyzed_at",
+            "error_message",
+            "parser_version",
+            "target_fingerprint",
+            "analysis_summary",
+            "blocking_reason",
+            "updated_at",
+        ])
+    try:
+        batch.ai_used, batch.ai_summary = _run_ai_review(batch, rows)
+        batch.save(update_fields=["ai_used", "ai_summary", "updated_at"])
+    except Exception:
+        # Advisory only. The rows and REVIEW are committed, so a failure here must not reach the caller,
+        # which would mark the batch FAILED and discard the workbook.
+        logger.warning("monthly import: AI review skipped for batch %s", batch.pk, exc_info=True)
     return batch
 
 

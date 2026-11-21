@@ -612,6 +612,82 @@ class MonthlyRiskReportAdminTests(TestCase):
         expected = {1: 1, 3: 1, 4: 2, 6: 2, 7: 3, 9: 3, 10: 4, 12: 4}
         self.assertEqual({month: report_quarter(month) for month in expected}, expected)
 
+    def _stubbed_analysis(self, group_name):
+        """A batch plus a runner for analyze_import_batch with the workbook, matching and AI review stubbed."""
+        from unittest.mock import patch
+
+        from . import import_services
+
+        report = self._report(group_name)
+        item = MonthlyRiskReportItem.objects.create(report=report, risk_event=self._risk_item(report))
+        batch = MonthlyRiskReportImportBatch.objects.create(
+            report=report, source_file="monthly_report/imports/stub.xlsx", original_filename="stub.xlsx",
+            file_sha256="1" * 64, uploaded_by=self.admin_user,
+        )
+        entry = {"source_sheet": "III.A", "source_reference": "III.A:5", "risk_code": "1",
+                 "risk_event_text": "Risiko uji", "proposed_data": {}, "raw_data": {"source_sheet": "III.A"}}
+
+        def run(on_parse=lambda batch: None, on_ai_review=lambda: None):
+            def parse(batch, include_diagnostics=False):
+                on_parse(batch)
+                return [entry], {}
+
+            def ai_review(batch, rows):
+                on_ai_review()
+                return False, "AI tidak aktif; analisis deterministik digunakan."
+
+            with patch.object(import_services, "_parse_workbook", parse), \
+                    patch.object(import_services, "_match_item", return_value=(item, "code", 100, [])), \
+                    patch.object(import_services, "_validate_entry", return_value=("green", [])), \
+                    patch.object(import_services, "_run_ai_review", ai_review):
+                return analyze_import_batch(batch)
+
+        return batch, run
+
+    def test_analysis_parses_and_reviews_outside_any_transaction(self):
+        # R3-N04 / C16 (a): under SQLite's rollback journal an open transaction blocks every other writer,
+        # so the workbook parse and the AI review (an HTTP call) must not run inside one.
+        from django.db import connection
+
+        batch, run = self._stubbed_analysis("BID LOCK")
+        baseline = len(connection.atomic_blocks)
+        depth = {}
+        run(on_parse=lambda batch: depth.setdefault("parse", len(connection.atomic_blocks) - baseline),
+            on_ai_review=lambda: depth.setdefault("ai_review", len(connection.atomic_blocks) - baseline))
+        self.assertEqual(depth, {"parse": 0, "ai_review": 0})
+        batch.refresh_from_db()
+        self.assertEqual((batch.status, batch.rows.count()), (batch.STATUS_REVIEW, 1))
+
+    def test_analysis_keeps_the_rows_of_a_batch_imported_while_it_parsed(self):
+        # Parsing outside the transaction opens a window. The re-check under the write lock must catch an
+        # import that lands in it, so the applied rows (the import's audit trail) are not deleted.
+        batch, run = self._stubbed_analysis("BID GUARD")
+        applied = MonthlyRiskReportImportRow.objects.create(
+            batch=batch, source_reference="III.A:1", validation_level="green",
+            applied_data={"realisasi_eksposur": "1.00"},
+        )
+
+        def import_meanwhile(batch):
+            MonthlyRiskReportImportBatch.objects.filter(pk=batch.pk).update(
+                status=MonthlyRiskReportImportBatch.STATUS_IMPORTED
+            )
+
+        with self.assertRaises(ValidationError):
+            run(on_parse=import_meanwhile)
+        self.assertTrue(MonthlyRiskReportImportRow.objects.filter(pk=applied.pk).exists())
+
+    def test_a_failing_ai_review_after_commit_keeps_the_analysis(self):
+        # The upload view marks a batch FAILED and discards its workbook on any exception, so the advisory
+        # AI review, which now runs after the rows are committed, must not raise.
+        batch, run = self._stubbed_analysis("BID AI DOWN")
+
+        def ai_down():
+            raise RuntimeError("AI provider unreachable")
+
+        run(on_ai_review=ai_down)
+        batch.refresh_from_db()
+        self.assertEqual((batch.status, batch.rows.count()), (batch.STATUS_REVIEW, 1))
+
     def test_official_july_import_uses_q3_columns_and_monthly_kri_column(self):
         july = PeriodeLaporan.objects.create(
             tahun_buku=self.tahun_buku,

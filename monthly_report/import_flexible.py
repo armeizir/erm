@@ -99,8 +99,8 @@ def install(namespace):
     if expected!=actual:fatal.append('Eksposur sumber tidak sesuai dampak × probabilitas; perbaiki/konfirmasi sumber melalui alur khusus, bukan dihitung ulang diam-diam.')
   if not p:issues.append('Tidak ada nilai periode terpilih untuk diisi. Pilih Lewati.')
   return ('red' if fatal else 'yellow' if issues else 'green'),list(dict.fromkeys(issues+fatal))
- @transaction.atomic
  def analyze(batch):
+  # Not atomic (R3-N04 / C16 a): old_analyze parses outside any transaction and re-checks these under the write lock.
   if batch.status==batch.STATUS_IMPORTED:raise ValidationError('Batch yang sudah diimpor tidak dapat dianalisis ulang.')
   if batch.report.is_locked:raise ValidationError('Laporan terkunci.')
   return old_analyze(batch)
