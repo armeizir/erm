@@ -150,6 +150,25 @@ class LoginThrottleTests(TestCase):
                 self.client.login(username="aduser", password="wrong")
         self.assertEqual(throttled_during_bind, [False, False, False, False, True])
 
+    def test_an_ad_sign_in_resets_the_typed_name_after_an_ad_rename(self):
+        # AD matches the local account by mail, so the typed sAMAccountName can differ from the local username.
+        get_user_model().objects.create_user("old.name", email="renamed@example.invalid", is_staff=True)
+        entry = {"mail": [b"renamed@example.invalid"], "name": [b"Renamed User"], "sAMAccountName": [b"new.name"]}
+
+        def bind(who, password):
+            if password == "wrong":
+                raise ldap.INVALID_CREDENTIALS
+
+        conn = mock.Mock()
+        conn.simple_bind_s.side_effect = bind
+        conn.search_s.return_value = [("cn=x", entry)]
+        with mock.patch.object(PLNLDAPBackend, "_settings", return_value=LDAP_SETTINGS), \
+                mock.patch("risk.backends.ldap.initialize", return_value=conn):
+            for _ in range(2):
+                for _ in range(4):
+                    self.client.login(username="new.name", password="wrong")
+                self.assertTrue(self.client.login(username="new.name", password="ad-pw"))
+
     def test_a_locked_database_does_not_break_sign_in(self):
         # R3-N04: an import can hold the SQLite write lock longer than the busy timeout.
         self.client = Client(raise_request_exception=False)

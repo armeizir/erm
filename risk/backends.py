@@ -48,12 +48,17 @@ def _hold_off(username):
     return False
 
 
-@receiver(user_logged_in)
-def _reset_login_failures(sender, user, **kwargs):
+def _clear_attempts(username):
     try:
-        cache.delete(_login_failure_key(user.get_username()))
+        cache.delete(_login_failure_key(username))
     except DatabaseError:
         logger.warning("login throttle: count not reset, cache write failed")
+
+
+@receiver(user_logged_in)
+def _reset_login_failures(sender, user, **kwargs):
+    # Local fallback: the typed name is the local username. AD sign-ins are reset in PLNLDAPBackend.authenticate.
+    _clear_attempts(user.get_username())
 
 
 class PLNLDAPBackend(BaseBackend):
@@ -298,6 +303,8 @@ class PLNLDAPBackend(BaseBackend):
                 user.last_name = " ".join(parts[1:]) if len(parts) > 1 else ""
 
             user.save()
+            # Reset the name that was counted: after an AD rename it differs from the local username.
+            _clear_attempts(original_username)
 
             return user
 
