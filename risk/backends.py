@@ -281,16 +281,12 @@ class PLNLDAPBackend(BaseBackend):
 
 class SuperuserOnlyModelBackend(ModelBackend):
     """
-    Fallback login lokal untuk admin Django.
-    User harus aktif dan berstatus staff agar bisa masuk ke admin.
+    Fallback login dengan password lokal, hanya untuk superuser staff aktif
+    (akun darurat saat AD tidak bisa dipakai). Akun lain wajib login lewat AD.
+    Pemeriksaan izin (has_perm) tetap dilayani ModelBackend untuk semua user,
+    termasuk user yang login lewat AD.
     """
-    def authenticate(self, request, username=None, password=None, **kwargs):
-        user = super().authenticate(
-            request,
-            username=username,
-            password=password,
-            **kwargs
-        )
-        if user and user.is_active and user.is_staff:
-            return user
-        return None
+    def user_can_authenticate(self, user):
+        # Dipakai authenticate() dan get_user(), jadi sesi lama dari fallback
+        # milik akun non-superuser ikut ditolak.
+        return user.is_superuser and user.is_staff and super().user_can_authenticate(user)
