@@ -22,6 +22,10 @@ if DB_ENGINE == "django.db.backends.sqlite3":
                 "DB_NAME",
                 str(BASE_DIR / "db.sqlite3"),
             ),
+            # C16 / R3-N04: wait up to 20 s for the write lock a monthly import holds, instead of
+            # failing with "database is locked" after the 5 s default. Same variable as dev.py.
+            # ponytail: mitigation only; moving the import's parse out of its transaction is the fix.
+            "OPTIONS": {"timeout": int(os.environ.get("SQLITE_TIMEOUT", "20"))},
         }
     }
 else:
