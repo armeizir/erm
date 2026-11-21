@@ -537,3 +537,5 @@ class RCCExportFormulaTests(TestCase):
             [(cell.data_type, cell.value) for cell in cells],
             [("s", "'=1+1"), ("s", "'=HYPERLINK(\"http://x.invalid\",\"klik\")"), ("s", "'=1+1")],
         )
+        # The "-" placeholder for a missing category or owner stays a plain "-", without an apostrophe.
+        self.assertEqual([workbook["Drilldown"]["C2"].value, workbook["Drilldown"]["D2"].value], ["-", "-"])

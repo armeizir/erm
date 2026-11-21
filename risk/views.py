@@ -946,6 +946,11 @@ def _risk_prediction_detail(selected_risk_id, year):
     }
 
 
+def _rcc_text(value):
+    # "-" is the drilldown placeholder for a missing value; _safe_text would turn it into a visible '-.
+    return value if value == "-" else _safe_text(value)
+
+
 def _export_workbook(context, params):
     workbook = Workbook()
     sheet = workbook.active
@@ -972,7 +977,7 @@ def _export_workbook(context, params):
     start_row = 5
     for idx, (label, value) in enumerate(filter_pairs, start=start_row):
         sheet[f"A{idx}"] = label
-        sheet[f"B{idx}"] = _safe_text(value)  # filter values come straight from the URL
+        sheet[f"B{idx}"] = _rcc_text(value)  # filter values come straight from the URL
         sheet[f"A{idx}"].font = bold_font
 
     stats_row = 12
@@ -1044,16 +1049,16 @@ def _export_workbook(context, params):
 
     for row_idx, risk in enumerate(context["drilldown_rows"], start=2):
         detail_sheet.cell(row_idx, 1).value = risk["no_risiko"]
-        detail_sheet.cell(row_idx, 2).value = _safe_text(risk["peristiwa_risiko"])
-        detail_sheet.cell(row_idx, 3).value = _safe_text(risk["kategori_risiko"])
-        detail_sheet.cell(row_idx, 4).value = _safe_text(risk["pemilik_risiko"])
-        detail_sheet.cell(row_idx, 5).value = _safe_text(risk["status"])
+        detail_sheet.cell(row_idx, 2).value = _rcc_text(risk["peristiwa_risiko"])
+        detail_sheet.cell(row_idx, 3).value = _rcc_text(risk["kategori_risiko"])
+        detail_sheet.cell(row_idx, 4).value = _rcc_text(risk["pemilik_risiko"])
+        detail_sheet.cell(row_idx, 5).value = _rcc_text(risk["status"])
         detail_sheet.cell(row_idx, 6).value = context["mode_label"]
         detail_sheet.cell(row_idx, 7).value = risk["dampak"]
         detail_sheet.cell(row_idx, 8).value = risk["kemungkinan"]
-        detail_sheet.cell(row_idx, 9).value = _safe_text(risk["level"])
+        detail_sheet.cell(row_idx, 9).value = _rcc_text(risk["level"])
         detail_sheet.cell(row_idx, 10).value = risk["score"]
-        detail_sheet.cell(row_idx, 11).value = _safe_text(risk["summary"])
+        detail_sheet.cell(row_idx, 11).value = _rcc_text(risk["summary"])
 
     widths = {
         "RCC Summary": {"A": 20, "B": 32},
