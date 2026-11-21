@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.db import OperationalError
 from django.test import Client, TestCase
 
-from risk.backends import PLNLDAPBackend
+from risk.backends import PLNLDAPBackend, login_throttled
 
 LDAP_SETTINGS = {
     "enabled": True,
@@ -133,6 +133,22 @@ class LoginThrottleTests(TestCase):
             for username in ("aduser", "ADUSER", "AdUser", "aduser@example.invalid", "aduser", "Aduser"):
                 self.client.login(username=username, password="wrong")
         self.assertEqual(initialize.call_count, 5)
+
+    def test_an_attempt_is_counted_before_ad_sees_the_password(self):
+        # Counting first keeps parallel requests from all passing the gate while earlier ones are still binding.
+        throttled_during_bind = []
+
+        def bind(*args):
+            throttled_during_bind.append(login_throttled("aduser"))
+            raise ldap.INVALID_CREDENTIALS
+
+        conn = mock.Mock()
+        conn.simple_bind_s.side_effect = bind
+        with mock.patch.object(PLNLDAPBackend, "_settings", return_value=LDAP_SETTINGS), \
+                mock.patch("risk.backends.ldap.initialize", return_value=conn):
+            for _ in range(5):
+                self.client.login(username="aduser", password="wrong")
+        self.assertEqual(throttled_during_bind, [False, False, False, False, True])
 
     def test_a_locked_database_does_not_break_sign_in(self):
         # R3-N04: an import can hold the SQLite write lock longer than the busy timeout.

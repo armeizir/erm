@@ -7,14 +7,14 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import BaseBackend, ModelBackend
-from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.contrib.auth.signals import user_logged_in
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.db import DatabaseError
 from django.dispatch import receiver
 
-# R1-N14 / C7: refuse a username after LOGIN_FAILURE_LIMIT failed sign-ins within LOGIN_FAILURE_WINDOW,
-# before AD or the local fallback sees the password. The count lives in the shared prisma_cache.
+# R1-N14 / C7: refuse a username after LOGIN_FAILURE_LIMIT sign-in attempts without a success within
+# LOGIN_FAILURE_WINDOW, before AD or the local fallback sees the password. The count lives in the shared prisma_cache.
 # ponytail: per username only; add a per-IP limit once nginx passes a trusted client IP (every request comes from 127.0.0.1).
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW = 15 * 60
@@ -28,18 +28,24 @@ def login_throttled(username):
     return cache.get(_login_failure_key(username), 0) >= LOGIN_FAILURE_LIMIT
 
 
-@receiver(user_login_failed)
-def _count_login_failure(sender, credentials=None, **kwargs):
-    username = (credentials or {}).get("username")
-    if not username or login_throttled(username):  # a refused attempt is not counted, so the block ends on time
-        return
+def _hold_off(username):
+    """Count this attempt before any password check; True when the username is held off.
+
+    Counting first keeps parallel requests from all passing the gate while earlier ones are still binding.
+    ponytail: get + set is not atomic, so a burst can still slip through in the milliseconds between them;
+    a counter table updated with F("count") + 1 closes that if it ever matters.
+    """
     key = _login_failure_key(username)
+    count = cache.get(key, 0)
+    if count >= LOGIN_FAILURE_LIMIT:
+        return True  # a refused attempt is not counted, so the block ends on time
     try:
-        cache.set(key, cache.get(key, 0) + 1, LOGIN_FAILURE_WINDOW)
+        cache.set(key, count + 1, LOGIN_FAILURE_WINDOW)
     except DatabaseError:
-        # ponytail: fail open; while an import holds the SQLite write lock (R3-N04) this failure goes
+        # ponytail: fail open; while an import holds the SQLite write lock (R3-N04) this attempt goes
         # uncounted instead of turning the login page into a 500. Fixing R3-N04 (C16) removes the gap.
-        logger.warning("login throttle: failure not counted, cache write failed")
+        logger.warning("login throttle: attempt not counted, cache write failed")
+    return False
 
 
 @receiver(user_logged_in)
@@ -191,7 +197,7 @@ class PLNLDAPBackend(BaseBackend):
     def authenticate(self, request, username=None, password=None, **kwargs):
         if not username or not password:
             return None
-        if login_throttled(username):
+        if _hold_off(username):
             # First backend: stopping here keeps both AD and the local fallback away from this password.
             raise PermissionDenied
 
