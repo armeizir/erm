@@ -511,3 +511,29 @@ class CorporateQuerysetScopingTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertNotContains(r, "Gangguan Padam")
         self.assertNotContains(r, "6726701018")
+
+
+class RCCExportFormulaTests(TestCase):
+    # R1-N20 / C9: text from the URL or from risk records lands in the RCC workbook as text, never as a formula.
+    def test_formula_like_text_is_written_as_text(self):
+        import io
+
+        from openpyxl import load_workbook
+
+        from masterdata.models import MasterBUMN
+        from risk.models import ProfilRisikoKorporatItem, ProfilRisikoKorporatSummary
+
+        summary = ProfilRisikoKorporatSummary.objects.create(judul="Profil 2026", tahun=2026)
+        ProfilRisikoKorporatItem.objects.create(
+            summary=summary, no_item=1, bumn=MasterBUMN.objects.create(nama="PT RCC", kode="RCC"),
+            peristiwa_risiko='=HYPERLINK("http://x.invalid","klik")', status="=1+1",
+        )
+        self.client.force_login(User.objects.create_superuser("rcc-admin", password="unused"))
+        response = self.client.get("/rcc/export/excel/", {"tahun": "2026", "status": "=1+1"})
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(io.BytesIO(response.content))
+        cells = [workbook["RCC Summary"]["B7"], workbook["Drilldown"]["B2"], workbook["Drilldown"]["E2"]]
+        self.assertEqual(
+            [(cell.data_type, cell.value) for cell in cells],
+            [("s", "'=1+1"), ("s", "'=HYPERLINK(\"http://x.invalid\",\"klik\")"), ("s", "'=1+1")],
+        )
