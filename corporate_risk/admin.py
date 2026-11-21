@@ -707,7 +707,7 @@ class MonteCarloKorporatResultAdmin(admin.ModelAdmin):
             <canvas id="{chart_id}" style="width:100%; height:420px;"></canvas>
         </div>
 
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
         <script>
         (function() {{
             const labels = {json.dumps(labels)};
@@ -2507,7 +2507,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
                 Forecast DMP menampilkan histogram frekuensi hasil Monte Carlo. Area merah adalah skenario di bawah target,
                 area biru adalah skenario yang mencapai/melewati target.
             </div>
-            <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+            <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
             <script>
             (function() {{
                 const canvas = document.getElementById("{chart_id}");
@@ -3136,7 +3136,7 @@ class MultiMetricMonteCarloResultAdmin(admin.ModelAdmin):
             Rentang score ditampilkan dari <strong>{self._fmt(y_min, 2)}</strong> sampai <strong>{self._fmt(y_max, 2)}</strong>.
         </div>
 
-        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js" integrity="sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0" crossorigin="anonymous"></script>
         <script>
         (function() {{
             const canvas = document.getElementById("{chart_id}");
