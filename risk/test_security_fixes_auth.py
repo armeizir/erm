@@ -1,7 +1,9 @@
 from unittest import mock
 
+import ldap
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.db import OperationalError
+from django.test import Client, TestCase
 
 from risk.backends import PLNLDAPBackend
 
@@ -96,3 +98,53 @@ class LocalPasswordFallbackTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 302)
         self.assertIn("/admin/login/", response["Location"])
+
+
+class LoginThrottleTests(TestCase):
+    # R1-N14 / C7: 5 failed sign-ins within 15 minutes hold a username off, before AD or the local fallback sees the password.
+    def setUp(self):
+        ldap_off = mock.patch.object(
+            PLNLDAPBackend, "_settings", return_value={**LDAP_SETTINGS, "enabled": False}
+        )
+        ldap_off.start()
+        self.addCleanup(ldap_off.stop)
+        User = get_user_model()
+        for username in ("breakglass", "other"):
+            User.objects.create_user(username, password="right-pw", is_staff=True, is_superuser=True)
+
+    def _post_login(self, username, password):
+        return self.client.post("/admin/login/", {"username": username, "password": password, "next": "/admin/"})
+
+    def test_five_failures_hold_the_username_off_even_with_the_right_password(self):
+        for _ in range(5):
+            self.assertEqual(self._post_login("breakglass", "wrong").status_code, 200)
+        response = self._post_login("breakglass", "right-pw")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual([e.code for e in response.context["form"].non_field_errors().as_data()], ["throttled"])
+        self.assertEqual(self._post_login("other", "right-pw").status_code, 302)
+
+    def test_blocked_username_never_reaches_ad(self):
+        conn = mock.Mock()
+        conn.simple_bind_s.side_effect = ldap.INVALID_CREDENTIALS
+        with mock.patch.object(PLNLDAPBackend, "_settings", return_value=LDAP_SETTINGS), \
+                mock.patch("risk.backends.ldap.initialize", return_value=conn) as initialize:
+            # AD matches sAMAccountName case-insensitively and accepts the mail form, so variants share one count.
+            for username in ("aduser", "ADUSER", "AdUser", "aduser@example.invalid", "aduser", "Aduser"):
+                self.client.login(username=username, password="wrong")
+        self.assertEqual(initialize.call_count, 5)
+
+    def test_a_locked_database_does_not_break_sign_in(self):
+        # R3-N04: an import can hold the SQLite write lock longer than the busy timeout.
+        self.client = Client(raise_request_exception=False)
+        locked = OperationalError("database is locked")
+        with mock.patch("django.core.cache.backends.db.DatabaseCache.set", side_effect=locked), \
+                mock.patch("django.core.cache.backends.db.DatabaseCache.delete", side_effect=locked):
+            self.assertEqual(self._post_login("breakglass", "wrong").status_code, 200)
+            self.assertEqual(self._post_login("breakglass", "right-pw").status_code, 302)
+
+    def test_a_successful_sign_in_resets_the_count(self):
+        for _ in range(2):
+            for _ in range(4):
+                self.client.login(username="breakglass", password="wrong")
+            self.assertTrue(self.client.login(username="breakglass", password="right-pw"))

@@ -7,6 +7,47 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import BaseBackend, ModelBackend
+from django.contrib.auth.signals import user_logged_in, user_login_failed
+from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
+from django.db import DatabaseError
+from django.dispatch import receiver
+
+# R1-N14 / C7: refuse a username after LOGIN_FAILURE_LIMIT failed sign-ins within LOGIN_FAILURE_WINDOW,
+# before AD or the local fallback sees the password. The count lives in the shared prisma_cache.
+# ponytail: per username only; add a per-IP limit once nginx passes a trusted client IP (every request comes from 127.0.0.1).
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_FAILURE_WINDOW = 15 * 60
+
+
+def _login_failure_key(username):
+    return "login-fail:" + (username or "").strip().lower().split("@")[0]
+
+
+def login_throttled(username):
+    return cache.get(_login_failure_key(username), 0) >= LOGIN_FAILURE_LIMIT
+
+
+@receiver(user_login_failed)
+def _count_login_failure(sender, credentials=None, **kwargs):
+    username = (credentials or {}).get("username")
+    if not username or login_throttled(username):  # a refused attempt is not counted, so the block ends on time
+        return
+    key = _login_failure_key(username)
+    try:
+        cache.set(key, cache.get(key, 0) + 1, LOGIN_FAILURE_WINDOW)
+    except DatabaseError:
+        # ponytail: fail open; while an import holds the SQLite write lock (R3-N04) this failure goes
+        # uncounted instead of turning the login page into a 500. Fixing R3-N04 (C16) removes the gap.
+        logger.warning("login throttle: failure not counted, cache write failed")
+
+
+@receiver(user_logged_in)
+def _reset_login_failures(sender, user, **kwargs):
+    try:
+        cache.delete(_login_failure_key(user.get_username()))
+    except DatabaseError:
+        logger.warning("login throttle: count not reset, cache write failed")
 
 
 class PLNLDAPBackend(BaseBackend):
@@ -150,6 +191,9 @@ class PLNLDAPBackend(BaseBackend):
     def authenticate(self, request, username=None, password=None, **kwargs):
         if not username or not password:
             return None
+        if login_throttled(username):
+            # First backend: stopping here keeps both AD and the local fallback away from this password.
+            raise PermissionDenied
 
         ldap_settings = self._settings()
         if not ldap_settings["enabled"]:

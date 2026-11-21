@@ -1,5 +1,8 @@
 from django.contrib.admin import AdminSite
+from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.models import Group, User
+from django.core.exceptions import ValidationError
+from risk.backends import login_throttled
 from django.apps import apps
 from django.urls import reverse
 from masterdata.models import (
@@ -69,7 +72,18 @@ from risk.models import (
 )
 
 
+class ThrottledLoginForm(AdminAuthenticationForm):
+    def get_invalid_login_error(self):
+        if login_throttled(self.cleaned_data.get("username")):
+            return ValidationError(
+                "Terlalu banyak percobaan login gagal untuk akun ini. Coba lagi dalam 15 menit.",
+                code="throttled",
+            )
+        return super().get_invalid_login_error()
+
+
 class RiskAdminSite(AdminSite):
+    login_form = ThrottledLoginForm
     site_header = "Manajemen Risiko PLN Batam"
     site_title = "Manajemen Risiko PLN Batam"
     index_title = "Dashboard Enterprise"
