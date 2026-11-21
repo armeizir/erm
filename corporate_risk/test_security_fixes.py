@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from masterdata.models import MasterBUMN, PeriodeLaporan, TahunBuku
@@ -241,3 +241,23 @@ class KorporatSnapshotEscapingTests(MultiMetricAdminFixtureMixin, TestCase):
         narasi = str(ma.narasi_analisis_html(r))
         self.assertEqual(narasi.count("&lt;img src=x onerror=1&gt; R&amp;D"), 3)
         self.assertNotIn("&amp;amp;", narasi)
+
+
+class MonteCarloLimitTests(SimpleTestCase):
+    # R1-N03 / R3-N01 / C12: at most 100,000 trials and a 24-month horizon on every model the admin saves them to.
+    def test_trials_and_horizon_have_an_upper_limit(self):
+        from django.core.exceptions import ValidationError
+
+        from corporate_risk.models import MonteCarloKorporatConfig, MultiMetricMonteCarloResult
+
+        cases = [
+            (MultiMetricMonteCarloResult, "n_simulations", 100_000, 100_001),
+            (MultiMetricMonteCarloResult, "forecast_periods", 24, 25),
+            (MonteCarloKorporatConfig, "n_simulations", 100_000, 100_001),
+        ]
+        for model, name, allowed, too_big in cases:
+            field = model._meta.get_field(name)
+            with self.subTest(model=model.__name__, field=name):
+                field.run_validators(allowed)
+                with self.assertRaises(ValidationError):
+                    field.run_validators(too_big)

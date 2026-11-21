@@ -1,10 +1,15 @@
 from django.db import models
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.conf import settings
 from core.models import TimeStampedModel
 from masterdata.models import PeriodeLaporan
 from risk.models import ProfilRisikoKorporatItem
+
+# C12 (R1-N03, R3-N01): every sample is kept in the result and the run holds the admin transaction,
+# so trials and horizon have an upper bound. Production used at most 10,000 trials and 9 periods.
+MAX_MONTE_CARLO_TRIALS = 100_000
+MAX_TRIALS_VALIDATOR = MaxValueValidator(MAX_MONTE_CARLO_TRIALS, "Monte Carlo Trials maksimal 100,000.")
 
 
 class MonteCarloKorporatConfig(TimeStampedModel):
@@ -45,7 +50,7 @@ class MonteCarloKorporatConfig(TimeStampedModel):
         default="normal",
     )
 
-    n_simulations = models.PositiveIntegerField(default=10000)
+    n_simulations = models.PositiveIntegerField(default=10000, validators=[MAX_TRIALS_VALIDATOR])
     minimum_history_points = models.PositiveIntegerField(default=2)
 
     is_active = models.BooleanField(default=True)
@@ -537,8 +542,9 @@ class MultiMetricMonteCarloResult(models.Model):
     )
     forecast_periods = models.PositiveSmallIntegerField(
         default=9,
+        validators=[MaxValueValidator(24, "Periods to Forecast maksimal 24 bulan.")],
         verbose_name="Periods to Forecast",
-        help_text="Jumlah periode/bulan ke depan yang diproyeksikan.",
+        help_text="Jumlah periode/bulan ke depan yang diproyeksikan (maksimal 24).",
     )
     prediction_interval = models.CharField(
         max_length=10,
@@ -548,9 +554,9 @@ class MultiMetricMonteCarloResult(models.Model):
     )
     n_simulations = models.PositiveIntegerField(
         default=10000,
-        validators=[MinValueValidator(1000)],
+        validators=[MinValueValidator(1000), MAX_TRIALS_VALIDATOR],
         verbose_name="Monte Carlo Trials",
-        help_text="Minimal 1,000 trials. Rekomendasi 10,000 trials untuk hasil yang lebih stabil.",
+        help_text="1,000 sampai 100,000 trials. Rekomendasi 10,000 trials untuk hasil yang lebih stabil.",
     )
     distribution_type = models.CharField(
         max_length=20,
