@@ -585,3 +585,54 @@ class KnowledgeBaseAttachmentTypeTests(TestCase):
             {name: refused(name) for name in refused_names + accepted_names},
             {**{name: True for name in refused_names}, **{name: False for name in accepted_names}},
         )
+
+
+class CompletenessLogUnitScopeTests(TestCase):
+    # C14 / R1-N10: the completeness notification log and assessment snapshots showed every unit to anyone
+    # holding view permission. Unit users now see their own units only; superusers and risk admins see all.
+    def setUp(self):
+        from risk.models import (
+            KontrakManajemen,
+            ProfileCompletenessAssessment,
+            ProfileCompletenessNotificationLog,
+            ReAssessmentSummary,
+        )
+
+        for name in ("BID ALPHA", "BID BETA"):
+            unit = Group.objects.create(name=name)
+            km = KontrakManajemen.objects.create(judul=f"KM {name}", tahun=2026, unit_bisnis=unit)
+            profile = ReAssessmentSummary.objects.create(
+                judul=f"Profil {name}", tahun=2026, unit_bisnis=unit, kontrak_manajemen=km
+            )
+            ProfileCompletenessNotificationLog.objects.create(
+                profile=profile, unit_bisnis=unit, issue_fingerprint="x", status="sent"
+            )
+            ProfileCompletenessAssessment.objects.create(
+                profile=profile, unit_bisnis=unit, tahun=2026, percentage=50, issue_fingerprint="x"
+            )
+        self.unit_user = User.objects.create_user("unit-viewer", password="unused", is_staff=True)
+        self.risk_admin = User.objects.create_user("risk-admin", password="unused", is_staff=True)
+        self.unit_user.groups.add(Group.objects.get(name="BID ALPHA"))
+        self.risk_admin.groups.add(Group.objects.create(name="Risk Admin"))
+        for user in (self.unit_user, self.risk_admin):
+            user.user_permissions.add(*Permission.objects.filter(
+                codename__in=["view_profilecompletenessnotificationlog", "view_profilecompletenessassessment"]
+            ))
+
+    def _units_seen(self, user, model):
+        self.client.force_login(user)
+        response = self.client.get(f"/admin/risk/{model}/")
+        return sorted(obj.unit_bisnis.name for obj in response.context["cl"].queryset)
+
+    def test_unit_user_sees_own_unit_and_risk_admin_sees_all(self):
+        seen = {
+            (user.username, model): self._units_seen(user, model)
+            for user in (self.unit_user, self.risk_admin)
+            for model in ("profilecompletenessnotificationlog", "profilecompletenessassessment")
+        }
+        self.assertEqual(seen, {
+            ("unit-viewer", "profilecompletenessnotificationlog"): ["BID ALPHA"],
+            ("unit-viewer", "profilecompletenessassessment"): ["BID ALPHA"],
+            ("risk-admin", "profilecompletenessnotificationlog"): ["BID ALPHA", "BID BETA"],
+            ("risk-admin", "profilecompletenessassessment"): ["BID ALPHA", "BID BETA"],
+        })

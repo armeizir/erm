@@ -4377,11 +4377,22 @@ class ReAssessmentSummaryAdmin(admin.ModelAdmin):
         return response
 
 
+def _own_units_only(request, qs):
+    # C14 / R1-N10: unit users see their own units, as on the completeness monitor;
+    # superusers and risk admins see every unit.
+    if request.user.is_superuser or is_risk_admin(request.user):
+        return qs
+    return qs.filter(unit_bisnis__in=assigned_unit_businesses_for_user(request.user))
+
+
 @admin.register(ProfileCompletenessNotificationLog)
 class ProfileCompletenessNotificationLogAdmin(admin.ModelAdmin):
     list_display = (
         "profile", "unit_bisnis", "issue_count", "status", "sent_at", "created_at",
     )
+
+    def get_queryset(self, request):
+        return _own_units_only(request, super().get_queryset(request))
     list_filter = ("status", "unit_bisnis", "created_at")
     search_fields = ("profile__judul", "unit_bisnis__name", "recipient_to", "recipient_cc")
     readonly_fields = (
@@ -4406,6 +4417,9 @@ class ProfileCompletenessAssessmentAdmin(admin.ModelAdmin):
     list_filter = ("tahun", "unit_bisnis", "reviewed_at")
     search_fields = ("profile__judul", "unit_bisnis__name")
     readonly_fields = tuple(field.name for field in ProfileCompletenessAssessment._meta.fields)
+
+    def get_queryset(self, request):
+        return _own_units_only(request, super().get_queryset(request))
 
     def has_add_permission(self, request):
         return False
