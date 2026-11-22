@@ -194,9 +194,20 @@ class PLNLDAPBackend(BaseBackend):
             )
 
         # Benar-benar user baru.
+        # Owner decision 2026-11-22: without an AD mail the new account gets username@domain so that
+        # notifications reach it, unless another account already holds that address. It is only stored,
+        # never used to find an account.
+        new_email = normalized_email
+        if (
+            not new_email
+            and "@" in expected_email
+            and not expected_email.endswith("@")
+            and not User.objects.filter(email__iexact=expected_email).exists()
+        ):
+            new_email = expected_email
         user = User.objects.create_user(
             username=normalized_username,
-            email=normalized_email,
+            email=new_email,
             is_staff=True,
             is_active=True,
         )
