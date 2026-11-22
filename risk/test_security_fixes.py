@@ -579,9 +579,9 @@ class KnowledgeBaseAttachmentTypeTests(TestCase):
             form.is_valid()
             return "lampiran" in form.errors
 
-        names = ("a.svg", "B.SVG", "c.html", "d.xhtml", "e.xml", "f.pdf", "g.png", "h.docx")
+        refused_names = ("a.svg", "B.SVG", "c.html", "d.xhtml", "e.xml", "f.rss", "g.mml", "h.js", "noextension")
+        accepted_names = ("i.pdf", "J.PNG", "k.jpeg", "l.docx", "m.xlsx", "n.pptx", "o.csv", "p.zip")
         self.assertEqual(
-            {name: refused(name) for name in names},
-            {"a.svg": True, "B.SVG": True, "c.html": True, "d.xhtml": True, "e.xml": True,
-             "f.pdf": False, "g.png": False, "h.docx": False},
+            {name: refused(name) for name in refused_names + accepted_names},
+            {**{name: True for name in refused_names}, **{name: False for name in accepted_names}},
         )

@@ -4,6 +4,7 @@ from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin, UserAdmin as
 from django.contrib.auth.models import Group, User
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
+from django.core.validators import FileExtensionValidator
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -1832,17 +1833,21 @@ class KnowledgeBaseArticleForm(forms.ModelForm):
         }
 
     # C13 / R1-N18: /media/ serves attachments inline from the PRISMA origin and nginx picks the type from
-    # the last suffix, so types a browser renders as an active document would run script as PRISMA.
-    BLOCKED_ATTACHMENT_SUFFIXES = (
-        ".html", ".htm", ".shtml", ".xhtml", ".xht", ".svg", ".svgz", ".xml", ".xsl", ".mht", ".mhtml",
-    )
+    # the last suffix, so only plain document, image and archive types are accepted. An allowlist, because
+    # browsers render more than HTML and SVG as an active document (XML, RSS, MathML, ...).
+    ALLOWED_ATTACHMENT_EXTENSIONS = [
+        "pdf", "png", "jpg", "jpeg", "gif", "webp", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "txt", "csv", "zip", "mp4",
+    ]
 
     def clean_lampiran(self):
         lampiran = self.cleaned_data.get("lampiran")
-        if lampiran and (getattr(lampiran, "name", "") or "").lower().endswith(self.BLOCKED_ATTACHMENT_SUFFIXES):
-            raise forms.ValidationError(
-                "Lampiran HTML, SVG atau XML tidak diizinkan. Unggah sebagai PDF, gambar atau dokumen Office."
-            )
+        if lampiran:
+            FileExtensionValidator(
+                self.ALLOWED_ATTACHMENT_EXTENSIONS,
+                "Jenis lampiran tidak diizinkan. Gunakan PDF, gambar (PNG/JPG/GIF/WEBP), dokumen Office, "
+                "TXT/CSV, ZIP atau MP4.",
+            )(lampiran)
         return lampiran
 
     def clean(self):
