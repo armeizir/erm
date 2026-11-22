@@ -636,3 +636,82 @@ class CompletenessLogUnitScopeTests(TestCase):
             ("risk-admin", "profilecompletenessnotificationlog"): ["BID ALPHA", "BID BETA"],
             ("risk-admin", "profilecompletenessassessment"): ["BID ALPHA", "BID BETA"],
         })
+
+
+class FinalKMLockTests(TestCase):
+    # C2 / R1-N07: editing a Final KM rescales the months whose RKM is already signed. Non-superusers can no
+    # longer change or delete a Final KM, its items or its sections; superusers still can, with a warning.
+    def setUp(self):
+        from risk.models import ItemKontrakManajemen, KontrakManajemen, MasterBagianKM, MasterTemplateKM
+
+        template = MasterTemplateKM.objects.create(tahun=2026, nama="KM 2026")
+        self.master_bagian = MasterBagianKM.objects.create(
+            template=template, kode_bagian="A", nama_bagian="Kinerja Utama", urutan=1
+        )
+        unit = Group.objects.create(name="BID KM")
+        corporate = Group.objects.create(name="KORPORAT")
+        self.final = KontrakManajemen.objects.create(judul="KM Final", tahun=2026, unit_bisnis=unit, status="Final")
+        self.draft = KontrakManajemen.objects.create(judul="KM Draft", tahun=2026, unit_bisnis=unit, status="Draft")
+        self.corporate_final = KontrakManajemen.objects.create(
+            judul="KM Korporat", tahun=2026, unit_bisnis=corporate, status="Final"
+        )
+        self.final_item = ItemKontrakManajemen.objects.create(
+            kontrak=self.final, master_bagian=self.master_bagian, indikator_kinerja_kunci="IKU 1"
+        )
+        self.corporate_item = ItemKontrakManajemen.objects.create(
+            kontrak=self.corporate_final, master_bagian=self.master_bagian, indikator_kinerja_kunci="IKU K"
+        )
+        from risk.models import BagianKontrakManajemen
+
+        self.final_bagian = BagianKontrakManajemen.objects.create(kontrak=self.final, kode_bagian="A", nama_bagian="Utama")
+        self.editor = User.objects.create_user("km-editor", password="unused", is_staff=True)
+        self.editor.groups.add(unit)
+        self.editor.user_permissions.add(*Permission.objects.filter(codename__in=[
+            f"{action}_{model}" for action in ("view", "add", "change", "delete")
+            for model in ("kontrakmanajemen", "itemkontrakmanajemen", "bagiankontrakmanajemen")
+        ]))
+        self.superuser = User.objects.create_superuser("km-super", password="unused")
+
+    def _post(self, user, path, data=None):
+        self.client.force_login(user)
+        return self.client.post(path, data or {})
+
+    def test_non_superuser_cannot_change_or_delete_a_final_km_or_its_items(self):
+        codes = {
+            "final km change": self._post(self.editor, f"/admin/risk/kontrakmanajemen/{self.final.pk}/change/"),
+            "final km delete": self._post(self.editor, f"/admin/risk/kontrakmanajemen/{self.final.pk}/delete/", {"post": "yes"}),
+            "final item change": self._post(self.editor, f"/admin/risk/itemkontrakmanajemen/{self.final_item.pk}/change/"),
+            "final item delete": self._post(self.editor, f"/admin/risk/itemkontrakmanajemen/{self.final_item.pk}/delete/", {"post": "yes"}),
+            "corporate final change": self._post(self.editor, f"/admin/risk/kontrakmanajemenkorporat/{self.corporate_final.pk}/change/"),
+            "corporate item change": self._post(self.editor, f"/admin/risk/itemkontrakmanajemenkorporat/{self.corporate_item.pk}/change/"),
+            "final bagian change": self._post(self.editor, f"/admin/risk/bagiankontrakmanajemen/{self.final_bagian.pk}/change/"),
+            "final bagian delete": self._post(self.editor, f"/admin/risk/bagiankontrakmanajemen/{self.final_bagian.pk}/delete/", {"post": "yes"}),
+            "draft km change": self._post(self.editor, f"/admin/risk/kontrakmanajemen/{self.draft.pk}/change/"),
+        }
+        self.assertEqual({name: response.status_code for name, response in codes.items()}, {
+            "final km change": 403, "final km delete": 403, "final item change": 403, "final item delete": 403,
+            "corporate final change": 403, "corporate item change": 403,
+            "final bagian change": 403, "final bagian delete": 403, "draft km change": 200,
+        })
+
+    def test_non_superuser_cannot_add_an_item_to_a_final_km(self):
+        from risk.models import ItemKontrakManajemen
+
+        response = self._post(self.editor, "/admin/risk/itemkontrakmanajemen/add/",
+                              {"kontrak": self.final.pk, "master_bagian": self.master_bagian.pk,
+                               "indikator_kinerja_kunci": "IKU baru"})
+        self.assertEqual(
+            ("kontrak" in response.context["adminform"].form.errors,
+             ItemKontrakManajemen.objects.filter(indikator_kinerja_kunci="IKU baru").exists()),
+            (True, False),
+        )
+
+    def test_superuser_may_edit_a_final_km_and_is_warned(self):
+        self.client.force_login(self.superuser)
+        response = self.client.get(f"/admin/risk/kontrakmanajemen/{self.final.pk}/change/")
+        warnings = [str(m) for m in response.context["messages"] if "skor bulan" in str(m)]
+        self.assertEqual(
+            (response.status_code, len(warnings),
+             self._post(self.superuser, f"/admin/risk/kontrakmanajemen/{self.final.pk}/change/").status_code != 403),
+            (200, 1, True),
+        )

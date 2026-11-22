@@ -157,6 +157,22 @@ def user_can_access_unit(request, unit_id):
         return False
     return assigned_unit_businesses_for_user(request.user).filter(pk=unit_id).exists()
 
+
+# C2 / R1-N07: editing a Final KM rescales the months whose RKM is already signed, so a Final KM, its
+# items and its sections are read-only for non-superusers. Superusers may still edit, with a warning.
+FINAL_KM_WARNING = (
+    "KM ini berstatus Final. Perubahan akan mengubah skor bulan yang RKM-nya sudah ditandatangani."
+)
+
+
+def _final_km_locked(request, km):
+    return km is not None and km.status == "Final" and not request.user.is_superuser
+
+
+def _warn_superuser_on_final_km(request, km):
+    if request.method == "GET" and km is not None and km.status == "Final" and request.user.is_superuser:
+        messages.warning(request, FINAL_KM_WARNING)
+
 try:
     admin.site.unregister(Group)
 except admin.sites.NotRegistered:
@@ -995,15 +1011,23 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
         return user_can_access_unit(request, obj.unit_bisnis_id)
 
     def has_change_permission(self, request, obj=None):
+        if _final_km_locked(request, obj):
+            return False
         allowed = self._has_km_permission(request, "change")
         if not allowed or obj is None or request.user.is_superuser:
             return allowed
         return user_can_access_unit(request, obj.unit_bisnis_id)
 
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        _warn_superuser_on_final_km(request, self.get_object(request, object_id))
+        return super().change_view(request, object_id, form_url, extra_context)
+
     def has_add_permission(self, request):
         return self._has_km_permission(request, "add")
 
     def has_delete_permission(self, request, obj=None):
+        if _final_km_locked(request, obj):
+            return False
         allowed = self._has_km_permission(request, "delete")
         if not allowed or obj is None or request.user.is_superuser:
             return allowed
@@ -2009,6 +2033,22 @@ class BagianKontrakManajemenAdmin(admin.ModelAdmin):
     search_fields = ("kode_bagian", "nama_bagian", "kontrak__judul")
     ordering = ("kontrak", "kode_bagian", "nama_bagian")
 
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and not (
+            obj is not None and _final_km_locked(request, obj.kontrak)
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and not (
+            obj is not None and _final_km_locked(request, obj.kontrak)
+        )
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "kontrak" and not request.user.is_superuser:
+            field.queryset = field.queryset.exclude(status="Final")
+        return field
+
     def has_module_permission(self, request):
         return False
 
@@ -2088,15 +2128,24 @@ class ItemKontrakManajemenAdmin(admin.ModelAdmin):
         return user_can_access_unit(request, obj.kontrak.unit_bisnis_id)
 
     def has_change_permission(self, request, obj=None):
+        if obj is not None and _final_km_locked(request, obj.kontrak):
+            return False
         allowed = self._has_km_permission(request, "change")
         if not allowed or obj is None or request.user.is_superuser:
             return allowed
         return user_can_access_unit(request, obj.kontrak.unit_bisnis_id)
 
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        obj = self.get_object(request, object_id)
+        _warn_superuser_on_final_km(request, obj.kontrak if obj is not None else None)
+        return super().change_view(request, object_id, form_url, extra_context)
+
     def has_add_permission(self, request):
         return self._has_km_permission(request, "add")
 
     def has_delete_permission(self, request, obj=None):
+        if obj is not None and _final_km_locked(request, obj.kontrak):
+            return False
         allowed = self._has_km_permission(request, "delete")
         if not allowed or obj is None or request.user.is_superuser:
             return allowed
@@ -2106,7 +2155,7 @@ class ItemKontrakManajemenAdmin(admin.ModelAdmin):
         if not request.user.is_superuser and db_field.name == "kontrak":
             kwargs["queryset"] = KontrakManajemen.objects.filter(
                 unit_bisnis__in=assigned_unit_businesses_for_user(request.user)
-            )
+            ).exclude(status="Final")
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
@@ -6849,13 +6898,13 @@ class KontrakManajemenKorporatAdmin(KontrakManajemenAdmin):
         )
 
     def has_change_permission(self, request, obj=None):
-        return _km_corporate_perm(request.user, "change", "kontrakmanajemen")
+        return _km_corporate_perm(request.user, "change", "kontrakmanajemen") and not _final_km_locked(request, obj)
 
     def has_add_permission(self, request):
         return _km_corporate_perm(request.user, "add", "kontrakmanajemen")
 
     def has_delete_permission(self, request, obj=None):
-        return _km_corporate_perm(request.user, "delete", "kontrakmanajemen")
+        return _km_corporate_perm(request.user, "delete", "kontrakmanajemen") and not _final_km_locked(request, obj)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "unit_bisnis":
@@ -6915,7 +6964,7 @@ class ItemKontrakManajemenKorporatAdmin(ItemKontrakManajemenAdmin):
     def has_change_permission(self, request, obj=None):
         return _km_corporate_perm(
             request.user, "change", "itemkontrakmanajemen"
-        )
+        ) and not (obj is not None and _final_km_locked(request, obj.kontrak))
 
     def has_add_permission(self, request):
         return _km_corporate_perm(
@@ -6925,7 +6974,7 @@ class ItemKontrakManajemenKorporatAdmin(ItemKontrakManajemenAdmin):
     def has_delete_permission(self, request, obj=None):
         return _km_corporate_perm(
             request.user, "delete", "itemkontrakmanajemen"
-        )
+        ) and not (obj is not None and _final_km_locked(request, obj.kontrak))
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "kontrak":
@@ -6935,6 +6984,8 @@ class ItemKontrakManajemenKorporatAdmin(ItemKontrakManajemenAdmin):
             field.queryset = KontrakManajemenKorporat.objects.filter(
                 unit_bisnis__name__iexact=_KM_CORPORATE_GROUP_NAME
             )
+            if not request.user.is_superuser:
+                field.queryset = field.queryset.exclude(status="Final")
             return field
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
