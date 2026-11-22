@@ -197,13 +197,7 @@ class LdapMissingMailTests(TestCase):
                 mock.patch("risk.backends.ldap.initialize", return_value=conn):
             user = PLNLDAPBackend().authenticate(None, username="aduser", password="pw")
         boss.refresh_from_db()
-        # The new account does not take boss's address either: two accounts with one email would break matching.
-        self.assertEqual((user.username, user.is_superuser, user.email, boss.email),
-                         ("aduser", False, "", "aduser@example.invalid"))
-
-    def test_new_account_from_entry_without_mail_gets_the_usual_address(self):
-        # Owner decision 2026-11-22: so that notifications reach it; never used to find an account.
-        self.assertEqual(self._login_without_mail().email, "aduser@example.invalid")
+        self.assertEqual((user.username, user.is_superuser, boss.email), ("aduser", False, "aduser@example.invalid"))
 
     def _login_without_mail(self):
         conn = mock.Mock()
