@@ -539,3 +539,28 @@ class RCCExportFormulaTests(TestCase):
         )
         # The "-" placeholder for a missing category or owner stays a plain "-", without an apostrophe.
         self.assertEqual([workbook["Drilldown"]["C2"].value, workbook["Drilldown"]["D2"].value], ["-", "-"])
+
+
+class ExecutiveAIDecisionLimitTests(TestCase):
+    # C15 / R1-N16: one executive AI decision request per user per minute, shared by every worker.
+    # It used to be per session and per risk, so requests for different risks ran in parallel.
+    def test_a_second_request_within_a_minute_is_refused_even_for_another_risk(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from masterdata.models import MasterBUMN
+        from risk.models import ProfilRisikoKorporatItem, ProfilRisikoKorporatSummary
+
+        summary = ProfilRisikoKorporatSummary.objects.create(judul="Profil 2026", tahun=2026)
+        bumn = MasterBUMN.objects.create(nama="PT AI", kode="AI")
+        first, second = (
+            ProfilRisikoKorporatItem.objects.create(summary=summary, no_item=n, bumn=bumn, peristiwa_risiko=f"Risiko {n}")
+            for n in (1, 2)
+        )
+        self.client.force_login(User.objects.create_superuser("exec-ai", password="unused"))
+        generated = SimpleNamespace(payload={}, provider="stub", model="stub")
+        with patch("risk.executive_signage._build_risk_card", return_value={}), \
+                patch("risk.executive_signage._ai_decision_context", return_value={}), \
+                patch("risk.executive_signage.generate_management_decision", return_value=generated):
+            codes = [self.client.post(f"/executive-risk/{risk.pk}/ai-decision/").status_code for risk in (first, second)]
+        self.assertEqual(codes, [200, 429])

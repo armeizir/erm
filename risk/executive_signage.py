@@ -3,9 +3,9 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.decorators import login_required, permission_required
+from django.core.cache import cache
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from corporate_risk.models import (
@@ -968,6 +968,9 @@ def _build_risk_card(risk, year):
     }
 
 
+AI_DECISION_COOLDOWN = 60  # seconds per user
+
+
 @login_required
 @permission_required("risk.change_profilrisikokorporatitem", raise_exception=True)
 @require_POST
@@ -979,15 +982,13 @@ def executive_risk_ai_decision(request, risk_id):
         pk=risk_id,
     )
 
-    session_key = f"ai_management_decision_last_{risk_id}"
-    now = timezone.now().timestamp()
-    last = request.session.get(session_key)
-    if last is not None and now - float(last) < 20:
+    # C15 / R1-N16: one request per user per minute in the cache every worker shares (the C22 pattern);
+    # a session-and-risk limit let one user hold all four workers with parallel requests.
+    if not cache.add(f"exec-ai-decision:{request.user.pk}", True, timeout=AI_DECISION_COOLDOWN):
         return JsonResponse(
-            {"ok": False, "error": "Tunggu sekitar 20 detik sebelum generate ulang rekomendasi AI."},
+            {"ok": False, "error": "Tunggu sekitar 1 menit sebelum meminta rekomendasi AI lagi."},
             status=429,
         )
-    request.session[session_key] = now
 
     year = risk.summary.tahun
     card = _build_risk_card(risk, year)
