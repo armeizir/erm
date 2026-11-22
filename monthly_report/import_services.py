@@ -1203,11 +1203,13 @@ def _run_ai_review(batch, rows):
         return False, f"AI tidak tersedia ({exc}); analisis deterministik tetap dapat direview."
 
 
-def _assert_batch_still_analyzable(batch):
-    # Read again under the write lock: an import or a lock can land while the workbook is being parsed.
-    current = MonthlyRiskReportImportBatch.objects.select_related("report").get(pk=batch.pk)
+def _assert_batch_still_analyzable(batch, started_status):
+    # Read again under the write lock: an import, a newer upload (which marks this batch FAILED) or a
+    # report lock can land while the workbook is being parsed outside the transaction.
+    current = MonthlyRiskReportImportBatch.objects.select_for_update().select_related("report").get(pk=batch.pk)
     if (
-        current.status == current.STATUS_IMPORTED
+        current.status != started_status
+        or current.status == current.STATUS_IMPORTED
         or current.report.is_locked
         or current.report.status not in {"draft", "revision"}
     ):
@@ -1222,6 +1224,7 @@ def analyze_import_batch(batch):
     # Only the row rewrite and the batch update are atomic, and they re-check the batch first.
     if batch.report.status not in {"draft", "revision"}:
         raise ValidationError("Import hanya dapat dilakukan pada laporan Draft atau Revision.")
+    started_status = MonthlyRiskReportImportBatch.objects.values_list("status", flat=True).get(pk=batch.pk)
     entries, parser_diagnostics = _parse_workbook(
         batch, include_diagnostics=True
     )
@@ -1269,7 +1272,7 @@ def analyze_import_batch(batch):
         batch.error_message = ""
         with transaction.atomic():
             batch.rows.all().delete()
-            _assert_batch_still_analyzable(batch)
+            _assert_batch_still_analyzable(batch, started_status)
             batch.save(
                 update_fields=[
                     "status",
@@ -1346,7 +1349,7 @@ def analyze_import_batch(batch):
     target_ids = set(batch.report.items.values_list("pk", flat=True))
     with transaction.atomic():
         batch.rows.all().delete()
-        _assert_batch_still_analyzable(batch)
+        _assert_batch_still_analyzable(batch, started_status)
         rows = [MonthlyRiskReportImportRow.objects.create(**values) for values in row_values]
         matched_risk_ids = {
             row.matched_report_item_id

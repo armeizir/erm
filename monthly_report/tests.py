@@ -676,6 +676,21 @@ class MonthlyRiskReportAdminTests(TestCase):
             run(on_parse=import_meanwhile)
         self.assertTrue(MonthlyRiskReportImportRow.objects.filter(pk=applied.pk).exists())
 
+    def test_analysis_does_not_revive_a_batch_superseded_while_it_parsed(self):
+        # A newer upload marks the older batch FAILED and discards its workbook; an analysis of the older
+        # batch that was already parsing must not set it back to REVIEW.
+        batch, run = self._stubbed_analysis("BID SUPERSEDED")
+
+        def superseded_meanwhile(batch):
+            MonthlyRiskReportImportBatch.objects.filter(pk=batch.pk).update(
+                status=MonthlyRiskReportImportBatch.STATUS_FAILED, error_message="Digantikan oleh unggahan baru."
+            )
+
+        with self.assertRaises(ValidationError):
+            run(on_parse=superseded_meanwhile)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, batch.STATUS_FAILED)
+
     def test_a_failing_ai_review_after_commit_keeps_the_analysis(self):
         # The upload view marks a batch FAILED and discards its workbook on any exception, so the advisory
         # AI review, which now runs after the rows are committed, must not raise.
