@@ -265,7 +265,9 @@ class PLNLDAPBackend(BaseBackend):
                     return raw.decode("utf-8", errors="ignore")
                 return str(raw)
 
-            email = get_attr("mail", f"{username.lower()}@{ldap_settings['email_domain']}")
+            # C5 / R1-N12: no synthetic username@domain when AD has no mail. That address could belong to
+            # another local account (a superuser included); without mail the login matches on the username only.
+            email = get_attr("mail", "")
             full_name = get_attr("name", username)
             samaccountname = get_attr("sAMAccountName", username)
 
@@ -291,7 +293,8 @@ class PLNLDAPBackend(BaseBackend):
                 return None
 
             # update data user lokal (new accounts are created active)
-            user.email = email
+            if email:  # an AD entry without mail keeps the local address
+                user.email = email
             user.is_staff = True
             if self._is_configured_superuser(samaccountname, email):
                 user.is_superuser = True

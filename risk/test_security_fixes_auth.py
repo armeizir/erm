@@ -183,3 +183,31 @@ class LoginThrottleTests(TestCase):
             for _ in range(4):
                 self.client.login(username="breakglass", password="wrong")
             self.assertTrue(self.client.login(username="breakglass", password="right-pw"))
+
+
+class LdapMissingMailTests(TestCase):
+    # C5 / R1-N12: an AD entry without mail used to get a synthetic email (username@domain) that could
+    # link the login to another local account holding that address, a superuser included.
+    def test_entry_without_mail_matches_on_username_only(self):
+        User = get_user_model()
+        boss = User.objects.create_user("boss", email="aduser@example.invalid", is_staff=True, is_superuser=True)
+        conn = mock.Mock()
+        conn.search_s.return_value = [("cn=x", {"name": [b"AD User"], "sAMAccountName": [b"aduser"]})]
+        with mock.patch.object(PLNLDAPBackend, "_settings", return_value=LDAP_SETTINGS), \
+                mock.patch("risk.backends.ldap.initialize", return_value=conn):
+            user = PLNLDAPBackend().authenticate(None, username="aduser", password="pw")
+        boss.refresh_from_db()
+        self.assertEqual((user.username, user.is_superuser, boss.email), ("aduser", False, "aduser@example.invalid"))
+
+    def test_entry_without_mail_keeps_the_local_email(self):
+        User = get_user_model()
+        User.objects.create_user("aduser", email="aduser.local@example.invalid", is_staff=True)
+        conn = mock.Mock()
+        conn.search_s.return_value = [("cn=x", {"name": [b"AD User"], "sAMAccountName": [b"aduser"]})]
+        with mock.patch.object(PLNLDAPBackend, "_settings", return_value=LDAP_SETTINGS), \
+                mock.patch("risk.backends.ldap.initialize", return_value=conn):
+            user = PLNLDAPBackend().authenticate(None, username="aduser", password="pw")
+        self.assertEqual(
+            (getattr(user, "username", None), User.objects.get(username="aduser").email),
+            ("aduser", "aduser.local@example.invalid"),
+        )
