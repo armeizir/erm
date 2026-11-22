@@ -706,6 +706,20 @@ class FinalKMLockTests(TestCase):
             (True, False),
         )
 
+    def test_kontrak_search_on_the_item_form_offers_non_superusers_draft_kms_only(self):
+        # The autocomplete lists what KontrakManajemenAdmin finds; it must match what the item form accepts.
+        def found(user):
+            self.client.force_login(user)
+            response = self.client.get("/admin/autocomplete/", {
+                "app_label": "risk", "model_name": "itemkontrakmanajemen", "field_name": "kontrak", "term": "KM",
+            })
+            return sorted(result["text"] for result in response.json()["results"])
+
+        self.assertEqual(
+            (found(self.editor), "KM Final (2026)" in found(self.superuser)),
+            (["KM Draft (2026)"], True),
+        )
+
     def test_superuser_may_edit_a_final_km_and_is_warned(self):
         self.client.force_login(self.superuser)
         response = self.client.get(f"/admin/risk/kontrakmanajemen/{self.final.pk}/change/")

@@ -1022,6 +1022,20 @@ class KontrakManajemenAdmin(admin.ModelAdmin):
         _warn_superuser_on_final_km(request, self.get_object(request, object_id))
         return super().change_view(request, object_id, form_url, extra_context)
 
+    def get_search_results(self, request, queryset, search_term):
+        queryset, may_have_duplicates = super().get_search_results(request, queryset, search_term)
+        # C2: the kontrak search on the item and section forms (admin autocomplete) offers non-superusers
+        # the KMs those forms accept, so a Final KM is not offered only to be refused on save.
+        if (
+            not request.user.is_superuser
+            and request.GET.get("field_name") == "kontrak"
+            and request.GET.get("model_name") in {
+                "itemkontrakmanajemen", "itemkontrakmanajemenkorporat", "bagiankontrakmanajemen",
+            }
+        ):
+            queryset = queryset.exclude(status="Final")
+        return queryset, may_have_duplicates
+
     def has_add_permission(self, request):
         return self._has_km_permission(request, "add")
 
