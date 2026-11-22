@@ -1831,6 +1831,20 @@ class KnowledgeBaseArticleForm(forms.ModelForm):
             ),
         }
 
+    # C13 / R1-N18: /media/ serves attachments inline from the PRISMA origin and nginx picks the type from
+    # the last suffix, so types a browser renders as an active document would run script as PRISMA.
+    BLOCKED_ATTACHMENT_SUFFIXES = (
+        ".html", ".htm", ".shtml", ".xhtml", ".xht", ".svg", ".svgz", ".xml", ".xsl", ".mht", ".mhtml",
+    )
+
+    def clean_lampiran(self):
+        lampiran = self.cleaned_data.get("lampiran")
+        if lampiran and (getattr(lampiran, "name", "") or "").lower().endswith(self.BLOCKED_ATTACHMENT_SUFFIXES):
+            raise forms.ValidationError(
+                "Lampiran HTML, SVG atau XML tidak diizinkan. Unggah sebagai PDF, gambar atau dokumen Office."
+            )
+        return lampiran
+
     def clean(self):
         cleaned_data = super().clean()
         video_url = (cleaned_data.get("video_youtube_url") or "").strip()

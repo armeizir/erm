@@ -564,3 +564,24 @@ class ExecutiveAIDecisionLimitTests(TestCase):
                 patch("risk.executive_signage.generate_management_decision", return_value=generated):
             codes = [self.client.post(f"/executive-risk/{risk.pk}/ai-decision/").status_code for risk in (first, second)]
         self.assertEqual(codes, [200, 429])
+
+
+class KnowledgeBaseAttachmentTypeTests(TestCase):
+    # C13 / R1-N18: KB attachments are served inline from the PRISMA origin, so a file type the browser
+    # renders as an active document (HTML, SVG, XML) would run script as PRISMA. Such uploads are refused.
+    def test_active_document_attachments_are_refused(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from risk.admin import KnowledgeBaseArticleForm
+
+        def refused(name):
+            form = KnowledgeBaseArticleForm(data={}, files={"lampiran": SimpleUploadedFile(name, b"<svg onload=alert(1)>")})
+            form.is_valid()
+            return "lampiran" in form.errors
+
+        names = ("a.svg", "B.SVG", "c.html", "d.xhtml", "e.xml", "f.pdf", "g.png", "h.docx")
+        self.assertEqual(
+            {name: refused(name) for name in names},
+            {"a.svg": True, "B.SVG": True, "c.html": True, "d.xhtml": True, "e.xml": True,
+             "f.pdf": False, "g.png": False, "h.docx": False},
+        )
