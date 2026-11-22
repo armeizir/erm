@@ -165,3 +165,21 @@ class AwarenessCampaignPeriodClosureTests(TestCase):
              "1 group dengan 1–2 responden tidak ditampilkan" in body, "1 group dengan 1–2 responden tidak ditampilkan" in html),
             (True, False, False, True, True, True),
         )
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_closing_email_says_when_the_total_leaves_respondents_out(self):
+        # The TOTAL counts only people in the groups shown; say so whenever that leaves anyone out,
+        # also when no group is hidden (here: a respondent who belongs to no listed group).
+        alpha = Group.objects.create(name="BID ALPHA")
+        for n, score in enumerate((80, 90, 100)):
+            self._passed(self._member(f"alpha{n}", alpha), score)
+        self._passed(get_user_model().objects.create_user(username="no.group", password="secret"), 70)
+
+        send_awareness_notification(self.campaign, ["risk.admin@plnbatam.com"], base_url="https://erm.plnbatam.com")
+
+        body, html = mail.outbox[0].body, mail.outbox[0].alternatives[0].content
+        self.assertEqual(
+            ("TOTAL: 3 responden" in body, "1 responden tidak dihitung" in body, "1 responden tidak dihitung" in html,
+             "tidak ditampilkan" in body),
+            (True, True, True, False),
+        )

@@ -8,7 +8,7 @@ Hasil pemahaman per group:
 {% empty %}- Belum ada hasil responden.
 {% endfor %}
 TOTAL: {{ result_total.respondent_count }} responden, rata-rata {{ result_total.average_score|default:"-" }}, lulus {{ result_total.passed_count }}, tidak lulus {{ result_total.failed_count }}, pass rate {{ result_total.pass_rate }}%, kategori {{ result_total.understanding }}
-{% if result_hidden_groups %}{{ result_hidden_groups }} group dengan 1–2 responden tidak ditampilkan agar nilai perorangan tidak terbaca; TOTAL hanya menghitung group yang ditampilkan.
+{% if result_hidden_groups or result_excluded_respondents %}{% if result_hidden_groups %}{{ result_hidden_groups }} group dengan 1–2 responden tidak ditampilkan agar nilai perorangan tidak terbaca. {% endif %}TOTAL hanya menghitung responden di group yang ditampilkan{% if result_excluded_respondents %} ({{ result_excluded_respondents }} responden tidak dihitung){% endif %}.
 {% endif %}
 Daftar pengisi awareness dan group:
 {{ participants_url }}

@@ -304,6 +304,8 @@ def awareness_group_result_rows(campaign, hide_small_groups=False):
     return {
         "rows": rows,
         "hidden_groups": hidden_groups,
+        # Respondents the total leaves out: in a hidden group only, or in no listed group at all.
+        "excluded_respondents": len(latest_by_user) - len(shown_attempts) if hide_small_groups else 0,
         "total": {
             "respondent_count": total_respondents,
             "average_score": total_average_score,
@@ -338,6 +340,7 @@ def send_awareness_notification(campaign, recipients, request=None, base_url=Non
         "result_rows": group_results["rows"],
         "result_total": group_results["total"],
         "result_hidden_groups": group_results["hidden_groups"],
+        "result_excluded_respondents": group_results["excluded_respondents"],
         "footer_year": campaign.start_date.year,
     }
     subject = campaign_subject(campaign)
