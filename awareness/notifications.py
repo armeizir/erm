@@ -217,8 +217,16 @@ def _understanding_label(average_score):
     return "Perlu Ditingkatkan"
 
 
-def awareness_group_result_rows(campaign):
-    """Summarise the latest completed result of each user by organisation group."""
+# C8 / R1-N01: a group average over fewer people than this reveals their individual scores.
+MIN_RESPONDENTS_SHOWN = 3
+
+
+def awareness_group_result_rows(campaign, hide_small_groups=False):
+    """Summarise the latest completed result of each user by organisation group.
+
+    With hide_small_groups (the closing email) a group with one or two respondents is left out, and the
+    total counts only the people in the groups shown, so a hidden group cannot be subtracted back out.
+    """
     User = get_user_model()
     completed = (
         AwarenessAttempt.objects.filter(
@@ -246,6 +254,8 @@ def awareness_group_result_rows(campaign):
         ]
 
     rows = []
+    shown_attempts = {}
+    hidden_groups = 0
     for unit_label, group_name in units:
         member_ids = set(
             User.objects.filter(is_active=True, groups__name__iexact=group_name)
@@ -253,6 +263,10 @@ def awareness_group_result_rows(campaign):
         )
         attempts = [latest_by_user[user_id] for user_id in member_ids if user_id in latest_by_user]
         respondent_count = len(attempts)
+        if hide_small_groups and 0 < respondent_count < MIN_RESPONDENTS_SHOWN:
+            hidden_groups += 1
+            continue
+        shown_attempts.update((attempt.user_id, attempt) for attempt in attempts)
         scores = [float(attempt.score or 0) for attempt in attempts]
         average_score = round(sum(scores) / respondent_count, 2) if respondent_count else None
         passed_count = sum(
@@ -273,7 +287,7 @@ def awareness_group_result_rows(campaign):
             "understanding": _understanding_label(average_score),
         })
 
-    total_attempts = list(latest_by_user.values())
+    total_attempts = list((shown_attempts if hide_small_groups else latest_by_user).values())
     total_respondents = len(total_attempts)
     total_scores = [float(attempt.score or 0) for attempt in total_attempts]
     total_average_score = (
@@ -289,6 +303,7 @@ def awareness_group_result_rows(campaign):
 
     return {
         "rows": rows,
+        "hidden_groups": hidden_groups,
         "total": {
             "respondent_count": total_respondents,
             "average_score": total_average_score,
@@ -307,7 +322,7 @@ def send_awareness_notification(campaign, recipients, request=None, base_url=Non
     app_setting = AppSetting.get_solo()
     is_closed = campaign.has_ended()
     progress = awareness_progress_rows(campaign)
-    group_results = awareness_group_result_rows(campaign)
+    group_results = awareness_group_result_rows(campaign, hide_small_groups=True)
     context = {
         "campaign": campaign,
         "app_setting": app_setting,
@@ -322,6 +337,7 @@ def send_awareness_notification(campaign, recipients, request=None, base_url=Non
         "progress_total": progress["total"],
         "result_rows": group_results["rows"],
         "result_total": group_results["total"],
+        "result_hidden_groups": group_results["hidden_groups"],
         "footer_year": campaign.start_date.year,
     }
     subject = campaign_subject(campaign)

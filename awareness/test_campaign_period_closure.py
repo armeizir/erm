@@ -111,15 +111,22 @@ class AwarenessCampaignPeriodClosureTests(TestCase):
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         DEFAULT_FROM_EMAIL="PLN Batam ERM <erm@plnbatam.com>",
     )
-    def test_expired_campaign_email_is_thank_you_and_group_result(self):
+    def _passed(self, user, score):
         AwarenessAttempt.objects.create(
-            campaign=self.campaign,
-            user=self.user,
-            attempt_number=1,
-            status=AwarenessAttempt.STATUS_PASSED,
-            score=90,
-            submitted_at=timezone.now(),
+            campaign=self.campaign, user=user, attempt_number=1,
+            status=AwarenessAttempt.STATUS_PASSED, score=score, submitted_at=timezone.now(),
         )
+
+    def _member(self, username, group):
+        user = get_user_model().objects.create_user(username=username, password="secret")
+        user.groups.add(group)
+        return user
+
+    def test_expired_campaign_email_is_thank_you_and_group_result(self):
+        # Three respondents: since C8 the closing email hides groups with one or two (2026-11-22).
+        self._passed(self.user, 90)
+        for n in (2, 3):
+            self._passed(self._member(f"risk.user{n}", self.group), 90)
 
         sent = send_awareness_notification(
             self.campaign,
@@ -139,3 +146,22 @@ class AwarenessCampaignPeriodClosureTests(TestCase):
         self.assertIn("Hasil Pemahaman per Group", html_body)
         self.assertIn("BID RISIKO", html_body)
         self.assertNotIn("Isi Awareness Sekarang", html_body)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_closing_email_hides_groups_with_one_or_two_respondents(self):
+        # C8 / R1-N01: a group average over one or two people reveals their scores, and the TOTAL would let
+        # anyone subtract a hidden group back out, so the TOTAL counts only the groups that are shown.
+        alpha, beta = Group.objects.create(name="BID ALPHA"), Group.objects.create(name="BID BETA")
+        for n, score in enumerate((80, 90, 100)):
+            self._passed(self._member(f"alpha{n}", alpha), score)
+        for n, score in enumerate((10, 20)):
+            self._passed(self._member(f"beta{n}", beta), score)
+
+        send_awareness_notification(self.campaign, ["risk.admin@plnbatam.com"], base_url="https://erm.plnbatam.com")
+
+        body, html = mail.outbox[0].body, mail.outbox[0].alternatives[0].content
+        self.assertEqual(
+            ("BID ALPHA" in body, "BID BETA" in body, "BID BETA" in html, "TOTAL: 3 responden, rata-rata 90.0" in body,
+             "1 group dengan 1–2 responden tidak ditampilkan" in body, "1 group dengan 1–2 responden tidak ditampilkan" in html),
+            (True, False, False, True, True, True),
+        )
