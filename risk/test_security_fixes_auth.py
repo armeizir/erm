@@ -199,15 +199,28 @@ class LdapMissingMailTests(TestCase):
         boss.refresh_from_db()
         self.assertEqual((user.username, user.is_superuser, boss.email), ("aduser", False, "aduser@example.invalid"))
 
-    def test_entry_without_mail_keeps_the_local_email(self):
-        User = get_user_model()
-        User.objects.create_user("aduser", email="aduser.local@example.invalid", is_staff=True)
+    def _login_without_mail(self):
         conn = mock.Mock()
         conn.search_s.return_value = [("cn=x", {"name": [b"AD User"], "sAMAccountName": [b"aduser"]})]
         with mock.patch.object(PLNLDAPBackend, "_settings", return_value=LDAP_SETTINGS), \
                 mock.patch("risk.backends.ldap.initialize", return_value=conn):
-            user = PLNLDAPBackend().authenticate(None, username="aduser", password="pw")
+            return PLNLDAPBackend().authenticate(None, username="aduser", password="pw")
+
+    def test_entry_without_mail_refuses_a_same_name_account_with_another_email(self):
+        # A same-name local account that carries another address may be someone else: refused, as before.
+        User = get_user_model()
+        User.objects.create_user("aduser", email="someone.else@example.invalid", is_staff=True)
         self.assertEqual(
-            (getattr(user, "username", None), User.objects.get(username="aduser").email),
-            ("aduser", "aduser.local@example.invalid"),
+            (self._login_without_mail(), User.objects.get(username="aduser").email),
+            (None, "someone.else@example.invalid"),
         )
+
+    def test_entry_without_mail_signs_in_a_same_name_account_with_no_or_the_usual_email(self):
+        User = get_user_model()
+        for email in ("", "aduser@example.invalid"):
+            User.objects.filter(username="aduser").delete()
+            User.objects.create_user("aduser", email=email, is_staff=True)
+            with self.subTest(local_email=email):
+                user = self._login_without_mail()
+                self.assertEqual((getattr(user, "username", None), User.objects.get(username="aduser").email),
+                                 ("aduser", email))

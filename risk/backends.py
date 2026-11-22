@@ -98,7 +98,7 @@ class PLNLDAPBackend(BaseBackend):
                 "debug": getattr(settings, "LDAP_DEBUG", False),
             }
 
-    def _resolve_local_user(self, User, *, samaccountname, email):
+    def _resolve_local_user(self, User, *, samaccountname, email, username_email=None):
         """
         Resolve akun lokal dari identitas LDAP.
 
@@ -111,6 +111,9 @@ class PLNLDAPBackend(BaseBackend):
         sAMAccountName AD berubah.
         """
         normalized_email = (email or "").strip().lower()
+        # Address a same-name local account must carry (or none) to be reused. Without an AD mail this is
+        # username@domain: no email lookup is made, but a same-name account with another address is refused.
+        expected_email = normalized_email or (username_email or "").strip().lower()
         normalized_username = (samaccountname or "").strip()
 
         if not normalized_username:
@@ -171,9 +174,9 @@ class PLNLDAPBackend(BaseBackend):
             # Jangan menimpa akun yang username-nya sama tetapi
             # ternyata memiliki identitas email berbeda.
             if (
-                normalized_email
+                expected_email
                 and existing_email
-                and existing_email != normalized_email
+                and existing_email != expected_email
             ):
                 raise RuntimeError(
                     "Username LDAP cocok dengan akun lokal tetapi email berbeda: "
@@ -285,6 +288,7 @@ class PLNLDAPBackend(BaseBackend):
                 User,
                 samaccountname=samaccountname,
                 email=email,
+                username_email=f"{samaccountname.lower()}@{ldap_settings['email_domain']}",
             )
 
             # An administrator's deactivation of an existing account wins over LDAP.
