@@ -86,7 +86,10 @@ class SMTTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse('risk_admin:smt_prosedurintegrasi_change', args=[doc.pk]))
         self.assertContains(response, 'smt/editor.js')
-        self.assertContains(response, 'smt-rich-editor', count=6)
+        self.assertContains(response, 'smt-rich-editor', count=5)
+        self.assertNotContains(response, 'name="catatan_revisi"')
+        self.assertContains(response, 'id="daftar_perubahan-group"')
+        self.assertContains(response, 'name="daftar_perubahan-TOTAL_FORMS"')
 
     def test_rich_form_save_preserves_formats_and_removes_scripts(self):
         from .forms import DocumentForm
