@@ -48,3 +48,36 @@ def copy_revision_history(source, target):
                               uraian=note, urutan=index)
         for index, (rev, day, note) in enumerate(rows, 1)
     ])
+
+
+def revision_note_flowables(value, base_style):
+    """Daftar bernomor dengan inden menggantung seperti Word."""
+    import re
+    from html import escape
+    from .richtext import RICH_PATTERN, pdf_flowables
+
+    text = str(value or '')
+    if RICH_PATTERN.search(text):
+        return pdf_flowables(text, base_style)
+
+    markers = list(re.finditer(r'(?m)^[ \t]*(\d+)\.[ \t]+', text))
+    if not markers or text[:markers[0].start()].strip():
+        return pdf_flowables(text, base_style)
+
+    numbers = [int(match.group(1)) for match in markers]
+    if numbers != list(range(numbers[0], numbers[0] + len(numbers))):
+        return pdf_flowables(text, base_style)
+
+    items = []
+    for index, match in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(text)
+        content = text[match.end():end].strip()
+        if not content:
+            return pdf_flowables(text, base_style)
+
+        # Baris lanjutan mengikuti pembungkusan paragraf, bukan spasi manual.
+        content = re.sub(r'\s+', ' ', content)
+        items.append('<li>' + escape(content) + '</li>')
+
+    html = '<ol start="' + str(numbers[0]) + '">' + ''.join(items) + '</ol>'
+    return pdf_flowables(html, base_style)

@@ -259,13 +259,13 @@ def build_document_pdf(document):
                                       fontSize=10, leading=16, spaceBefore=8)]
     story += [toc, PageBreak(), p('DAFTAR PERUBAHAN DOKUMEN', 'SMTHeading')]
     # SMT_REVISION_HISTORY_TABLE_V1
-    from .revision_history import revision_rows
+    from .revision_history import revision_rows, revision_note_flowables
     rows = [[p('REVISI', 'SMTSmall'), p('TANGGAL BERLAKU', 'SMTSmall'),
              p('URAIAN PERUBAHAN', 'SMTSmall')]]
     for revision, effective_date, note in revision_rows(document):
         rows.append([p(revision),
                      p(effective_date.strftime('%d.%m.%Y') if effective_date else 'Belum ditetapkan'),
-                     pdf_flowables(note, styles['SMTBody'])])
+                     revision_note_flowables(note, styles['SMTBody'])])
     revision_table = table(rows, [2*cm, 4*cm, usable-6*cm])
     revision_table.splitInRow = 1
     story.append(revision_table)
