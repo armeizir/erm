@@ -4486,3 +4486,8 @@ from .import_flexible import remap_review_row, combined_review
 
 # NAS_EVIDENCE_V1
 risk_admin_site.register(NASEvidenceLocation, NASEvidenceLocationAdmin)
+
+
+# PRISMA_MONTHLY_ROLLOVER_V1
+from .rollover_admin import install as _install_monthly_rollover
+_install_monthly_rollover(globals())
