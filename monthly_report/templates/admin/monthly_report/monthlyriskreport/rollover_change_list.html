@@ -2,7 +2,7 @@
 {% block object-tools-items %}
 {{ block.super }}
 {% if prisma_rollover_allowed %}
-<li><button type="submit" form="prisma-rollover-form" class="button" id="prisma-rollover-button">Buat Draf Bulan Ini ({{ prisma_rollover_target }})</button></li>
+<li><button type="submit" form="prisma-rollover-form" class="button" id="prisma-rollover-button">Buat Draf Bulan Pelaporan ({{ prisma_rollover_target }})</button></li>
 {% endif %}
 {% endblock %}
 {% block content %}
@@ -10,7 +10,7 @@
 <form id="prisma-rollover-form" method="post" action="{{ prisma_rollover_url }}">
 {% csrf_token %}<input type="hidden" name="target_month" value="{{ prisma_rollover_target }}">
 </form>
-<p class="help">Tombol menyalin laporan terbaru bulan sebelumnya yang sudah Approved, sesuai hak akses Anda. Laporan yang sudah tersedia dilewati. Data salinan menjadi baseline untuk diperbarui, bukan realisasi bulan berjalan yang telah diverifikasi.</p>
+<p class="help">Target laporan {{ prisma_rollover_target }}, disalin dari laporan {{ prisma_rollover_source }} yang sudah Approved, sesuai hak akses Anda. Laporan yang sudah tersedia dilewati. Data salinan menjadi baseline untuk diperbarui, bukan realisasi bulan berjalan yang telah diverifikasi.</p>
 {% endif %}
 {{ block.super }}
 <script>
