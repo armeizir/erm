@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'prisma_information/info.css' %}">{% endblock %}
+{% block extrahead %}{{ block.super }}<script defer src="{% static 'prisma_information/info.js' %}"></script>{% endblock %}
+{% block content %}
+<div class="prisma-info">
+<section class="info-intro">
+<p class="eyebrow">INFORMASI UNTUK MANAJEMEN</p>
+<h1>Tentang PRISMA</h1>
+<p class="lead">PRISMA membantu menghubungkan sasaran perusahaan, pelaksanaan kerja, risiko, pengendalian dan tindak lanjut dalam satu lingkungan pengelolaan informasi.</p>
+<p>Manajemen dapat melihat hubungan antarproses, memahami sumber informasi risiko, dan membuka pedoman pelaksanaannya melalui PI dan IK di SMT.</p>
+</section>
+<div class="info-toolbar"><a href="#process-map">Lihat alur PRISMA</a><button type="button" id="info-show-all">Tampilkan semua penjelasan</button>{% if settings_url %}<a href="{{ settings_url }}">Atur tautan PI dan IK</a>{% endif %}</div>
+<section id="process-map" class="map-section" aria-label="Flowchart hubungan modul PRISMA">
+<div class="map-head"><h2>Bagaimana prosesnya terhubung</h2><p>Pilih salah satu kotak untuk membaca fungsi dan membuka pedoman terkait.</p></div>
+<div class="map-scroll">{% include "admin/prisma_information/map.svg" %}</div>
+</section>
+<p id="info-selection" class="selection" aria-live="polite">Semua bagian ditampilkan di bawah. Kotak dalam diagram dapat dipilih.</p>
+<div class="module-grid">
+{% for module in modules %}
+<section class="module-detail" id="detail-{{ module.key }}" data-detail="{{ module.key }}" tabindex="-1">
+<div class="detail-top"><p class="eyebrow">{{ module.subtitle }}</p><h2>{{ module.title }}</h2></div>
+<p>{{ module.purpose }}</p>
+<dl><dt>Masukan</dt><dd>{{ module.inputs }}</dd><dt>Keluaran</dt><dd>{{ module.outputs }}</dd><dt>Hubungan dengan proses lain</dt><dd>{{ module.relation }}</dd></dl>
+{% if module.urls %}<div class="module-links">{% for link in module.urls %}<a class="info-button secondary" href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</div>{% endif %}
+<h3>Pedoman pelaksanaan di SMT</h3>
+{% if module.guides %}<ul class="guide-list">{% for guide in module.guides %}<li><span class="kind">{{ guide.kind }}</span><div><a href="{{ guide.url }}">{{ guide.number }} — {{ guide.title }}</a><p>Revisi {{ guide.revision }} · <strong class="{% if guide.effective %}effective{% else %}not-effective{% endif %}">{{ guide.status }}</strong></p>{% if guide.note %}<p>{{ guide.note }}</p>{% endif %}</div></li>{% endfor %}</ul>
+{% else %}<p class="muted">Belum ada tautan PI/IK yang dapat ditampilkan sesuai akses Anda. Gunakan daftar SMT untuk mencari pedoman yang tersedia.</p>{% endif %}
+{% if document_lists %}<div class="document-links">{% for link in document_lists %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</div>{% endif %}
+</section>
+{% endfor %}
+</div>
+<section class="reading-note"><h2>Cara membaca informasi ini</h2><p>Profil risiko korporat memerlukan telaah strategis dan keterkaitan lintas unit. Hasil KPMR, sinyal EWS dan simulasi melengkapi pertimbangan manajemen. Perubahan penilaian, keputusan dan persetujuan tetap mengikuti kewenangan yang berlaku.</p><p>PI menjelaskan alur serta tanggung jawab proses. IK menjelaskan langkah kerja. Perhatikan status dokumen: Draft atau Dalam Review belum merupakan dokumen yang sudah berlaku.</p></section>
+</div>
+{% endblock %}

@@ -168,3 +168,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 
 # SMT — Sistem Manajemen Terintegrasi
 INSTALLED_APPS += ["smt.apps.SMTConfig"]
+
+# PRISMA_INFORMATION_V1
+if not any(str(_app).split('.')[0] == 'prisma_information' for _app in INSTALLED_APPS):
+    INSTALLED_APPS = [*INSTALLED_APPS, 'prisma_information.apps.PrismaInformationConfig']
