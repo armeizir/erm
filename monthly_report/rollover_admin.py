@@ -15,7 +15,9 @@ from .services import duplicate_approved_report_to_next_month
 
 
 def target_month():
-    return datetime.now(ZoneInfo('Asia/Jakarta')).date().replace(day=1)
+    # Reports cover the last completed calendar month (WIB).
+    current = datetime.now(ZoneInfo('Asia/Jakarta')).date().replace(day=1)
+    return (current - timedelta(days=1)).replace(day=1)
 
 
 def rollover(model_admin, request, target):
@@ -119,6 +121,7 @@ def install(namespace):
                 context.update(prisma_rollover_base=original_template,
                                prisma_rollover_allowed=self.has_add_permission(request),
                                prisma_rollover_target=target.strftime('%Y-%m'),
+                               prisma_rollover_source=(target - timedelta(days=1)).strftime('%Y-%m'),
                                prisma_rollover_url=reverse(f'{site.name}:{name}'))
                 return original_changelist(request, extra_context=context)
 
