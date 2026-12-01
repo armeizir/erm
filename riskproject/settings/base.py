@@ -172,3 +172,7 @@ INSTALLED_APPS += ["smt.apps.SMTConfig"]
 
 # Shared by every gunicorn worker so per-user AI budgets hold (run: manage.py createcachetable).
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "prisma_cache"}}
+
+# PRISMA_INFORMATION_V1
+if not any(str(_app).split('.')[0] == 'prisma_information' for _app in INSTALLED_APPS):
+    INSTALLED_APPS = [*INSTALLED_APPS, 'prisma_information.apps.PrismaInformationConfig']
