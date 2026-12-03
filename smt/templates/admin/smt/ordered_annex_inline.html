@@ -1,0 +1,21 @@
+{% load static %}
+<fieldset class="module" id="prisma-ordered-annexes"><h2>Lampiran Dokumen — Terurut</h2>
+{% if inline_admin_formset.opts.ordered_error %}<p class="errornote">{{ inline_admin_formset.opts.ordered_error }}</p>{% else %}
+<p>Nomor mengikuti urutan aktif dan sama dengan penomoran pada PDF. Simpan perubahan formulir dokumen sebelum membuka pengelolaan lampiran.</p>
+{% if inline_admin_formset.opts.can_manage %}<p style="padding:8px 14px"><a class="button" href="{{ inline_admin_formset.opts.add_url }}" target="_blank" rel="noopener">Tambah Lampiran</a> <a class="button" href="{{ inline_admin_formset.opts.manage_url }}" target="_blank" rel="noopener">Atur Urutan / Arsip</a></p>{% endif %}
+{% for item in inline_admin_formset.opts.ordered_rows %}
+<section class="prisma-annex-card" style="border:1px solid #d8e0e4;padding:16px;margin:12px;border-radius:4px">
+<h3>Lampiran {{ item.number }} — {{ item.title }}</h3>
+{% if item.parts == 3 %}<p>Bagian {{ item.number }}.A · {{ item.number }}.B · {{ item.number }}.C</p>{% endif %}
+<p><a class="button" href="{{ item.pdf_url }}" target="_blank" rel="noopener">Lihat PDF</a>{% if item.edit_url %} <a class="button" href="{{ item.edit_url }}" target="_blank" rel="noopener">{{ item.edit_label }}</a>{% endif %}{% if item.meta_url %} · <a href="{{ item.meta_url }}" target="_blank" rel="noopener">Ubah judul / keterangan</a>{% endif %}{% if item.native_download %} · <a href="{{ item.native_download }}">Unduh Draw.io</a>{% endif %}{% if item.word_url %} · <a href="{{ item.word_url }}">Unduh Word</a>{% endif %}{% if item.word_upload_url %} · <a class="button" href="{{ item.word_upload_url }}" target="_blank" rel="noopener">Unggah Word</a>{% endif %}{% if item.excel_url %} · <a href="{{ item.excel_url }}">Unduh Excel</a>{% endif %}{% if item.source_url %} · <a href="{{ item.source_url }}" target="_blank" rel="noopener">Unduh PDF sumber</a>{% endif %}{% if item.delete_url %} · <a href="{{ item.delete_url }}" target="_blank" rel="noopener">Hapus Lampiran</a>{% endif %}</p>
+{% if item.kind == 'diagram' %}
+<fieldset class="module" id="{% if item.key == 1 %}prisma-monitoring-drawio-panel{% else %}prisma-drawio-panel-{{ item.key }}{% endif %}"><h2>Bagan {{ item.title }} (Draw.io)</h2><div style="padding:16px"><p>Diagram versi {{ item.version }} · Revisi {{ item.revision }}</p><a href="{{ item.preview_url }}" target="_blank" rel="noopener"><img src="{{ item.preview_url }}" alt="Lampiran {{ item.number }}: {{ item.title }}" style="max-width:100%;max-height:850px;height:auto;width:auto"></a><p>PDF: Lampiran {{ item.number }} / {{ item.orientation_label }}</p><p><a class="button" href="{{ item.designer_url }}" target="_blank" rel="noopener">{% if item.edit_url %}Buka Process Designer / Import / Edit{% else %}Buka Process Designer (Lihat){% endif %}</a> <a href="{{ item.pdf_url }}" target="_blank" rel="noopener">Lihat PDF Lampiran {{ item.number }}</a></p><p>Simpan perubahan formulir PI/IK sebelum membuka editor.</p></div></fieldset>
+{% endif %}
+{% if item.kind == 'native' %}<div id="prisma-final-native-slot"><div data-native-fallback>{% if item.preview_url %}<p>Diagram Direksi versi {{ item.version }}</p><img src="{{ item.preview_url }}" alt="Lampiran {{ item.number }}: {{ item.title }}" style="max-width:100%;max-height:650px">{% else %}<p>Bagan Direksi belum tersedia.</p>{% endif %}</div></div>{% endif %}
+</section>
+{% empty %}<p>Belum ada lampiran aktif. Gunakan Tambah Lampiran atau pulihkan lampiran melalui Atur Urutan / Arsip.</p>{% endfor %}
+{% if inline_admin_formset.opts.previous_url %}<p><a href="{{ inline_admin_formset.opts.previous_url }}">Unduh salinan lampiran sebelum perubahan terakhir</a></p>{% endif %}
+{% endif %}
+</fieldset>
+<details class="module" style="margin-bottom:20px"><summary style="padding:14px;cursor:pointer">Berkas sumber dan berkas pendukung</summary><p>Berkas pendukung dikelola di sini. Isi lampiran terurut dikelola dengan tombol di atas; berkas PDF Terintegrasi disimpan oleh sistem.</p>{% include "admin/edit_inline/tabular.html" %}</details>
+<script src="{% static 'smt/ordered_annex_catalog_manager.js' %}" defer></script>

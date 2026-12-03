@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}{% load static %}
+{% block content %}
+<p><strong>{{ original.nomor }} — Rev. {{ original.revisi }}</strong></p>
+<p><a href="{{ back_url }}">Kembali ke dokumen</a> · <a href="{{ pdf_url }}" target="_blank" rel="noopener">Lihat PDF lampiran ini</a></p>
+<p>Perubahan disimpan ke isi lampiran dan dipakai saat mengunduh PDF, Word, atau Excel. Dokumen kembali berstatus Draft untuk diverifikasi ulang.</p>
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+<fieldset class="module aligned"><h2>Judul dan uraian</h2>{% for field in text_fields %}<div class="form-row">{{ field.errors }}<p>{{ field.label_tag }}</p>{{ field }}</div>{% endfor %}</fieldset>
+{% for table in tables %}
+<fieldset class="module"><h2>Tabel {{ forloop.counter }}</h2>{{ table.formset.management_form }}{{ table.formset.non_form_errors }}
+<div style="overflow-x:auto"><table><thead><tr>{% for header in table.headers %}<th>{{ header.errors }}{{ header }}</th>{% endfor %}{% if not table.fixed_rows %}<th>Hapus baris</th>{% endif %}</tr></thead>
+<tbody id="rows-{{ table.prefix }}">{% for row in table.formset %}<tr>{% for hidden in row.hidden_fields %}{{ hidden }}{% endfor %}{% for field in row.visible_fields %}<td>{{ field.errors }}{{ field }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<template id="empty-{{ table.prefix }}"><tr>{% for hidden in table.formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}{% for field in table.formset.empty_form.visible_fields %}<td>{{ field }}</td>{% endfor %}</tr></template>
+{% if not table.fixed_rows %}<p><button type="button" class="button" data-add-annex-row="{{ table.prefix }}">Tambah baris</button> <span class="help">Maksimum {{ table.formset.max_num }} baris per tabel.</span></p>{% endif %}</fieldset>
+{% endfor %}
+<div class="submit-row"><input type="submit" value="Simpan isi lampiran" class="default"></div></form>
+<script src="{% static 'smt/ordered_annex_forms.js' %}" defer></script>
+{% endblock %}
