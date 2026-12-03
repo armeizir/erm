@@ -121,6 +121,24 @@ class AwarenessCampaignAdmin(StaffAwarenessAdminMixin, admin.ModelAdmin):
     def effective_status(self, obj):
         return obj.is_currently_active()
 
+    # PRISMA_AWARENESS_LINK_PATCH_V1
+    class Media:
+        js = ("awareness/js/campaign_link.js",)
+
+    def campaign_access_link(self, obj):
+        from django.urls import reverse
+        from django.utils.html import format_html
+
+        url = reverse("awareness:campaign_material", args=[obj.pk])
+        return format_html(
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
+            '<a class="button" href="{}" target="_blank" rel="noopener noreferrer">Buka Awareness</a>'
+            '<button type="button" class="button" data-awareness-copy="{}">Salin Link</button>'
+            '</div>',
+            url, url,
+        )
+    campaign_access_link.short_description = "Link Awareness"
+
     def get_list_display(self, request):
         fields = list(super().get_list_display(request))
         if self._can_send_test_notification(request):
@@ -129,7 +147,7 @@ class AwarenessCampaignAdmin(StaffAwarenessAdminMixin, admin.ModelAdmin):
             fields.append("report_link")
         if self._can_export_report(request):
             fields.append("export_link")
-        return tuple(fields)
+        return tuple(tuple(fields)) + ("campaign_access_link",)
 
     @admin.display(description="Preview Materi")
     def material_preview(self, obj):
