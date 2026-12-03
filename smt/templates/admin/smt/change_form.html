@@ -2,7 +2,6 @@
 {% load admin_urls %}
 {% block object-tools-items %}
   {% if original and original.pk %}
-    <li><a href="{% url opts|admin_urlname:'process_designer' original.pk %}">Process Designer</a></li>
     <li><a href="{% url opts|admin_urlname:'ai_review' original.pk %}">Periksa Ejaan AI</a></li>
     <li><a href="{% url opts|admin_urlname:'pdf' original.pk %}" target="_blank" rel="noopener">Lihat PDF</a></li>
   {% endif %}
@@ -19,21 +18,4 @@
     <li><a href="{% url opts|admin_urlname:'activate' original.pk %}">Sahkan Revisi</a></li>
   {% endif %}
   {{ block.super }}
-{% endblock %}
-
-{% block after_field_sets %}
-{{ block.super }}
-{% if original and original.pk %}
-<fieldset class="module aligned"><h2>BAGAN ALIR PROSEDUR (DRAW.IO)</h2>
-<div style="padding:16px">
-{% url opts|admin_urlname:'process_designer' original.pk as designer_url %}
-{% with diagram=original.process_diagrams.first %}
-{% if diagram %}<p>Diagram versi {{ diagram.version }} · Revisi {{ original.revisi }}</p>
-{% if diagram.preview_png %}<a href="{{ designer_url }}?preview={{ diagram.version }}" target="_blank" rel="noopener"><img src="{{ designer_url }}?preview={{ diagram.version }}" alt="Bagan alir tersimpan" style="max-width:100%;max-height:450px;object-fit:contain"></a>{% else %}<p>Master tersedia. Buka Process Designer, lalu Save untuk membuat preview.</p>{% endif %}
-<p>PDF: {% if diagram.include_pdf %}{{ diagram.get_placement_display }} / {{ diagram.get_orientation_display }}{% else %}Tidak disertakan{% endif %}</p>
-{% else %}<p>Belum ada diagram.</p>{% endif %}
-{% endwith %}
-<p><a class="button" href="{{ designer_url }}">Buka Process Designer / Import / Edit</a> <a href="{% url opts|admin_urlname:'pdf' original.pk %}" target="_blank" rel="noopener">Lihat PDF</a></p>
-<p>Simpan perubahan formulir PI/IK sebelum membuka editor.</p></div></fieldset>
-{% endif %}
 {% endblock %}

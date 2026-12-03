@@ -186,19 +186,3 @@ class DocumentRevisionEntry(models.Model):
             raise ValidationError("Revisi dan uraian perubahan harus diisi.")
         if self.document_id and self.document.status in {"active", "retired"}:
             raise ValidationError("Riwayat dokumen yang disahkan/diarsipkan tidak dapat diubah.")
-
-
-class ProcessDiagram(models.Model):
-    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name='process_diagrams')
-    version = models.PositiveIntegerField()
-    xml = models.TextField()
-    preview_png = models.BinaryField(null=True, blank=True, editable=False)
-    include_pdf = models.BooleanField(default=True)
-    placement = models.CharField(max_length=12, default='lampiran', choices=[('lampiran','Lampiran'),('prosedur','Prosedur')])
-    orientation = models.CharField(max_length=12, default='auto', choices=[('auto','Otomatis'),('portrait','Portrait'),('landscape','Landscape')])
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ['-version']
-        constraints = [models.UniqueConstraint(fields=['document','version'], name='smt_unique_process_version')]

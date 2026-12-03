@@ -52,10 +52,6 @@ def create_revision(source_id):
     target.save()
     from .revision_history import copy_revision_history
     copy_revision_history(source, target)
-    from .models import ProcessDiagram
-    previous_diagram = source.process_diagrams.first()
-    if previous_diagram:
-        ProcessDiagram.objects.create(document=target, version=1, xml=previous_diagram.xml, preview_png=previous_diagram.preview_png, placement=previous_diagram.placement, orientation=previous_diagram.orientation, include_pdf=previous_diagram.include_pdf)
     # Lampiran final/pengesahan tetap di arsip sumber, tidak dianggap sah untuk draft baru.
     return target, True
 

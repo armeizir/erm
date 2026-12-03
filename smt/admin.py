@@ -97,10 +97,7 @@ from .ai_admin import AIReviewAdminMixin
 from .flow_admin import AIFlowAdminMixin
 
 
-from .diagram_admin import ProcessDesignerMixin
-
-
-class DocumentAdmin(ProcessDesignerMixin, AIFlowAdminMixin, AIReviewAdminMixin, admin.ModelAdmin):
+class DocumentAdmin(AIFlowAdminMixin, AIReviewAdminMixin, admin.ModelAdmin):
     form = DocumentForm
     change_form_template = "admin/smt/change_form.html"
     kind = None
@@ -427,8 +424,6 @@ class DocumentAdmin(ProcessDesignerMixin, AIFlowAdminMixin, AIReviewAdminMixin, 
 
     def get_urls(self):
         return [
-            path("<int:object_id>/process-designer/", self.admin_site.admin_view(self.process_designer),
-                 name=f"smt_{self.model._meta.model_name}_process_designer"),
             path("<int:object_id>/ai-flow/", self.admin_site.admin_view(self.ai_flow_view),
                  name=f"smt_{self.model._meta.model_name}_ai_flow"),
             path("<int:object_id>/ai-review/", self.admin_site.admin_view(self.ai_review_view),
@@ -478,7 +473,3 @@ class ProsedurIntegrasiAdmin(DocumentAdmin):
 @admin.register(InstruksiKerja, site=risk_admin_site)
 class InstruksiKerjaAdmin(DocumentAdmin):
     kind = "IK"
-
-# PRISMA_ORDERED_ANNEX_V2
-from .ordered_annex_admin import install as _install_ordered_annexes
-_install_ordered_annexes(globals())

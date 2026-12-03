@@ -1,9 +1,0 @@
-{% extends "admin/base_site.html" %}{% load static %}{% block content %}
-<p><strong>{{ original.nomor }} — Rev. {{ original.revisi }}</strong></p><p><a href="{{ back_url }}">Kembali ke dokumen</a> · <a class="button" href="{{ add_url }}">Tambah Lampiran</a></p>
-<p>Gunakan Naik/Turun atau isi nomor posisi yang unik, lalu Simpan Urutan. Nomor pada menu, judul lampiran dan PDF mengikuti susunan ini. Perubahan membuat backup dan mengembalikan status dokumen ke Draft.</p>
-<form method="post">{% csrf_token %}{{ form.non_field_errors }}{% for f in form.hidden_fields %}{{ f }}{{ f.errors }}{% endfor %}
-<table style="width:100%"><thead><tr><th>Posisi</th><th>Judul lampiran</th><th>Jenis</th><th>Pindahkan</th><th></th></tr></thead><tbody id="annex-order-rows">
-{% for row in rows %}<tr data-order-row><td>{{ row.position_field.errors }}{{ row.position_field }}</td><td>{{ row.title }}</td><td>{% if row.kind == 'content' %}Teks/tabel{% elif row.kind == 'pdf' %}PDF{% else %}Draw.io{% endif %}</td><td><button type="button" data-order-up>Naik</button> <button type="button" data-order-down>Turun</button></td><td><a href="{{ row.delete_url }}">Hapus</a></td></tr>{% empty %}<tr><td colspan="5">Belum ada lampiran aktif.</td></tr>{% endfor %}
-</tbody></table><div class="submit-row"><input type="submit" class="default" value="Simpan Urutan"></div><p id="annex-order-status" role="status" aria-live="polite"></p></form>
-<fieldset class="module"><h2>Arsip Lampiran</h2><p>Lampiran yang dihapus dari urutan tidak muncul di PDF. Isinya tetap tersimpan dan dapat dipulihkan.</p><table style="width:100%"><thead><tr><th>Judul</th><th></th></tr></thead><tbody>{% for item in archived %}<tr><td>{{ item.title }}</td><td><a href="{{ item.restore_url }}">Pulihkan</a></td></tr>{% empty %}<tr><td colspan="2">Belum ada lampiran dalam arsip.</td></tr>{% endfor %}</tbody></table></fieldset>
-<script src="{% static 'smt/ordered_annex_manager.js' %}" defer></script>{% endblock %}
