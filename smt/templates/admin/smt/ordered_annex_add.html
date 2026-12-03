@@ -1,0 +1,7 @@
+{% extends "admin/base_site.html" %}{% load static %}{% block content %}
+<p><strong>{{ original.nomor }} — Rev. {{ original.revisi }}</strong></p><p><a href="{{ manage_url }}">Kembali ke pengelolaan lampiran</a></p>
+<p>Buat teks/tabel baru, salin lampiran/bagan tersimpan, atau unggah PDF. Word dapat diedit dan diunggah kembali setelah lampiran teks/tabel dibuat.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+<fieldset class="module aligned"><h2>Identitas dan sumber</h2>{% for field in form.visible_fields %}<div class="form-row" {% if field.name == 'source' %}data-annex-mode="copy"{% elif field.name == 'pdf_file' %}data-annex-mode="pdf"{% elif field.name == 'body' or field.name == 'columns' or field.name == 'rows' or field.name == 'orientation' %}data-annex-mode="text"{% endif %}>{{ field.errors }}<p>{{ field.label_tag }}</p>{{ field }}</div>{% endfor %}</fieldset>
+<p>PDF maksimal 5 MB dan 30 halaman; halaman dimasukkan ke PDF prosedur dengan nomor lampiran. Teks/tabel dapat memakai hingga 12 kolom dan 30 baris awal. Salinan bagan mempunyai master sendiri.</p>
+<div class="submit-row"><input type="submit" class="default" value="Tambah Lampiran"></div></form><script src="{% static 'smt/ordered_annex_manager.js' %}" defer></script>{% endblock %}
