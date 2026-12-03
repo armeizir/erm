@@ -1,0 +1,15 @@
+{% extends 'admin/base_site.html' %}{% load static %}
+{% block content %}
+<p><strong>{{ original.nomor }} — Rev. {{ original.revisi }}</strong></p><p><a href="{{ change_url }}">Kembali ke daftar lampiran</a> · Diagram Lampiran {{ number }} versi <span id="ordered-diagram-version">{{ latest.version }}</span></p>
+<p id="pd-status" role="status" aria-live="polite"></p>
+<form id="pd-form" method="post" enctype="multipart/form-data">{% csrf_token %}
+<fieldset class="module aligned"><h2>Identitas Lampiran {{ number }}</h2><div class="form-row"><label>Judul</label><input id="ordered-title" value="{{ item.title }}" maxlength="160" {% if not can_edit %}readonly{% endif %} style="width:80%"></div><div class="form-row"><label>Keterangan</label><textarea id="ordered-note" maxlength="1000" rows="3" cols="90" {% if not can_edit %}readonly{% endif %}>{{ item.sections.0.note }}</textarea></div></fieldset>
+<div hidden><input type="checkbox" id="pd-include" checked><select id="pd-placement"><option value="lampiran">Lampiran {{ number }}</option></select></div>
+<p>Orientasi PDF: <select id="pd-orientation" {% if not can_edit %}disabled{% endif %}><option value="auto" {% if latest.orientation == 'auto' %}selected{% endif %}>Otomatis</option><option value="portrait" {% if latest.orientation == 'portrait' %}selected{% endif %}>Portrait</option><option value="landscape" {% if latest.orientation == 'landscape' %}selected{% endif %}>Landscape</option></select>{% if can_edit %} <button type="button" id="pd-settings">Simpan judul / keterangan / orientasi</button>{% endif %}</p>
+{% if can_edit %}<details><summary>Impor master Draw.io beserta preview PNG</summary><p><input id="pd-file" name="diagram_file" type="file" accept=".drawio,.xml"> <input name="preview_png" type="file" accept="image/png"> <button type="submit">Impor</button></p><p>XML yang berubah memerlukan PNG dari master yang sama. Save dari editor Draw.io membuat preview secara otomatis.</p></details>{% endif %}
+</form>
+<p><a href="?download=1">Unduh master Draw.io Lampiran {{ number }}</a></p><img src="?preview=1" alt="Bagan Lampiran {{ number }}" style="max-width:100%;max-height:650px">
+{% if config.editor %}<p><button type="button" id="pd-open" class="button">{% if can_edit %}Edit bagan Draw.io{% else %}Lihat bagan Draw.io{% endif %}</button> <button id="pd-full" hidden type="button">Perbesar</button></p>{% else %}<p>Editor Draw.io lokal mengikuti pengaturan PRISMA yang digunakan untuk bagan Direksi. Impor master dan preview tetap tersedia.</p>{% endif %}
+<p><a href="{{ pdf_url }}" target="_blank" rel="noopener">Lihat PDF Lampiran {{ number }} terbaru</a></p><div id="pd-frame-wrap"></div>
+{{ config|json_script:'pd-config' }}<script src="{% static 'smt/ordered_annex_designer_manager.js' %}" defer></script>
+{% endblock %}

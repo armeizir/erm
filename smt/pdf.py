@@ -5,7 +5,7 @@ from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import (
@@ -34,8 +34,11 @@ class _SMTDocTemplate(BaseDocTemplate):
         # multiBuild runs this again while resolving the table of contents.
         self.body_start = None
         self.front_start = None
+        self.final_flow_start = None
 
     def afterFlowable(self, flowable):
+        if getattr(flowable, '_rev06_drawio_final', False):
+            self.final_flow_start = self.page
         if isinstance(flowable, Paragraph) and flowable.style.name == 'SMTHeading':
             page = (self.page - self.body_start + 1 if self.body_start is not None
                     else -(self.page - self.front_start + 1))
@@ -180,6 +183,8 @@ def build_document_pdf(document):
 
     def page_header(canvas, doc):
         canvas.saveState()
+        width, height = doc.pageTemplate.pagesize or A4
+        usable = width - 2 * margin
         if doc.pageTemplate.id == 'body' and doc.body_start is None:
             doc.body_start = doc.page
         if doc.pageTemplate.id == 'front' and doc.front_start is None:
@@ -220,6 +225,8 @@ def build_document_pdf(document):
             label = (str(doc.page - doc.body_start + 1)
                      if doc.body_start is not None
                      else _roman(doc.page - doc.front_start + 1))
+            if doc.pageTemplate.id.startswith('native_final_'):
+                label = 'Lampiran 7'
             canvas.setFont('Helvetica', 9)
             canvas.drawCentredString(width/2, .9*cm, label)
         if doc.pageTemplate.id != 'cover':
@@ -234,9 +241,48 @@ def build_document_pdf(document):
     frame = Frame(margin, 1.6*cm, usable, height - 5.8*cm,
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     pdf.addPageTemplates([
-        PageTemplate(id=name, frames=[frame], onPage=page_header)
+        PageTemplate(id=name, pagesize=A4, frames=[frame], onPage=page_header)
         for name in ('cover', 'front', 'body')
     ])
+
+    lw, lh = landscape(A4)
+    pdf.addPageTemplates(PageTemplate(id='diagram_landscape', pagesize=(lw, lh),
+        frames=[Frame(margin, 1.6*cm, lw-2*margin, lh-5.8*cm, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)], onPage=page_header))
+    for template_name, page_size in [('native_final_portrait', A4), ('native_final_landscape', landscape(A4))]:
+        pw, ph = page_size
+        pdf.addPageTemplates(PageTemplate(id=template_name, pagesize=page_size,
+            frames=[Frame(margin, 1.6*cm, pw-2*margin, ph-5.8*cm,
+                leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)], onPage=page_header))
+    # PI_MRK02_REV06_DRAWIO_FINAL_V1: keep the editable native diagram as source.
+    native_final = (str(document.jenis), str(document.nomor).lower(), str(document.revisi)) == (
+        'PI', 'pi-bright-corp-mrk-02', '06')
+    diagram = document.process_diagrams.first()
+    # The ordered annex engine renders active diagrams at their current position.
+    def diagram_pages():
+        if not diagram or not diagram.include_pdf:
+            return []
+        if native_final and (not str(diagram.xml or '').strip() or not diagram.preview_png):
+            from django.core.exceptions import ValidationError
+            raise ValidationError('Bagan Draw.io Rev.06 belum lengkap. Simpan bagan beserta preview PNG sebelum mengunduh PDF.')
+        if not diagram.preview_png:
+            return [p('Bagan alir tersedia sebagai master Draw.io; preview belum dibuat.', 'SMTSmall')] if document.status in {'draft','review'} else []
+        image = Image(BytesIO(bytes(diagram.preview_png)))
+        wide = diagram.orientation == 'landscape' or (diagram.orientation == 'auto' and image.imageWidth > image.imageHeight)
+        pw, ph = landscape(A4) if wide else A4
+        heading = p('Lampiran 7 - Alur Proses Pengambilan Keputusan Direksi dengan Konsep 4 Eyes Principle'
+                    if native_final else 'Bagan Alir Prosedur', 'SMTPageTitle')
+        if native_final:
+            heading._rev06_drawio_final = True
+            _, title_height = heading.wrap(pw-2*margin, ph)
+            image_height = ph - 5.8*cm - title_height - heading.style.spaceAfter - 6
+        else:
+            image_height = ph - 7.4*cm
+        scale = min((pw-2*margin)/image.imageWidth, image_height/image.imageHeight)
+        image.drawWidth, image.drawHeight = image.imageWidth*scale, image.imageHeight*scale
+        image.hAlign = 'CENTER'
+        destination = ('native_final_landscape' if wide else 'native_final_portrait') if native_final else ('diagram_landscape' if wide else 'body')
+        return [NextPageTemplate(destination), PageBreak(),
+                heading, image, NextPageTemplate('body')]
 
     story = [Spacer(1, 1), NextPageTemplate('front'), PageBreak(),
               p('LEMBAR PENGESAHAN', 'SMTHeading')]
@@ -262,10 +308,10 @@ def build_document_pdf(document):
     story += [toc, PageBreak(), p('DAFTAR PERUBAHAN DOKUMEN', 'SMTHeading')]
     # SMT_REVISION_HISTORY_TABLE_V1
     from .revision_history import revision_rows, revision_note_flowables
-    rows = [[p('REVISI', 'SMTSmall'), p('TANGGAL BERLAKU', 'SMTSmall'),
-             p('URAIAN PERUBAHAN', 'SMTSmall')]]
+    rows = [[p('REVISI', 'SMTCenter'), p('TANGGAL BERLAKU', 'SMTCenter'),
+             p('URAIAN PERUBAHAN', 'SMTCenter')]]
     for revision, effective_date, note in revision_rows(document):
-        rows.append([p(revision),
+        rows.append([p(revision, 'SMTCenter'),
                      p(effective_date.strftime('%d.%m.%Y') if effective_date else 'Belum ditetapkan'),
                      revision_note_flowables(note, styles['SMTBody'])])
     revision_table = table(rows, [2*cm, 4*cm, usable-6*cm])
@@ -279,16 +325,45 @@ def build_document_pdf(document):
     for index, (title, value) in enumerate(sections, 1):
         story.append(p(f'{index}. {title}', 'SMTHeading'))
         story.extend(pdf_flowables(value, styles['SMTBody'], section=index))
+    if diagram and not native_final and diagram.placement == 'prosedur':
+        story.extend(diagram_pages())
+        if diagram.include_pdf and diagram.preview_png:
+            story.append(PageBreak())
     attachments = list(document.lampiran.all())
+    if native_final:
+        # The earlier source-page PDF remains stored but is not the diagram source.
+        attachments = [a for a in attachments if a.nama !=
+                       'Alur Proses Pengambilan Keputusan Direksi - 4 Eyes Principle (Rev.06)']
     attachment_intro = [p('6. LAMPIRAN', 'SMTHeading'),
                         p('Berkas lampiran, termasuk lembar pengesahan dan bagan alir '
                           'yang diunggah, diunduh terpisah melalui halaman dokumen SMT '
                           'di PRISMA.', 'SMTSmall')]
+    if (document.jenis == 'PI' and str(document.nomor).lower() == 'pi-bright-corp-mrk-02'
+            and str(document.revisi) == '06' and any(
+                a.nama == 'Lampiran Evaluasi Kinerja MR - Rev.06 (PDF Terintegrasi)' for a in attachments)):
+        attachment_intro[1] = p('Lampiran evaluasi kinerja Manajemen Risiko disertakan setelah daftar ini. '
+                                'Berkas Word dan Excel yang dapat diedit serta gambar bagan tetap tersedia '
+                                'untuk diunduh pada halaman dokumen SMT di PRISMA.', 'SMTSmall')
     items = [p(f'6.{index}. {attachment.nama} ({attachment.get_jenis_display()})')
              for index, attachment in enumerate(attachments, 1)]
+    if native_final:
+        from .ordered_annex import load_data, read_file, ANNEX_NAME, entries
+        integrated = [a for a in attachments if a.nama == ANNEX_NAME and a.jenis == 'form']
+        if len(integrated) != 1:
+            from django.core.exceptions import ValidationError
+            raise ValidationError('Lampiran PDF Terintegrasi harus tersedia tepat satu berkas.')
+        numbered = entries(load_data(read_file(integrated[0].berkas)).data)
+        items = [p(f'Lampiran {a["number"]}. {a["title"]}') for a in numbered]
+        attachment_intro[1] = p('Lampiran disusun sesuai urutan aktif pada halaman dokumen PRISMA. '
+                                'Nomor dan halaman lampiran mengikuti susunan tersebut.', 'SMTSmall')
     if not items:
         items = [p('Belum ada lampiran.')]
     attachment_intro[1].keepWithNext = True
     story.extend(attachment_intro + items)
+    if diagram and not native_final and diagram.placement == 'lampiran':
+        story.extend(diagram_pages())
     pdf.multiBuild(story)
-    return output.getvalue()
+    # PI_MRK02_REV06_ANNEX_V1: explicit attachment, scoped to this revision.
+    from .pi_mrk02_annex import append_rev06_annex
+    return append_rev06_annex(document, output.getvalue(),
+                              final_flow_start=pdf.final_flow_start)
