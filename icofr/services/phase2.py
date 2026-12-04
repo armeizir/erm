@@ -49,6 +49,8 @@ def _primary_org_assignment(user, on_date):
 
 def _validate_distribution(schedule: ICoFRSchedule, stage):
     stage = ICoFRStage(stage)
+    if stage in {ICoFRStage.LINE2, ICoFRStage.LINE3}:
+        raise ValidationError("Gunakan SPIN — Pengujian untuk penugasan independen Lini 2/3; bukan mapping preparer Lini 1.")
     config = schedule.stage_config(stage)
     if not config["active"]:
         raise ValidationError(f"Tahap {stage.label} belum diaktifkan pada penjadwalan.")

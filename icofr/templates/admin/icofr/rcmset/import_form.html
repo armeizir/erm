@@ -16,6 +16,7 @@
       <table>
         <tbody>
           <tr><th>File</th><td>{{ batch.original_filename }}</td></tr>
+          <tr><th>Cakupan SPIN</th><td>{{ batch.scope_display }}</td></tr>
           <tr><th>Jenis RCM</th><td>{{ batch.detected_type|default:"-" }}</td></tr>
           <tr><th>Versi</th><td>{{ batch.detected_version|default:"-" }}</td></tr>
           <tr><th>Baris</th><td>{{ batch.row_count }}</td></tr>

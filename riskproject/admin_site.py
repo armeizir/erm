@@ -209,7 +209,7 @@ class RiskAdminSite(AdminSite):
             visible_items = [
                 nav_item
                 for nav_item in section["items"]
-                if nav_item["url"] in allowed_urls
+                if nav_item["url"].split("?", 1)[0] in allowed_urls
             ]
             if visible_items:
                 visible_sections.append({**section, "items": visible_items})
@@ -243,7 +243,7 @@ class RiskAdminSite(AdminSite):
             ("RKM", stats["rkm"], "/admin/risk/rkmsummary/"),
             ("Profil Risiko Unit/Bidang", stats["reassessment"], "/admin/risk/reassessmentsummary/"),
             ("KPMR", stats["kpmr"], "/admin/risk/kpmrsummary/"),
-            ("ICoFR", stats.get("icofr", 0), reverse("risk_admin:icofr_rcmset_changelist")),
+            ("SPIN", stats.get("icofr", 0), reverse("risk_admin:icofr_rcmset_changelist")),
             ("Laporan Bulanan", stats["monthly_report"], reverse("risk_admin:monthly_report_monthlyriskreport_changelist")),
             ("Risk Awareness", stats["awareness"], "/admin/awareness/awarenesscampaign/"),
             ("Knowledge Base", stats["knowledge_base"], reverse("risk_admin:risk_knowledgebasearticle_changelist")),
@@ -374,10 +374,13 @@ class RiskAdminSite(AdminSite):
                 "level": "Assurance & Control",
                 "groups": [
                     {
-                        "title": "ICoFR",
+                        "title": "SPIN — Sistem Pengendalian Intern",
                         "items": [
-                            item("Periode ICoFR", reverse("risk_admin:icofr_icofrperiod_changelist")),
-                            item("RCM TLC / ELC / ITGC", reverse("risk_admin:icofr_rcmset_changelist")),
+                            item("Periode SPIN", reverse("risk_admin:icofr_icofrperiod_changelist")),
+                            item("RCM SPIN — Semua Cakupan", reverse("risk_admin:icofr_rcmset_changelist")),
+                            item("ICOFR — Pelaporan Keuangan", reverse("risk_admin:icofr_rcmset_changelist") + "?scope_icofr__exact=1"),
+                            item("Risiko RCM", reverse("risk_admin:icofr_rcmrisk_changelist")),
+                            item("Pengendalian RCM", reverse("risk_admin:icofr_rcmcontrol_changelist")),
                             item("Entry RCM", reverse("risk_admin:icofr_rcmentry_changelist")),
                             item("Mapping RCM", reverse("risk_admin:icofr_rcmmapping_changelist")),
                             item("Penjadwalan", reverse("risk_admin:icofr_icofrschedule_changelist")),
@@ -475,7 +478,7 @@ class RiskAdminSite(AdminSite):
                 visible_items = [
                     nav_item
                     for nav_item in group["items"]
-                    if nav_item["url"] in allowed_urls
+                    if nav_item["url"].split("?", 1)[0] in allowed_urls
                 ]
                 if visible_items:
                     visible_groups.append({**group, "items": visible_items})
@@ -703,12 +706,13 @@ class RiskAdminSite(AdminSite):
                 ],
             },
             {
-                "title": "ICoFR",
+                "title": "SPIN — Sistem Pengendalian Intern",
                 "level": "evaluation",
                 "color": "corporate",
                 "count": stats["icofr"],
                 "items": [
-                    {"label": "RCM TLC / ELC / ITGC", "url": reverse("risk_admin:icofr_rcmset_changelist")},
+                    {"label": "RCM SPIN — Semua Cakupan", "url": reverse("risk_admin:icofr_rcmset_changelist")},
+                    {"label": "ICOFR — Pelaporan Keuangan", "url": reverse("risk_admin:icofr_rcmset_changelist") + "?scope_icofr__exact=1"},
                     {"label": "Mapping RCM", "url": reverse("risk_admin:icofr_rcmmapping_changelist")},
                     {"label": "Penjadwalan", "url": reverse("risk_admin:icofr_icofrschedule_changelist")},
                     {"label": "Kuesioner", "url": reverse("risk_admin:icofr_questionnairesubmission_changelist")},

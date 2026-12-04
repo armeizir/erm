@@ -18,6 +18,8 @@ class RCMType(models.TextChoices):
     TLC = "TLC", "Transaction Level Control (TLC)"
     ELC = "ELC", "Entity Level Control (ELC)"
     ITGC = "ITGC", "IT General Control (ITGC)"
+    ITELC = "ITELC", "IT Entity Level Control (ITELC)"
+    ITAC = "ITAC", "IT Application Control (ITAC)"
 
 
 class ICoFRPeriod(TimeStampedModel):
@@ -30,8 +32,8 @@ class ICoFRPeriod(TimeStampedModel):
 
     class Meta:
         db_table = "icofr_period"
-        verbose_name = "Periode ICoFR"
-        verbose_name_plural = "ICoFR — Periode"
+        verbose_name = "Periode SPIN"
+        verbose_name_plural = "SPIN — Periode"
         ordering = ("-year", "rcm_type", "name")
         constraints = [
             models.UniqueConstraint(
@@ -54,6 +56,11 @@ class RCMSet(TimeStampedModel):
         DRAFT = "DRAFT", "Draft"
         FINAL = "FINAL", "Final / Locked"
         ARCHIVED = "ARCHIVED", "Archived"
+
+    scope_nonfinancial = models.BooleanField(default=False, verbose_name="Pelaporan Nonkeuangan")
+    scope_operations = models.BooleanField(default=False, verbose_name="Operasional")
+    scope_compliance = models.BooleanField(default=False, verbose_name="Kepatuhan")
+    scope_icofr = models.BooleanField(default=True, verbose_name="Pelaporan Keuangan (ICOFR)")
 
     rcm_type = models.CharField(max_length=10, choices=RCMType.choices, verbose_name="Jenis RCM")
     version = models.CharField(max_length=80, verbose_name="Versi")
@@ -83,14 +90,33 @@ class RCMSet(TimeStampedModel):
     class Meta:
         db_table = "icofr_rcm_set"
         verbose_name = "RCM"
-        verbose_name_plural = "ICoFR — RCM"
+        verbose_name_plural = "SPIN — RCM"
         ordering = ("rcm_type", "-created_at")
         constraints = [
             models.UniqueConstraint(
                 fields=("rcm_type", "version"),
                 name="uniq_icofr_rcm_type_version",
-            )
+            ),
+            models.CheckConstraint(condition=models.Q(scope_operations=True) | models.Q(scope_compliance=True) | models.Q(scope_icofr=True) | models.Q(scope_nonfinancial=True), name="spin_rcm_has_scope")
         ]
+
+    @property
+    def scope_display(self):
+        labels = []
+        if self.scope_operations:
+            labels.append("Operasional")
+        if self.scope_compliance:
+            labels.append("Kepatuhan")
+        if self.scope_icofr:
+            labels.append("ICOFR")
+        if self.scope_nonfinancial:
+            labels.append("Pelaporan Nonkeuangan")
+        return "; ".join(labels)
+
+    def clean(self):
+        super().clean()
+        if not (self.scope_operations or self.scope_compliance or self.scope_icofr or self.scope_nonfinancial):
+            raise ValidationError("Pilih minimal satu cakupan SPIN.")
 
     @property
     def is_locked(self):
@@ -127,7 +153,7 @@ class RCMRisk(TimeStampedModel):
     class Meta:
         db_table = "icofr_rcm_risk"
         verbose_name = "Risiko RCM"
-        verbose_name_plural = "ICoFR — Risiko RCM"
+        verbose_name_plural = "SPIN — Risiko RCM"
         ordering = ("rcm_set", "reference")
         constraints = [
             models.UniqueConstraint(
@@ -159,7 +185,7 @@ class RCMControl(TimeStampedModel):
     class Meta:
         db_table = "icofr_rcm_control"
         verbose_name = "Kontrol RCM"
-        verbose_name_plural = "ICoFR — Kontrol RCM"
+        verbose_name_plural = "SPIN — Kontrol RCM"
         ordering = ("rcm_set", "reference")
         constraints = [
             models.UniqueConstraint(
@@ -197,14 +223,14 @@ class RCMEntry(TimeStampedModel):
     compensating_control = models.TextField(blank=True, verbose_name="Kontrol Kompensasi")
     segment = models.CharField(max_length=160, blank=True, verbose_name="Segmen")
 
-    source_row_number = models.PositiveIntegerField(verbose_name="Baris Sumber")
+    source_row_number = models.PositiveIntegerField(verbose_name="Nomor Baris RCM")
     source_fingerprint = models.CharField(max_length=64, blank=True, db_index=True)
     raw_payload = models.JSONField(default=dict, blank=True)
 
     class Meta:
         db_table = "icofr_rcm_entry"
         verbose_name = "Entry RCM"
-        verbose_name_plural = "ICoFR — Entry RCM"
+        verbose_name_plural = "SPIN — Entry RCM"
         ordering = ("rcm_set", "source_row_number")
         constraints = [
             models.UniqueConstraint(
@@ -305,7 +331,7 @@ class RCMMapping(TimeStampedModel):
     class Meta:
         db_table = "icofr_rcm_mapping"
         verbose_name = "Mapping RCM"
-        verbose_name_plural = "ICoFR — Mapping RCM"
+        verbose_name_plural = "SPIN — Mapping RCM"
         ordering = ("entry__rcm_set", "entry__source_row_number")
 
     def refresh_status(self, *, manual=False):
@@ -327,6 +353,29 @@ class RCMImportBatch(TimeStampedModel):
         VALIDATED = "VALIDATED", "Validated"
         IMPORTED = "IMPORTED", "Imported"
         FAILED = "FAILED", "Failed"
+
+    scope_nonfinancial = models.BooleanField(default=False, verbose_name="Pelaporan Nonkeuangan")
+    scope_operations = models.BooleanField(default=False, verbose_name="Operasional")
+    scope_compliance = models.BooleanField(default=False, verbose_name="Kepatuhan")
+    scope_icofr = models.BooleanField(default=True, verbose_name="Pelaporan Keuangan (ICOFR)")
+
+    @property
+    def scope_display(self):
+        labels = []
+        if self.scope_operations:
+            labels.append("Operasional")
+        if self.scope_compliance:
+            labels.append("Kepatuhan")
+        if self.scope_icofr:
+            labels.append("ICOFR")
+        if self.scope_nonfinancial:
+            labels.append("Pelaporan Nonkeuangan")
+        return "; ".join(labels)
+
+    def clean(self):
+        super().clean()
+        if not (self.scope_operations or self.scope_compliance or self.scope_icofr or self.scope_nonfinancial):
+            raise ValidationError("Pilih minimal satu cakupan SPIN.")
 
     upload = models.FileField(upload_to="icofr/import_staging/%Y/%m/", verbose_name="File RCM")
     original_filename = models.CharField(max_length=255)
@@ -356,8 +405,9 @@ class RCMImportBatch(TimeStampedModel):
     class Meta:
         db_table = "icofr_rcm_import_batch"
         verbose_name = "Import RCM"
-        verbose_name_plural = "ICoFR — Riwayat Import RCM"
+        verbose_name_plural = "SPIN — Riwayat Import RCM"
         ordering = ("-created_at",)
+        constraints = [models.CheckConstraint(condition=models.Q(scope_operations=True) | models.Q(scope_compliance=True) | models.Q(scope_icofr=True) | models.Q(scope_nonfinancial=True), name="spin_import_has_scope")]
 
     @property
     def can_import(self):
@@ -377,8 +427,8 @@ class RCMImportBatch(TimeStampedModel):
 class ICoFRStage(models.TextChoices):
     QUESTIONNAIRE = "QUESTIONNAIRE", "Kuesioner"
     LINE1 = "LINE1", "Line 1 — CSA"
-    LINE2 = "LINE2", "Line 2 — TOD"
-    LINE3 = "LINE3", "Line 3 — TOE"
+    LINE2 = "LINE2", "Lini 2 — Internal Control Testing"
+    LINE3 = "LINE3", "Lini 3 — Audit Independen TOD dan TOE"
 
 
 class ICoFRSchedule(TimeStampedModel):
@@ -428,8 +478,8 @@ class ICoFRSchedule(TimeStampedModel):
 
     class Meta:
         db_table = "icofr_schedule"
-        verbose_name = "Penjadwalan ICoFR"
-        verbose_name_plural = "ICoFR — Penjadwalan"
+        verbose_name = "Penjadwalan SPIN"
+        verbose_name_plural = "SPIN — Penjadwalan"
         ordering = ("-period__year", "rcm_set__rcm_type", "period__name")
         constraints = [
             models.UniqueConstraint(
@@ -496,8 +546,8 @@ class ICoFRScheduleUnit(TimeStampedModel):
 
     class Meta:
         db_table = "icofr_schedule_unit"
-        verbose_name = "Aktivasi Unit ICoFR"
-        verbose_name_plural = "Aktivasi Unit ICoFR"
+        verbose_name = "Aktivasi Unit SPIN"
+        verbose_name_plural = "Aktivasi Unit SPIN"
         ordering = ("schedule", "organization_unit__code")
         constraints = [
             models.UniqueConstraint(
@@ -550,7 +600,7 @@ class ICoFRDistributionBatch(TimeStampedModel):
     class Meta:
         db_table = "icofr_distribution_batch"
         verbose_name = "Distribusi Kontrol"
-        verbose_name_plural = "ICoFR — Riwayat Distribusi"
+        verbose_name_plural = "SPIN — Riwayat Distribusi"
         ordering = ("-distributed_at",)
 
     def __str__(self):
@@ -615,7 +665,7 @@ class ICoFRWorkItem(TimeStampedModel):
     class Meta:
         db_table = "icofr_work_item"
         verbose_name = "Pelaksana Risk Control"
-        verbose_name_plural = "ICoFR — Pelaksana Risk Control"
+        verbose_name_plural = "SPIN — Pelaksana Risk Control"
         ordering = ("schedule", "stage", "entry__source_row_number")
         constraints = [
             models.UniqueConstraint(
@@ -658,7 +708,7 @@ class ICoFRQuestion(TimeStampedModel):
     class Meta:
         db_table = "icofr_question"
         verbose_name = "Pertanyaan Kuesioner"
-        verbose_name_plural = "ICoFR — Master Kuesioner"
+        verbose_name_plural = "SPIN — Master Kuesioner"
         ordering = ("rcm_type", "sequence", "id")
         constraints = [
             models.UniqueConstraint(
@@ -702,7 +752,7 @@ class QuestionnaireSubmission(TimeStampedModel):
     class Meta:
         db_table = "icofr_questionnaire_submission"
         verbose_name = "Kuesioner"
-        verbose_name_plural = "ICoFR — Kuesioner"
+        verbose_name_plural = "SPIN — Kuesioner"
         ordering = ("work_item__schedule", "work_item__entry__source_row_number")
 
     @property
@@ -819,7 +869,7 @@ class CSAIneffectivenessCategory(TimeStampedModel):
     class Meta:
         db_table = "icofr_csa_ineffectiveness_category"
         verbose_name = "Kategori Ketidakefektifan"
-        verbose_name_plural = "ICoFR — Master Ketidakefektifan"
+        verbose_name_plural = "SPIN — Master Ketidakefektifan"
         ordering = ("rcm_type", "name")
         constraints = [
             models.UniqueConstraint(
@@ -878,7 +928,7 @@ class CSAAssessment(TimeStampedModel):
     class Meta:
         db_table = "icofr_csa_assessment"
         verbose_name = "CSA Line 1"
-        verbose_name_plural = "ICoFR — CSA Line 1"
+        verbose_name_plural = "SPIN — CSA Line 1"
         ordering = ("work_item__schedule", "work_item__entry__source_row_number")
 
     def validate_ready_to_submit(self):
@@ -965,12 +1015,9 @@ class CSAAssessment(TimeStampedModel):
     def submit(self, user=None):
         if self.status not in {self.Status.READY, self.Status.DRAFT, self.Status.REJECTED}:
             raise ValidationError("CSA hanya dapat dikirim dari status Ready, Draft, atau Ditolak.")
-        if (
-            user
-            and not getattr(user, "is_superuser", False)
-            and self.work_item.preparer_user_id
-            and self.work_item.preparer_user_id != getattr(user, "pk", None)
-        ):
+        if not user or not getattr(user, "is_authenticated", False) or not user.is_active:
+            raise ValidationError("Pengiriman CSA membutuhkan identitas pengguna aktif.")
+        if (not self.work_item.preparer_user_id or self.work_item.preparer_user_id != user.pk):
             raise ValidationError("CSA hanya dapat dikirim oleh Control Preparer yang terdistribusi.")
         self.validate_ready_to_submit()
         was_rejected = self.status == self.Status.REJECTED
@@ -996,8 +1043,8 @@ class CSAAssessment(TimeStampedModel):
     def _validate_reviewer(self, user):
         if not user or not getattr(user, "is_authenticated", False):
             raise ValidationError("Reviewer tidak valid.")
-        if getattr(user, "is_superuser", False):
-            return
+        if not user.is_active:
+            raise ValidationError("Reviewer tidak aktif.")
         if self.work_item.reviewer_user_id != user.pk:
             raise ValidationError("CSA hanya dapat direview oleh Control Reviewer yang terdistribusi.")
         if self.work_item.preparer_user_id == user.pk:
@@ -1067,7 +1114,7 @@ class CSAAssessmentReviewLog(models.Model):
     class Meta:
         db_table = "icofr_csa_review_log"
         verbose_name = "Riwayat Workflow CSA"
-        verbose_name_plural = "ICoFR — Riwayat Review CSA"
+        verbose_name_plural = "SPIN — Riwayat Review CSA"
         ordering = ("-created_at", "-id")
         indexes = [models.Index(fields=("assessment", "round_number", "action"), name="icofr_csa_review_idx")]
 
@@ -1094,7 +1141,7 @@ class CSASample(TimeStampedModel):
     class Meta:
         db_table = "icofr_csa_sample"
         verbose_name = "Sampel CSA"
-        verbose_name_plural = "ICoFR — Sampel CSA"
+        verbose_name_plural = "SPIN — Sampel CSA"
         ordering = ("assessment", "transaction_date", "id")
 
     def clean(self):
@@ -1210,3 +1257,7 @@ class CSAEvidence(TimeStampedModel):
 
     def __str__(self):
         return self.description or self.file.name
+
+
+# Explicit ERM–SPIN linkage
+from .risk_links import SPINRiskLink
