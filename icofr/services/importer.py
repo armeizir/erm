@@ -70,6 +70,8 @@ REQUIRED_BY_TYPE = {
     RCMType.TLC: {"subprocess_number", "subprocess_description", "account_description", "assertions_raw"},
     RCMType.ELC: {"coso_element"},
     RCMType.ITGC: {"control_area", "control_sub_area"},
+    RCMType.ITELC: {"control_area", "control_sub_area"},
+    RCMType.ITAC: {"control_area", "control_sub_area"},
 }
 
 
@@ -146,7 +148,11 @@ def detect_metadata(ws):
     for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row, 20), values_only=True):
         row_values = [text(v) for v in row]
         joined = " | ".join(row_values).lower()
-        if "transaction level control" in joined:
+        if "it entity level control" in joined:
+            rcm_type = RCMType.ITELC
+        elif "it application control" in joined:
+            rcm_type = RCMType.ITAC
+        elif "transaction level control" in joined:
             rcm_type = RCMType.TLC
         elif "entity level control" in joined:
             rcm_type = RCMType.ELC
@@ -192,7 +198,7 @@ def find_header(ws):
     return None, {}
 
 
-def parse_workbook(path) -> ParsedRCM:
+def parse_workbook(path, *, financial_reporting=True) -> ParsedRCM:
     wb = load_workbook(path, read_only=True, data_only=True)
     ws = wb.active
     rcm_type, version = detect_metadata(ws)
@@ -210,6 +216,8 @@ def parse_workbook(path) -> ParsedRCM:
 
     required = set(REQUIRED_COMMON)
     required |= set(REQUIRED_BY_TYPE.get(rcm_type, set()))
+    if not financial_reporting and rcm_type == RCMType.TLC:
+        required -= {"account_description", "assertions_raw"}
     missing = sorted(required - set(column_map))
     if missing:
         errors.append("Kolom wajib belum tersedia: " + ", ".join(missing))
@@ -263,7 +271,7 @@ def parse_workbook(path) -> ParsedRCM:
 
 
 def validate_batch(batch: RCMImportBatch):
-    parsed = parse_workbook(batch.upload.path)
+    parsed = parse_workbook(batch.upload.path, financial_reporting=batch.scope_icofr)
     errors = list(parsed.errors)
     warnings = list(parsed.warnings)
     if parsed.rcm_type and parsed.version:
@@ -299,15 +307,20 @@ def import_batch(batch: RCMImportBatch, *, user=None):
     batch = RCMImportBatch.objects.select_for_update().get(pk=batch.pk)
     if not batch.can_import:
         raise ValueError("Batch belum tervalidasi, memiliki error, atau sudah pernah diimpor.")
-    parsed = parse_workbook(batch.upload.path)
+    parsed = parse_workbook(batch.upload.path, financial_reporting=batch.scope_icofr)
     if parsed.errors:
         raise ValueError("Workbook tidak lagi valid: " + "; ".join(parsed.errors))
     if RCMSet.objects.filter(rcm_type=parsed.rcm_type, version=parsed.version).exists():
         raise ValueError(f"RCM {parsed.rcm_type} versi {parsed.version} sudah ada.")
 
+    batch.full_clean()
     first_entity = next((row.get("entity_name", "") for row in parsed.rows if row.get("entity_name")), "")
     rcm_set = RCMSet.objects.create(
         rcm_type=parsed.rcm_type,
+        scope_operations=batch.scope_operations,
+        scope_compliance=batch.scope_compliance,
+        scope_icofr=batch.scope_icofr,
+        scope_nonfinancial=batch.scope_nonfinancial,
         version=parsed.version,
         entity_name=first_entity,
         source_filename=batch.original_filename,

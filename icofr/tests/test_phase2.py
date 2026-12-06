@@ -181,7 +181,7 @@ class Phase2WorkflowTests(TestCase):
         result.is_met = True
         result.save()
         with self.assertRaises(ValidationError):
-            assessment.submit()
+            assessment.submit(user=self.preparer)
 
         CSAEvidence.objects.create(
             assessment=assessment,
@@ -191,7 +191,7 @@ class Phase2WorkflowTests(TestCase):
             file=SimpleUploadedFile("bast.pdf", b"dummy", content_type="application/pdf"),
             uploaded_by=self.preparer,
         )
-        assessment.submit()
+        assessment.submit(user=self.preparer)
         assessment.refresh_from_db()
         self.assertEqual(assessment.status, CSAAssessment.Status.SUBMITTED)
         assessment.approve(self.reviewer)
@@ -203,14 +203,14 @@ class Phase2WorkflowTests(TestCase):
         assessment.result = CSAAssessment.Result.TAT
         assessment.save()
         with self.assertRaises(ValidationError):
-            assessment.submit()
+            assessment.submit(user=self.preparer)
         CSAEvidence.objects.create(
             assessment=assessment,
             evidence_type=CSAEvidence.EvidenceType.TAT,
             file=SimpleUploadedFile("tat.pdf", b"tat", content_type="application/pdf"),
             uploaded_by=self.preparer,
         )
-        assessment.submit()
+        assessment.submit(user=self.preparer)
         assessment.refresh_from_db()
         self.assertEqual(assessment.status, CSAAssessment.Status.SUBMITTED)
 
@@ -235,12 +235,12 @@ class Phase2WorkflowTests(TestCase):
             uploaded_by=self.preparer,
         )
         with self.assertRaises(ValidationError):
-            assessment.submit()
+            assessment.submit(user=self.preparer)
         category = CSAIneffectivenessCategory.objects.create(rcm_type="TLC", name="Implementasi")
         assessment.ineffectiveness_category = category
         assessment.ineffectiveness_explanation = "Tanda tangan reviewer belum tersedia."
         assessment.save()
-        assessment.submit()
+        assessment.submit(user=self.preparer)
         assessment.refresh_from_db()
         self.assertEqual(assessment.status, CSAAssessment.Status.SUBMITTED)
 

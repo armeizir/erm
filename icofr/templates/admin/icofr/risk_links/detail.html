@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ back_url }}">Kembali ke risiko</a></p>
+<h2>{{ risk }}</h2>
+<p>Hubungan ditetapkan melalui pemetaan. Hasil CSA merupakan bahan evaluasi kontrol; level risiko tidak diubah otomatis. Hasil per periode ditampilkan sesuai hak akses CSA Anda.</p>
+{% for row in rows %}
+<fieldset class="module aligned">
+<h2>{{ row.link.entry.rcm_set }} — {% if row.link.active %}Aktif{% else %}Tidak aktif{% endif %}</h2>
+<p><strong>Cakupan:</strong> {{ row.link.entry.rcm_set.scope_display }}</p>
+<p><strong>Risiko RCM:</strong> {{ row.link.entry.risk.reference }} — {{ row.link.entry.risk.description }}</p>
+<p><strong>Kontrol:</strong> {{ row.link.entry.control.reference }} — {{ row.link.entry.control.description }}</p>
+<p><strong>Dasar keterkaitan:</strong> {{ row.link.rationale|linebreaksbr }}</p>
+<table><thead><tr><th>Periode</th><th>Unit pengujian</th><th>Status CSA</th><th>Hasil</th><th>Direview</th></tr></thead><tbody>
+{% for result in row.assessments %}<tr>
+<td>{{ result.item.work_item.schedule.period }}</td><td>{{ result.item.work_item.organization_unit|default:"—" }}</td>
+<td>{{ result.item.get_status_display }}</td><td>{{ result.conclusion }}</td><td>{{ result.item.reviewed_at|date:"d-m-Y H:i"|default:"—" }}</td>
+</tr>{% empty %}<tr><td colspan="5">Tidak ada hasil CSA yang dapat ditampilkan sesuai akses Anda, atau pemetaan tidak aktif. Ini bukan kesimpulan bahwa kontrol efektif.</td></tr>{% endfor %}
+</tbody></table></fieldset>
+{% empty %}<p>Risiko ini belum dipetakan ke kontrol SPIN.</p>{% endfor %}
+{% endblock %}

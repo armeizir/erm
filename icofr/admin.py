@@ -93,6 +93,7 @@ class RCMSetAdmin(admin.ModelAdmin):
     list_display = (
         "rcm_type",
         "version",
+        "spin_scope",
         "status_badge",
         "source_row_count",
         "risk_count",
@@ -101,7 +102,7 @@ class RCMSetAdmin(admin.ModelAdmin):
         "imported_at",
         "quick_actions",
     )
-    list_filter = ("rcm_type", "status")
+    list_filter = ("scope_operations", "scope_compliance", "scope_icofr", "scope_nonfinancial", "rcm_type", "status")
     search_fields = ("version", "entity_name", "source_filename")
     readonly_fields = (
         "status",
@@ -116,6 +117,17 @@ class RCMSetAdmin(admin.ModelAdmin):
         "updated_at",
     )
     actions = ("finalize_selected", "auto_map_selected")
+
+    @admin.display(description="Cakupan SPIN")
+    def spin_scope(self, obj):
+        return obj.scope_display
+
+    def get_changeform_initial_data(self, request):
+        initial = super().get_changeform_initial_data(request)
+        # New manual RCM starts in general SPIN; imported/legacy RCM keeps ICOFR.
+        initial.update(scope_operations=True, scope_compliance=False, scope_icofr=False)
+        return initial
+
 
     def get_urls(self):
         urls = super().get_urls()
@@ -213,12 +225,16 @@ class RCMSetAdmin(admin.ModelAdmin):
                 upload=uploaded,
                 original_filename=uploaded.name,
                 uploaded_by=request.user,
+                scope_operations=form.cleaned_data["scope_operations"],
+                scope_compliance=form.cleaned_data["scope_compliance"],
+                scope_icofr=form.cleaned_data["scope_icofr"],
+                scope_nonfinancial=form.cleaned_data["scope_nonfinancial"],
             )
             validate_batch(batch)
             return HttpResponseRedirect(reverse("risk_admin:icofr_rcm_import_confirm", args=[batch.pk]))
         context = {
             **self.admin_site.each_context(request),
-            "title": "Import RCM Excel — Phase 1",
+            "title": "Import RCM Excel — SPIN",
             "opts": self.model._meta,
             "form": form,
             "batch": None,
@@ -264,14 +280,14 @@ class RCMSetAdmin(admin.ModelAdmin):
 
 class RCMRiskAdmin(LockByRCMAdminMixin, admin.ModelAdmin):
     list_display = ("reference", "rcm_set", "risk_level", "impact", "likelihood")
-    list_filter = ("rcm_set__rcm_type", "rcm_set", "risk_level", "impact", "likelihood")
+    list_filter = ("rcm_set__scope_operations", "rcm_set__scope_compliance", "rcm_set__scope_icofr", "rcm_set__rcm_type", "rcm_set", "risk_level", "impact", "likelihood")
     search_fields = ("reference", "description", "control_area", "control_sub_area", "coso_element")
     autocomplete_fields = ("rcm_set",)
 
 
 class RCMControlAdmin(LockByRCMAdminMixin, admin.ModelAdmin):
     list_display = ("reference", "rcm_set", "control_type", "is_key_control", "anti_fraud")
-    list_filter = ("rcm_set__rcm_type", "rcm_set", "control_type", "is_key_control", "anti_fraud")
+    list_filter = ("rcm_set__scope_operations", "rcm_set__scope_compliance", "rcm_set__scope_icofr", "rcm_set__rcm_type", "rcm_set", "control_type", "is_key_control", "anti_fraud")
     search_fields = ("reference", "objective", "description", "supporting_application")
     autocomplete_fields = ("rcm_set",)
 
@@ -287,7 +303,7 @@ class RCMEntryAdmin(LockByRCMAdminMixin, admin.ModelAdmin):
         "preparer_position",
         "mapping_status",
     )
-    list_filter = ("rcm_set__rcm_type", "rcm_set", "segment", "location", "frequency")
+    list_filter = ("rcm_set__scope_operations", "rcm_set__scope_compliance", "rcm_set__scope_icofr", "rcm_set__rcm_type", "rcm_set", "segment", "location", "frequency")
     search_fields = (
         "risk__reference",
         "risk__description",
@@ -309,6 +325,12 @@ class RCMEntryAdmin(LockByRCMAdminMixin, admin.ModelAdmin):
         ("Audit Source", {"classes": ("collapse",), "fields": ("source_fingerprint", "raw_payload", "created_at", "updated_at")}),
     )
 
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if obj is None:
+            return tuple(name for name in fields if name != "source_row_number")
+        return fields
+
     @admin.display(description="Ref Risiko", ordering="risk__reference")
     def risk_reference(self, obj):
         return obj.risk.reference
@@ -327,7 +349,7 @@ class RCMEntryAdmin(LockByRCMAdminMixin, admin.ModelAdmin):
 
 class RCMMappingAdmin(admin.ModelAdmin):
     list_display = ("entry", "status", "preparer_user", "reviewer_user", "mapped_at")
-    list_filter = ("status", "entry__rcm_set__rcm_type", "entry__rcm_set")
+    list_filter = ("status", "entry__rcm_set__scope_operations", "entry__rcm_set__scope_compliance", "entry__rcm_set__scope_icofr", "entry__rcm_set__rcm_type", "entry__rcm_set")
     search_fields = (
         "entry__risk__reference",
         "entry__control__reference",
@@ -596,7 +618,7 @@ class ICoFRScheduleAdmin(admin.ModelAdmin):
 
 class ICoFRDistributionBatchAdmin(admin.ModelAdmin):
     list_display = ("distributed_at", "schedule", "stage", "status", "distributed_count", "skipped_count", "distributed_by")
-    list_filter = ("stage", "status", "schedule__period__year", "schedule__rcm_set__rcm_type")
+    list_filter = ("stage", "status", "schedule__period__year", "schedule__rcm_set__scope_operations", "schedule__rcm_set__scope_compliance", "schedule__rcm_set__scope_icofr", "schedule__rcm_set__rcm_type")
     readonly_fields = tuple(field.name for field in ICoFRDistributionBatch._meta.fields)
 
     def has_add_permission(self, request):
@@ -808,7 +830,7 @@ class QuestionnaireEvidenceInline(PrivateFileInlineMixin, admin.TabularInline):
 
 class QuestionnaireSubmissionAdmin(admin.ModelAdmin):
     list_display = ("work_item", "rcm_type", "status", "has_change_badge", "submitted_at", "reviewed_by", "reviewed_at")
-    list_filter = ("status", "work_item__schedule__period__year", "work_item__schedule__rcm_set__rcm_type")
+    list_filter = ("status", "work_item__schedule__period__year", "work_item__schedule__rcm_set__scope_operations", "work_item__schedule__rcm_set__scope_compliance", "work_item__schedule__rcm_set__scope_icofr", "work_item__schedule__rcm_set__rcm_type")
     search_fields = ("work_item__entry__risk__reference", "work_item__entry__control__reference", "work_item__preparer_user__username")
     readonly_fields = ("work_item", "status", "submitted_at", "reviewed_by", "reviewed_at", "created_at", "updated_at")
     inlines = (QuestionnaireAnswerInline, QuestionnaireEvidenceInline)
@@ -1021,7 +1043,7 @@ class CSAAssessmentAdmin(admin.ModelAdmin):
         "control_identity", "rcm_type", "period_name", "preparer", "reviewer",
         "result_badge", "status_badge", "review_round", "submitted_at", "review_action",
     )
-    list_filter = ("status", "result", "work_item__schedule__period__year", "work_item__schedule__rcm_set__rcm_type")
+    list_filter = ("status", "result", "work_item__schedule__period__year", "work_item__schedule__rcm_set__scope_operations", "work_item__schedule__rcm_set__scope_compliance", "work_item__schedule__rcm_set__scope_icofr", "work_item__schedule__rcm_set__rcm_type")
     search_fields = (
         "work_item__entry__risk__reference", "work_item__entry__control__reference",
         "work_item__entry__control__description", "work_item__preparer_user__username",
@@ -1318,7 +1340,7 @@ class CSAEvidenceSampleInline(PrivateFileInlineMixin, admin.TabularInline):
 
 class CSASampleAdmin(admin.ModelAdmin):
     list_display = ("assessment", "description", "transaction_date", "result", "attribute_health")
-    list_filter = ("result", "assessment__work_item__schedule__rcm_set__rcm_type", "assessment__status")
+    list_filter = ("result", "assessment__work_item__schedule__rcm_set__scope_operations", "assessment__work_item__schedule__rcm_set__scope_compliance", "assessment__work_item__schedule__rcm_set__scope_icofr", "assessment__work_item__schedule__rcm_set__rcm_type", "assessment__status")
     search_fields = ("description", "assessment__work_item__entry__risk__reference", "assessment__work_item__entry__control__reference")
     inlines = (CSASampleAttributeResultInline, CSAEvidenceSampleInline)
 

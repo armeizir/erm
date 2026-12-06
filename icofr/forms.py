@@ -4,6 +4,17 @@ from icofr.models import ICoFRSchedule, RCMSet
 
 
 class RCMUploadForm(forms.Form):
+    scope_nonfinancial = forms.BooleanField(required=False, label="Pelaporan Nonkeuangan")
+    scope_operations = forms.BooleanField(required=False, label="Operasional")
+    scope_compliance = forms.BooleanField(required=False, label="Kepatuhan")
+    scope_icofr = forms.BooleanField(required=False, initial=True, label="Pelaporan Keuangan (ICOFR)")
+
+    def clean(self):
+        cleaned = super().clean()
+        if not any(cleaned.get(name) for name in ("scope_operations", "scope_compliance", "scope_icofr", "scope_nonfinancial")):
+            raise forms.ValidationError("Pilih minimal satu cakupan SPIN.")
+        return cleaned
+
     file = forms.FileField(
         label="File RCM Excel",
         help_text="Format .xlsx. Jenis RCM dan versi akan dideteksi dari workbook.",

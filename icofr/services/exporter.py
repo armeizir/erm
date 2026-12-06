@@ -37,7 +37,7 @@ def _headers(rcm_type):
     risk_extra = []
     if rcm_type == RCMType.ELC:
         risk_extra.append(("coso_element", "Elemen COSO"))
-    elif rcm_type == RCMType.ITGC:
+    elif rcm_type in {RCMType.ITGC, RCMType.ITELC, RCMType.ITAC}:
         risk_extra.extend([
             ("control_area", "Area Kontrol"),
             ("control_sub_area", "Sub Area Kontrol"),
@@ -78,6 +78,8 @@ def build_rcm_export(rcm_set):
     ws["B2"] = rcm_set.get_rcm_type_display()
     ws["A3"] = "Versi"
     ws["B3"] = rcm_set.version
+    ws["A4"] = "Cakupan SPIN"
+    ws["B4"] = rcm_set.scope_display
     headers = _headers(rcm_set.rcm_type)
     header_row = 5
     for col, (_, label) in enumerate(headers, start=1):
