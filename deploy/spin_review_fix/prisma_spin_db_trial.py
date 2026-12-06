@@ -39,7 +39,7 @@ def quote(name):
     return '"' + name.replace('"', '""') + '"'
 
 
-def fingerprint(path, layout=None):
+def fingerprint(path, layout=None, table_names=()):
     result = {}
     with closing(readonly(path)) as db:
         if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
@@ -47,7 +47,7 @@ def fingerprint(path, layout=None):
         if layout is None:
             layout = {}
             tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-            for table in sorted(t for t in tables if t.startswith("icofr_")):
+            for table in sorted(t for t in tables if t.startswith("icofr_") or t in table_names):
                 info = db.execute("PRAGMA table_info(" + quote(table) + ")").fetchall()
                 layout[table] = {
                     "columns": [r[1] for r in info],
@@ -194,8 +194,55 @@ def run_child(payload):
             raise RuntimeError("Rencana migrasi di luar empat migrasi SPIN: " + repr(sorted(actual)))
         print("TRIAL DATABASE:", trial, flush=True)
         print("PLAN:", ", ".join(migration.name for migration, backwards in plan) or "sudah diterapkan pada salinan", flush=True)
+        from django.apps import apps
+        scope_names = ("scope_icofr", "scope_operations", "scope_compliance", "scope_nonfinancial")
+        model_info = {
+            "tables": sorted({model._meta.db_table for model in
+                              apps.get_app_config("icofr").get_models(include_auto_created=True)
+                              if not model._meta.proxy}),
+            "scope_models": {},
+            "risk_link_table": apps.get_model("icofr", "SPINRiskLink")._meta.db_table,
+        }
+        for name in ("RCMSet", "RCMImportBatch"):
+            model = apps.get_model("icofr", name)
+            model_info["scope_models"][name] = {
+                "table": model._meta.db_table,
+                "columns": {name: model._meta.get_field(name).column for name in scope_names},
+            }
+        baseline = fingerprint(root / "before.sqlite3", table_names=model_info["tables"])
+        if fingerprint(trial, baseline) != baseline:
+            raise RuntimeError("Isi kolom lama pada trial berbeda dari backup.")
         call_command("migrate", "icofr", TARGET, interactive=False, verbosity=1)
+        (root / "trial_model_tables.json").write_text(json.dumps(model_info, indent=2) + "\n")
         connections.close_all()
+
+
+def validate_trial_data(backup, trial, model_info):
+    baseline = fingerprint(backup, table_names=model_info["tables"])
+    after = fingerprint(trial, baseline)
+    if after != baseline:
+        changed = [table for table in baseline if baseline[table] != after.get(table)]
+        raise RuntimeError("Data kolom lama berubah pada salinan: " + ", ".join(changed))
+    with closing(readonly(trial)) as db:
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise RuntimeError("Relasi foreign key pada salinan tidak konsisten.")
+        applied = {r[0] for r in db.execute("SELECT name FROM django_migrations WHERE app='icofr'")}
+        if not EXPECTED <= applied or "0004_private_evidence_storage" not in applied:
+            raise RuntimeError("Status migrasi salinan belum lengkap.")
+        for name in ("RCMSet", "RCMImportBatch"):
+            info = model_info["scope_models"][name]
+            columns = info["columns"]
+            conditions = " OR ".join(
+                quote(columns[field]) + " IS NOT " + str(value)
+                for field, value in (("scope_icofr", 1), ("scope_operations", 0),
+                                     ("scope_compliance", 0), ("scope_nonfinancial", 0))
+            )
+            bad = db.execute("SELECT COUNT(*) FROM " + quote(info["table"]) + " WHERE " + conditions).fetchone()[0]
+            if bad:
+                raise RuntimeError("Cakupan awal data lama berubah: " + info["table"])
+        if db.execute("SELECT COUNT(*) FROM " + quote(model_info["risk_link_table"])).fetchone()[0]:
+            raise RuntimeError("Pemetaan risiko baru seharusnya masih kosong pada salinan.")
+    return baseline
 
 
 def main():
@@ -246,33 +293,14 @@ def main():
         raise RuntimeError("Database layanan berbeda dari sumber backup. Tidak ada migrasi dijalankan.")
     if caps["DATABASE_ROUTERS"] or caps["MIGRATION_MODULES"].get("icofr", "icofr.migrations") is None:
         raise RuntimeError("Routing atau modul migrasi khusus perlu ditelaah terlebih dahulu.")
-    baseline = fingerprint(backup)
-    if fingerprint(trial, baseline) != baseline:
-        raise RuntimeError("Isi kolom lama pada trial berbeda dari backup.")
     payload = {"root": str(root), "review": str(review), "trial": str(trial),
                "source": str(source), "caps": caps}
     child = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child"],
                            input=json.dumps(payload), text=True, cwd=production, env=env)
     if child.returncode:
         raise RuntimeError("Uji migrasi pada salinan gagal; produksi tidak dimigrasi.")
-    after = fingerprint(trial, baseline)
-    if after != baseline:
-        changed = [table for table in baseline if baseline[table] != after.get(table)]
-        raise RuntimeError("Data kolom lama berubah pada salinan: " + ", ".join(changed))
-    with closing(readonly(trial)) as db:
-        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
-            raise RuntimeError("Relasi foreign key pada salinan tidak konsisten.")
-        applied = {r[0] for r in db.execute("SELECT name FROM django_migrations WHERE app='icofr'")}
-        if not EXPECTED <= applied or "0004_private_evidence_storage" not in applied:
-            raise RuntimeError("Status migrasi salinan belum lengkap.")
-        for table in ("icofr_rcmset", "icofr_rcmimportbatch"):
-            bad = db.execute("SELECT COUNT(*) FROM " + quote(table) + " WHERE "
-                             "scope_icofr IS NOT 1 OR scope_operations IS NOT 0 "
-                             "OR scope_compliance IS NOT 0 OR scope_nonfinancial IS NOT 0").fetchone()[0]
-            if bad:
-                raise RuntimeError("Cakupan awal data lama berubah: " + table)
-        if db.execute('SELECT COUNT(*) FROM "icofr_spinrisklink"').fetchone()[0]:
-            raise RuntimeError("Pemetaan risiko baru seharusnya masih kosong pada salinan.")
+    model_info = json.loads((root / "trial_model_tables.json").read_text())
+    baseline = validate_trial_data(backup, trial, model_info)
     if sha(backup) != metadata["backup_sha256"]:
         raise RuntimeError("Backup berubah selama pengujian.")
     ctx.check_finished()
@@ -281,7 +309,8 @@ def main():
     receipt = {"production_head": ctx.head, "incoming": ctx.incoming, "review_entries": entries,
                "backup_sha256": metadata["backup_sha256"], "trial": str(trial),
                "service_settings": caps["module"], "service_database": str(configured.resolve()),
-               "service_pid": props["MainPID"], "legacy_tables": baseline}
+               "service_pid": props["MainPID"], "legacy_tables": baseline,
+               "model_tables": model_info}
     (root / "rehearsal_pass.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print("LEGACY DATA PASS:", len(baseline), "tabel;", sum(t["rows"] for t in baseline.values()), "baris lama tetap sama.")
     print("COPY MIGRATION PASS: empat migrasi SPIN lulus pada salinan data produksi.")
