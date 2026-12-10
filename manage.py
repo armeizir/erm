@@ -6,7 +6,14 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'riskproject.settings.dev')
+    # Test commands default to the isolated database and in-memory email backend.
+    # An explicitly supplied settings module still takes precedence.
+    default_settings = (
+        'riskproject.settings.test'
+        if len(sys.argv) > 1 and sys.argv[1] == 'test'
+        else 'riskproject.settings.dev'
+    )
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', default_settings)
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:

@@ -1,0 +1,4 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>Evidence Predictive #{{ saved.pk }}</h1><p>SIMULASI · {{ saved.created }} · {{ saved.actor }}</p>
+<p>SHA-256: <code>{{ saved.digest }}</code></p><p><a href="?export=json">Unduh evidence JSON</a> · <a href="{% url 'raf-snapshot' saved.snapshot_id %}">Snapshot baseline</a></p>
+{% include 'risk_appetite/prediction_result.html' %}{% endblock %}

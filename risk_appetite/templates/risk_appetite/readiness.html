@@ -1,0 +1,33 @@
+{% extends 'risk_appetite/base.html' %}
+{% block raf %}
+<style>
+.raf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:18px 0}.raf-card{border:1px solid var(--hairline-color);border-radius:8px;padding:15px;background:var(--body-bg)}.raf-card strong{display:block;font-size:28px;color:var(--body-fg);margin-top:7px}.raf-scroll{overflow-x:auto}.raf-scroll table{width:100%}.raf-warn{font-weight:bold;color:var(--body-fg)}.raf-details{margin:12px 0;border:1px solid var(--hairline-color);border-radius:6px;padding:12px}.raf-details summary{cursor:pointer;font-weight:bold}.raf-details p{margin:8px 0}
+</style>
+<p><a href="{% url 'raf-section' 'evaluation' %}?period={{ period|urlencode }}">Kembali ke evaluasi</a></p>
+<p><a href="{% url 'raf-taxonomy' %}">Review Kategori &amp; Taksonomi 2026</a></p>
+<p><a href="{% url 'raf-governance' %}?period={{ period|urlencode }}">Review kebijakan korporat &amp; hubungan lintas unit</a></p>
+<p>Audit administratif (read-only, superuser). Tidak menetapkan kategori, mengubah owner, mengesahkan RAS, atau menyimpan evaluasi.</p>
+<form method="get"><label for="raf-month">Periode</label> <input id="raf-month" type="month" name="period" value="{{ period }}" required> <button type="submit">Periksa</button></form>
+<p>Cutoff: {{ cutoff|date:'d M Y' }}. {% if not closed %}Bulan belum ditutup; pemeriksaan aktual tidak dijalankan.{% endif %}</p>
+<div class="raf-cards">
+<div class="raf-card">Risiko<strong>{{ total }}</strong></div>
+<div class="raf-card">Kategori aktif<strong>{{ category_count }}/{{ total }}</strong></div>
+<div class="raf-card">Taksonomi aktif<strong>{{ taxonomy_count }}/{{ total }}</strong></div>
+<div class="raf-card">Kandidat sumber<strong>{{ candidate_count }}</strong></div>
+<div class="raf-card">Owner sesuai<strong>{{ eligible_count }}/{{ candidate_count }}</strong></div>
+<div class="raf-card">SMT aktif sesuai owner<strong>{{ scope_count }}/{{ candidate_count }}</strong></div>
+<div class="raf-card">SMT sesuai owner &amp; tanggal<strong>{{ dated_scope_count }}/{{ candidate_count }}</strong></div>
+<div class="raf-card">Aktual numerik tersedia<strong>{{ numeric_count }}/{{ candidate_count }}</strong></div>
+</div>
+<p>Angka merupakan pemeriksaan terpisah, bukan persentase kelayakan RAS. Sumber numerik belum tentu sesuai horizon, satuan, kebijakan atau relasi owner. Tanggal SMT bukan bukti isi dokumen mengesahkan batas risiko.</p>
+<h2>Kesiapan per risiko</h2>
+{% for r in rows %}<details class="raf-details"><summary>{{ r.risk.short_label }} — ID {{ r.risk.pk }} | {{ r.sources|length }} kandidat | {% if r.category_ok and r.taxonomy_ok %}Master terisi{% else %}Master belum lengkap{% endif %}</summary>
+<p>Kategori: {{ r.risk.kategori_risiko|default_if_none:'Belum diisi' }} | Taksonomi: {{ r.risk.taksonomi_t3|default_if_none:'Belum diisi' }} | Sasaran: {{ r.objective_ok|yesno:'Terisi,Belum terisi' }}</p>
+<p>Versi RAS terpetakan: {{ r.mapping_count }} | Versi efektif memenuhi periode: {{ r.effective_count }}</p>
+<div class="raf-scroll"><table><thead><tr><th>Sumber</th><th>Indikator</th><th>Satuan / arah</th><th>Owner sesuai</th><th>SMT aktif / bertanggal</th><th>Ketersediaan aktual</th></tr></thead><tbody>
+{% for s in r.sources %}<tr><td>{{ s.kind }} #{{ s.sid }}</td><td>{{ s.name }}</td><td>{{ s.unit }} / {{ s.direction }}</td><td>{{ s.owners|default:'Belum sesuai' }}</td><td>{{ s.docs }} / {{ s.dated_docs }}</td><td>{{ s.preview_status }} — numerik: {{ s.numeric|yesno:'Ya,Tidak' }}</td></tr>{% empty %}<tr><td colspan="6">Tidak ada kandidat aktif.</td></tr>{% endfor %}
+</tbody></table></div></details>{% empty %}<p>Belum ada profil risiko tahun ini.</p>{% endfor %}
+<h2>Dokumen SMT aktif (inventaris, bukan persetujuan scope)</h2><div class="raf-scroll"><table><thead><tr><th>ID</th><th>Nomor / revisi</th><th>Judul</th><th>Pemilik</th><th>Tanggal berlaku</th></tr></thead><tbody>{% for d in docs %}<tr><td>{{ d.pk }}</td><td>{{ d.nomor }} / {{ d.revisi }}</td><td>{{ d.judul }}</td><td>{{ d.unit_pemilik }}</td><td>{{ d.tanggal_berlaku|date:'d M Y'|default:'Belum diisi' }}</td></tr>{% empty %}<tr><td colspan="5">Tidak ada dokumen aktif</td></tr>{% endfor %}</tbody></table></div>
+<details class="raf-details"><summary>Master kategori risiko aktif</summary><ul>{% for c in categories %}<li>#{{ c.pk }} — {{ c.kode }} {{ c.nama }}</li>{% empty %}<li>Belum tersedia</li>{% endfor %}</ul></details>
+<details class="raf-details"><summary>Master taksonomi T3 aktif</summary><ul>{% for t in taxonomies %}<li>#{{ t.pk }} — {{ t.kode }} {{ t.nama }}</li>{% empty %}<li>Belum tersedia</li>{% endfor %}</ul></details>
+{% endblock %}

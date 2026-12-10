@@ -613,6 +613,7 @@ def _simulate_metric(
     sma_window: int | None = None,
     end_of_period=False,
     rng_seed=None,
+    capture_monthly_draws=False,
 ):
     """
     V4.12 — Rolling SMA monthly forecast for internal/history_sma models.
@@ -639,7 +640,7 @@ def _simulate_metric(
         raw_values = [float(v) for v in values]
         if any(not math.isfinite(v) or v < 0 for v in raw_values):
             raise ValueError("Histori COP harus finite dan tidak negatif.")
-    rng = random.Random(rng_seed) if end_of_period else random
+    rng = random.Random(rng_seed) if end_of_period or capture_monthly_draws else random
 
     if len(values) < 3:
         raise ValueError("Data histori metric belum cukup. Minimal 3 periode.")
@@ -687,13 +688,16 @@ def _simulate_metric(
 
     # Monte Carlo annual totals use the SAME month-specific baseline path.
     simulation_totals: list[float] = []
+    monthly_draws_for_raf = [[] for _ in rolling_p50] if capture_monthly_draws else None
 
     for _ in range(int(n_simulations)):
         total = float(actual_total)
 
-        for month_p50 in rolling_p50:
+        for month_index, month_p50 in enumerate(rolling_p50):
             sampled = rng.gauss(month_p50, sigma)
             sampled = max(sampled, 0.0)
+            if capture_monthly_draws:
+                monthly_draws_for_raf[month_index].append(sampled)
             total = sampled if end_of_period else total + sampled
 
         simulation_totals.append(total)
@@ -760,6 +764,7 @@ def _simulate_metric(
         "distribution_type": distribution_type,
         "distribution_label": _distribution_label(distribution_type),
         "projection_rows": projection_rows,
+        **({"raf_monthly_draws": monthly_draws_for_raf} if capture_monthly_draws else {}),
         "simulation_totals": simulation_totals,
         "descriptive_stats": {
             "mean": float(mean(values)),

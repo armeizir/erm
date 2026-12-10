@@ -1,0 +1,6 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>Risk Appetite Dashboard</h1>
+<form method="get"><label>Periode snapshot <input type="month" name="period" value="{{ period|date:'Y-m' }}" required></label><button type="submit">Tampilkan</button></form>
+<p>Status berasal dari snapshot resmi untuk periode yang dipilih. Snapshot lama tidak menggantikan bulan yang belum dievaluasi.</p>
+<table><thead><tr><th>Risiko</th><th>Status</th><th>Kelengkapan</th><th>Alert terbuka</th><th>Executive Dashboard</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.risk }}</td><td>{{ row.raf.status }}</td><td>{{ row.raf.reason }}</td><td>{{ row.raf.open_alerts|default_if_none:'Izin tidak tersedia' }}</td><td><a href="{% url 'executive_risk_v2_dashboard' %}?year={{ period.year }}&amp;risk={{ row.risk.pk }}&amp;raf_period={{ period|date:'Y-m' }}">Buka dashboard</a></td></tr>{% empty %}<tr><td colspan="5">Belum ada risiko yang dapat diakses pada tahun ini.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

@@ -138,4 +138,4 @@
 </div>
 {% endblock %}
 
-{% block nav-global %}{% endblock %}
+{% block nav-global %}{% if perms.risk_appetite.view_riskappetiteversion %}<a href="{% url 'raf-home' %}">Risk Appetite Framework</a>{% endif %}{% endblock %}

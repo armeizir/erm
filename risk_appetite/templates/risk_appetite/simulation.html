@@ -1,0 +1,14 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>RAS Initialization & Simulation</h1>
+<p><strong>SIMULASI — bukan evaluasi resmi.</strong> Nilai hipotetis tidak disimpan sebagai aktual atau threshold resmi. Default periode awal: Agustus 2026.</p>
+<p><a href="{% url 'raf-readiness' %}?period={{ period }}">Periksa data readiness</a> · <a href="{% url 'raf-taxonomy' %}?period={{ period }}">Review kategori dan taksonomi</a>{% if perms.risk_appetite.add_riskappetitestatement %} · <a href="{% url 'raf-new' %}">Inisialisasi draf RAS dari input berwenang</a>{% endif %}</p>
+<ul>{% for v in items %}<li><a href="{% url 'raf-simulation-version' v.pk %}?period={{ period }}">{{ v }} · {{ v.status }}</a></li>{% empty %}<li>Belum ada RAS. Isi draf dengan kebijakan, sumber sah dan threshold dari pejabat berwenang.</li>{% endfor %}</ul>
+{% if item %}<h2>{{ item }} · {{ item.status }}</h2><form method="get"><label>Periode <input type="month" name="period" value="{{ period }}" required></label><button>Tampilkan</button></form>
+<p><a href="{% url 'raf-detail' item.pk %}">Draf / preview approval</a> · <a href="{% url 'raf-bindings' item.pk %}">Explicit Boundary Binding</a></p>
+<h3>Readiness: {{ preview.complete_count }}/{{ preview.total }} sumber lengkap</h3>
+{% for issue in preview.issues %}<p role="alert">{{ issue }}</p>{% endfor %}
+{% for group in preview.groups %}<h4>Mapping #{{ group.mapping_id }} · {{ group.source_kind }} · {{ group.status }}</h4>{% for issue in group.issues %}<p>{{ issue }}</p>{% endfor %}
+<table><thead><tr><th>Batas</th><th>Nilai aktual</th><th>Status</th><th>Penjelasan</th><th>Sumber</th></tr></thead><tbody>{% for row in group.rows %}<tr><td>{{ row.kind }}</td><td>{{ row.observed|default_if_none:'—' }}</td><td>{{ row.status }}</td><td>{{ row.reason }}</td><td>{{ row.reference }}</td></tr>{% empty %}<tr><td colspan="5">Binding eksplisit belum tersedia.</td></tr>{% endfor %}</tbody></table>{% endfor %}
+<h3>What-if</h3><p>Masukkan nilai hipotetis. Kosongkan batas hipotetis untuk memakai batas draf. Tidak ada perubahan database.</p><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Preview skenario</button></form>
+{% if scenario %}<h3>Hasil hipotetis: {{ scenario.status }}</h3><table><thead><tr><th>Batas</th><th>Threshold hipotetis</th><th>Nilai hipotetis</th><th>Status</th></tr></thead><tbody>{% for row in scenario.rows %}<tr><td>{{ row.kind }}</td><td>{{ row.boundary.operator }} {{ row.boundary.value }} {{ row.boundary.unit }}</td><td>{{ row.observed }}</td><td>{{ row.status }}</td></tr>{% endfor %}</tbody></table>{% endif %}{% endif %}
+{% endblock %}

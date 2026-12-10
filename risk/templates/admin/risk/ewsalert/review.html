@@ -1,0 +1,32 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="../..">Kembali ke daftar EWS</a></p>
+<h1>{{ alert.rule }} — {{ alert.get_level_display }}</h1>
+<p>Review/pengiriman: <strong>{{ alert.get_state_display }}</strong>. Pairing: {{ alert.pairing|default:"Belum ada penugasan tunggal" }}</p>
+<p>Tujuan: <strong>{{ snapshot.pic_name }} — {{ snapshot.recipient }}</strong></p>
+<p>Unit: {{ snapshot.unit }}. Data: {{ snapshot.source_data.date|default:"Belum tersedia" }}. Periode/horizon: {{ snapshot.source_data.period }}</p>
+<p>Nilai: {{ snapshot.source_data.value|default_if_none:"Belum memadai" }} {{ snapshot.value_unit }}. {{ snapshot.source_data.detail }}</p>
+<h2>Isi email yang diperiksa pairing</h2>
+<p><strong>{{ snapshot.subject }}</strong></p>
+<pre style="white-space:pre-wrap;max-width:100%;font:inherit;padding:16px;border:1px solid #aaa">{{ snapshot.body }}</pre>
+{% if may_review %}
+{% if alert.state == 'pending' or alert.state == 'revision' %}
+<form method="post">{% csrf_token %}{{ review_form.as_p }}
+{% if alert.state == 'pending' %}
+<button type="submit" name="action" value="approve">Setujui — antrekan email ke PIC</button>
+<button type="submit" name="action" value="revision">Perlu perbaikan</button>
+<button type="submit" name="action" value="reject">Tolak</button>
+{% else %}<button type="submit" name="action" value="resubmit">Ajukan ulang setelah perbaikan diperiksa</button>{% endif %}
+</form>
+{% endif %}{% endif %}
+<p>Perubahan sumber, konfigurasi, atau penerima sebelum pengiriman membatalkan antrean lama. Superuser tidak menggantikan persetujuan pairing yang ditugaskan.</p>
+<h2>Tindak lanjut</h2>
+<p>Status: {{ alert.get_followup_state_display }}. Tenggat: {{ alert.due_date|default:"Belum terkirim" }}.</p>
+<p>{{ alert.followup|linebreaksbr }}</p>
+{% if alert.evidence_url %}<p>Eviden: {{ alert.evidence_url }}</p>{% endif %}
+{% if may_followup %}<form method="post">{% csrf_token %}{{ followup_form.as_p }}<button name="action" value="followup">Simpan tindak lanjut</button></form>{% endif %}
+<h2>Riwayat</h2>
+<table><thead><tr><th>Waktu</th><th>Pelaksana</th><th>Tindakan</th><th>Catatan</th></tr></thead><tbody>
+{% for event in events %}<tr><td>{{ event.created_at }}</td><td>{{ event.actor|default:"Sistem" }}</td><td>{{ event.action }}</td><td>{{ event.detail|linebreaksbr }}</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

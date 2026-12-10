@@ -1,0 +1,10 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>Predictive Risk Management</h1>
+<p>Baseline: <a href="{% url 'raf-snapshot' snapshot.pk %}">{{ snapshot.payload.statement.code }} v{{ snapshot.payload.policy.number }} · {{ snapshot.period|date:'Y-m' }}</a></p>
+<p>SIMULASI — analisis menggunakan boundary historis yang dibekukan. Hasil bukan aktual, keputusan kebijakan, atau perubahan persetujuan. NO DATA/INCOMPLETE tidak berarti NORMAL.</p>
+<p>Monte Carlo Normal SMA-3 memerlukan tiga bulan histori verified berurutan dan mengasumsikan inovasi independen serta nilai nonnegatif. Pilih metode ini hanya jika asumsi tersebut sesuai tujuan analisis.</p>
+{% if form.errors %}<p role="alert"><strong>INCOMPLETE:</strong> analisis belum dapat digunakan; perbaiki input atau sumber yang ditandai.</p>{% endif %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Preview analisis</button>{% if perms.risk_appetite.add_riskappetiteprediction %}<button type="submit" name="save" value="1">Jalankan &amp; simpan evidence analisis</button>{% endif %}</form>
+{% if result %}{% include 'risk_appetite/prediction_result.html' %}{% endif %}
+<h2>Analisis tersimpan</h2><ul>{% for saved in saved_rows %}<li><a href="{% url 'raf-prediction' saved.pk %}">#{{ saved.pk }} · {{ saved.payload.mode }} · {{ saved.created }}</a></li>{% empty %}<li>Belum ada analisis tersimpan yang dapat diakses.</li>{% endfor %}</ul>
+{% endblock %}

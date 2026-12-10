@@ -1,0 +1,12 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>Authorization Register</h1>
+<p>Otorisasi dibatasi ke dokumen/revisi, risk owner, sumber KRI dan periode. Otorisasi tidak memberikan akses laporan sumber. Pengusul dan penyetuju harus berbeda; indikator lintas unit memerlukan penyetuju owner dan penyedia yang berbeda.</p>
+{% if perms.risk_appetite.add_riskappetiteauthorization %}<details><summary>Ajukan otorisasi</summary><form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Simpan pengajuan</button></form></details>{% endif %}
+{% for entry in entries %}{% with a=entry.authorization %}<section class="module">
+<h2>#{{ a.pk }} · {{ a.get_kind_display }} · {{ a.owner }}</h2>
+<p>{{ a.document }} | {{ a.start }} — {{ a.end }} | {% if entry.valid %}Berlaku saat ini{% else %}Belum berlaku / tidak valid / dicabut{% endif %}</p>
+<p>Penyedia: {{ a.provider|default:'—' }} · Sumber KRI: {{ a.source_id|default:'—' }}</p><p>Evidence: {{ a.evidence }}</p><p>{{ a.rationale }}</p>
+<table><caption>Audit keputusan</caption><thead><tr><th>Waktu</th><th>Aksi</th><th>Aktor</th><th>Evidence</th></tr></thead><tbody>{% for e in a.events.all %}<tr><td>{{ e.created }}</td><td>{{ e.get_action_display }}</td><td>{{ e.actor }}</td><td>{{ e.evidence }}</td></tr>{% endfor %}</tbody></table>
+{% if perms.risk_appetite.approve_authorization or perms.risk_appetite.approve_corporate_authorization or perms.risk_appetite.revoke_authorization %}<form method="post" action="{% url 'raf-authorization-action' a.pk %}">{% csrf_token %}<label>Aksi <select name="action">{% if perms.risk_appetite.approve_authorization or perms.risk_appetite.approve_corporate_authorization %}<option value="OwnerApproved">{% if a.kind == 'corporate_policy' %}Setujui cakupan kebijakan korporat{% else %}Setujui sebagai owner{% endif %}</option>{% if a.provider_id %}<option value="ProviderApproved">Setujui sebagai penyedia</option>{% endif %}{% endif %}{% if perms.risk_appetite.revoke_authorization %}<option value="Revoked">Cabut otorisasi</option>{% endif %}</select></label><label>Referensi evidence keputusan <input name="evidence" required maxlength="2000"></label><button type="submit">Catat keputusan</button></form>{% endif %}
+</section>{% endwith %}{% empty %}<p>Belum ada pengajuan otorisasi dalam scope Anda.</p>{% endfor %}
+{% endblock %}

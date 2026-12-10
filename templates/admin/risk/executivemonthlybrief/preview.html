@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Pratinjau Ringkasan — {{ brief.month }}/{{ brief.year }}</h1>
+<p>{{ brief.risk }}</p><p><strong>Pratinjau ini belum mengubah dashboard.</strong></p>
+<h2>Penyebab Utama</h2><ol>{% for text in data.drivers %}<li>{{ text }}</li>{% empty %}<li>Belum diisi</li>{% endfor %}</ol>
+<h2>Mitigasi Prioritas</h2><table><thead><tr><th>Mitigasi</th><th>PIC</th><th>Tenggat</th><th>Progres</th><th>Kendala</th></tr></thead><tbody>{% for row in data.programs %}<tr><td>{{ row.name }}</td><td>{{ row.pic }}</td><td>{{ row.deadline }}</td><td>{{ row.status }}</td><td>{{ row.description }}</td></tr>{% endfor %}</tbody></table>
+<h2>Perhatian dan Keputusan Manajemen</h2><ol>{% for text in data.concerns %}<li>{{ text }}</li>{% empty %}<li>Belum diisi</li>{% endfor %}</ol>
+{% endblock %}

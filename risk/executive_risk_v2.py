@@ -698,7 +698,10 @@ def executive_risk_v2_dashboard(request):
 
     if selected is None:
         # Empty state; never fall back to the bundled workbook figures.
-        return HttpResponse("Belum ada data profil risiko korporat.")
+        from django.utils.cache import add_never_cache_headers
+        response = HttpResponse("Belum ada data profil risiko korporat.")
+        add_never_cache_headers(response)
+        return response
     number = str(selected.no_risiko or selected.no_item or "").strip().lstrip("#")
     context = _dynamic_dashboard_data(selected, selected_year)
 
@@ -937,7 +940,19 @@ def executive_risk_v2_dashboard(request):
         "tv_mode": request.GET.get("tv") in {"1", "true", "yes"},
     })
     context["page_title"] = "Executive Risk Dashboard V2"
-    return render(request, "risk/executive_risk_dashboard_v2.html", context)
+    from risk_appetite.dashboard_services import dashboard_period, risk_summary
+    from django.http import HttpResponseBadRequest
+    from django.utils.cache import add_never_cache_headers
+
+    try:
+        raf_period = dashboard_period(request.GET.get("raf_period"), selected_year)
+    except (ValueError, OverflowError):
+        return HttpResponseBadRequest("Periode RAF tidak valid.")
+
+    context["raf"] = risk_summary(request.user, selected, raf_period)
+    response = render(request, "risk/executive_risk_dashboard_v2.html", context)
+    add_never_cache_headers(response)
+    return response
 
 
 # COP_DASHBOARD_POSITION_V1
@@ -998,10 +1013,10 @@ def _dynamic_dashboard_data(risk, year):
             return "Belum tersedia"
         value = Decimal(str(value))
         if value <= target:
-            return "Dalam risk appetite"
+            return "Dalam target RKAP"
         if value <= tolerance:
-            return "Melewati risk appetite, dalam tolerance"
-        return "Melebihi tolerance"
+            return "Melewati target RKAP, dalam referensi 105%"
+        return "Melebihi referensi RKAP 105%"
 
     context.update({
         "best_case": _metric_display(result.best_case_value, unit, 2),

@@ -1,0 +1,22 @@
+{% extends 'risk_appetite/base.html' %}
+{% block raf %}
+<style>.raf-review{overflow-x:auto;margin:16px 0}.raf-review table{width:100%}.raf-review select{max-width:360px;width:100%;min-width:190px}.raf-review td{vertical-align:top}.raf-note{border:1px solid var(--hairline-color);border-radius:6px;padding:12px;margin:12px 0}.raf-review small{display:block;margin-top:5px}</style>
+<p><a href="{% url 'raf-readiness' %}">Kembali ke Data Readiness</a></p>
+{% if applied %}
+<h2>Rekonsiliasi tersimpan: {{ applied }} risiko</h2><p>Hanya kategori dan taksonomi yang diisi. Audit perubahan tercatat di Django Admin Log. Tidak ada RAS yang disahkan.</p><p><a href="{% url 'raf-taxonomy' %}">Review risiko lainnya</a></p>
+{% elif preview %}
+<h2>Preview — {{ preview.rows|length }} risiko</h2><p>Periksa kembali pilihan dan referensi. Tidak ada perubahan database sampai konfirmasi.</p>
+<div class="raf-note">Alasan / referensi: {{ preview.reason }}</div>
+<div class="raf-review"><table><thead><tr><th>Risiko</th><th>Kategori baru</th><th>Taksonomi baru</th></tr></thead><tbody>{% for row in preview.rows %}<tr><td>{{ row.label }} — ID {{ row.rid }}<small>{{ row.identity.4 }}</small><small>Kategori lama: {{ row.identity.6|default_if_none:"kosong" }} · Taksonomi lama: {{ row.identity.7|default_if_none:"kosong" }}</small></td><td>#{{ row.category.0 }} · {{ row.category.1 }} {{ row.category.2 }}</td><td>#{{ row.taxonomy.0 }} · {{ row.taxonomy.1 }} {{ row.taxonomy.2 }}</td></tr>{% endfor %}</tbody></table></div>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply"><input type="hidden" name="token" value="{{ token }}"><p><label><input type="checkbox" name="confirm" value="yes" required> Saya telah memeriksa klasifikasi, referensi dan kewenangan perubahan profil Draft. Backup database lokal telah dibuat.</label></p><button type="submit">Simpan klasifikasi terpilih</button> <a href="{% url 'raf-taxonomy' %}">Batalkan / review ulang</a></form>
+{% else %}
+<p>Profil tahun 2026. Usulan awal bukan persetujuan taksonomi perusahaan. Tidak ada baris terpilih secara otomatis. Hanya profil Draft yang belum terikat RAS dapat diisi; nilai yang sudah ada tidak ditimpa.</p>
+{% if warnings %}<div class="raf-note"><strong>Master perlu review</strong><ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul><p>Tidak ada master yang digabung, dihapus atau dinonaktifkan.</p></div>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="preview">
+<div class="raf-review"><table><thead><tr><th>Pilih</th><th>Risiko / profil</th><th>Kategori aktif</th><th>Taksonomi aktif</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{% if not row.blocked %}<input type="checkbox" name="selected" value="{{ row.risk.pk }}" aria-label="Pilih risiko {{ row.risk.pk }}">{% else %}—{% endif %}</td><td><strong>{{ row.risk.short_label }}</strong><small>ID {{ row.risk.pk }} · {{ row.risk.summary }} · {{ row.risk.summary.status }}</small>{% if row.blocked %}<small>{{ row.blocked }}</small>{% endif %}</td>
+<td><small>Saat ini: {{ row.risk.kategori_risiko|default_if_none:'Belum diisi' }}</small><select aria-label="Kategori risiko {{ row.risk.pk }}" name="category_{{ row.risk.pk }}" {% if row.blocked %}disabled{% endif %}><option value="">Pilih kategori</option>{% for c in categories %}<option value="{{ c.pk }}" {% if c.pk == row.cid %}selected{% endif %}>#{{ c.pk }} · {{ c.kode }} {{ c.nama }}</option>{% endfor %}</select></td>
+<td><small>Saat ini: {{ row.risk.taksonomi_t3|default_if_none:'Belum diisi' }}</small><select aria-label="Taksonomi risiko {{ row.risk.pk }}" name="taxonomy_{{ row.risk.pk }}" {% if row.blocked %}disabled{% endif %}><option value="">Pilih taksonomi</option>{% for t in taxonomies %}<option value="{{ t.pk }}" {% if t.pk == row.tid %}selected{% endif %}>#{{ t.pk }} · {{ t.kode }} {{ t.nama }}</option>{% endfor %}</select></td></tr>{% empty %}<tr><td colspan="4">Tidak ada profil risiko 2026.</td></tr>{% endfor %}
+</tbody></table></div><p><label for="raf-reason">Alasan / referensi persetujuan klasifikasi MRK</label></p><textarea id="raf-reason" name="reason" rows="3" maxlength="1000" required></textarea><p><button type="submit">Preview pilihan</button></p></form>
+{% endif %}
+{% endblock %}

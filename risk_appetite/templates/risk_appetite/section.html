@@ -1,0 +1,22 @@
+{% extends "risk_appetite/base.html" %}
+{% block raf %}
+{% if slug == 'dashboard' %}
+{% if perms.risk_appetite.view_riskappetitesnapshot %}<p><a href="{% url 'raf-dashboard' %}">Buka Dashboard RAF terintegrasi</a> · <a href="{% url 'raf-history' %}">Snapshot &amp; predictive analytics</a></p>{% endif %}
+<p>Versi kebijakan dalam periode efektif: <strong>{{ effective }}</strong></p>
+<h2>Risk appetite legacy · belum terverifikasi</h2>
+<table><thead><tr><th>Metrik aktif</th><th>Probabilitas kegagalan target (%)</th><th>Nilai kerugian legacy</th></tr></thead><tbody>{% for m in metrics %}<tr><td>{{ m.name }}</td><td>{{ m.risk_appetite_threshold }}</td><td>{{ m.risk_appetite_value|default_if_none:"Belum diisi" }}</td></tr>{% empty %}<tr><td>Belum ada metrik dalam lingkup akses.</td></tr>{% endfor %}</tbody></table>
+{% elif slug == 'statements' %}
+{% if perms.risk_appetite.add_riskappetitestatement and perms.risk_appetite.change_riskappetiteversion %}<p><a class="button" href="{% url 'raf-new' %}">Tambah RAS</a></p>{% endif %}
+<ul>{% for i in items %}<li><a href="{% url 'raf-detail' i.pk %}">{{ i }}</a> · {{ i.statement.owner }} · {{ i.status }} · {{ i.start }} – {{ i.end }}</li>{% empty %}<li>Belum ada kebijakan.</li>{% endfor %}</ul>
+{% elif slug == 'boundaries' %}
+<ul>{% for b in bounds %}<li>{{ b.version }} ({{ b.version.status }}) · {{ b.kind }} · {{ b.measure }} {{ b.operator }} {{ b.value }} {{ b.unit }} · {{ b.horizon }} · risiko {{ b.direction }} · {{ b.source }}</li>{% empty %}<li>Belum ada batas risiko.</li>{% endfor %}</ul>
+{% elif slug == 'mapping' %}
+<ul>{% for m in maps %}<li>{{ m.version }} · {{ m.risk }} · {{ m.metric.name|default:"Tanpa metrik" }} · {{ m.kri|default:"Tanpa sumber KRI" }}</li>{% empty %}<li>Belum ada mapping.</li>{% endfor %}</ul>
+{% elif slug == 'breaches' %}
+{% if perms.risk_appetite.view_riskappetitealert %}<p><a href="{% url 'raf-alerts' %}">Buka EWS dan tindak lanjut RAF</a></p>{% endif %}
+<p><a href="{% url 'raf-section' 'evaluation' %}">Preview evaluasi bulanan</a>{% if perms.risk_appetite.view_riskappetitesnapshot %} · <a href="{% url 'raf-history' %}">Snapshot &amp; histori resmi</a>{% endif %}</p>
+<p>Hasil breach tersedia pada preview evaluasi dan snapshot resmi. Penanganan breach dan pengiriman EWS tidak dijalankan otomatis oleh workspace ini.</p>
+{% else %}
+<ul>{% for event in events %}<li>{{ event.created }} · {{ event.version }} · {{ event.actor }} · {{ event.action }}<details><summary>Rincian perubahan tersimpan</summary><pre>{{ event.snapshot }}</pre></details></li>{% empty %}<li>Belum ada aktivitas RAF.</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

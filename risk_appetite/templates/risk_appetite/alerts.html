@@ -1,0 +1,7 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>RAF Early Warning System</h1>
+<p>Deteksi dari snapshot resmi dan boundary yang dibekukan. Pengulangan deteksi tidak menggandakan alert. Tidak mengirim email atau WhatsApp.</p>
+{% if perms.risk_appetite.add_riskappetitealert %}<form method="post">{% csrf_token %}<label>Snapshot <select name="snapshot" required>{% for s in snapshots %}<option value="{{ s.pk }}">{{ s.payload.statement.code }} v{{ s.payload.policy.number }} · {{ s.period|date:'Y-m' }}</option>{% endfor %}</select></label><button type="submit">Deteksi peringatan</button></form>{% endif %}
+<p>NO DATA dan INCOMPLETE memerlukan perbaikan data; keduanya tidak berarti NORMAL. Penutupan tindak lanjut tidak mengubah status risiko historis.</p>
+<table><thead><tr><th>Snapshot</th><th>Mapping / sumber</th><th>Status risiko</th><th>Tindak lanjut</th><th>Tenggat</th></tr></thead><tbody>{% for row in rows %}<tr><td>{{ row.alert.snapshot.payload.statement.code }} · {{ row.alert.snapshot.period|date:'Y-m' }}</td><td><a href="{% url 'raf-alert' row.alert.pk %}">#{{ row.alert.mapping_id }} / {{ row.alert.source_kind }}</a></td><td>{{ row.alert.level }}</td><td>{{ row.state }}</td><td>{{ row.due_date|default:'Belum ditetapkan' }} {% if row.overdue %}— TERLAMBAT{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Belum ada peringatan yang dapat diakses. Ketiadaan alert tidak menyatakan risiko NORMAL.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

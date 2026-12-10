@@ -7165,3 +7165,14 @@ if not any(
         *ProfilRisikoKorporatItemAdmin.inlines,
         ExecutivePriorityMitigationInline,
     )
+
+from django.conf import settings as _brief_settings
+if getattr(_brief_settings, "PRISMA_EXECUTIVE_MONTHLY_BRIEF_ENABLED", False):
+    from . import executive_monthly_admin
+
+
+# CORPORATE_EWS_PAIRING_V1
+from .ews_admin import register_ews
+from django.conf import settings as ews_release_settings
+if ews_release_settings.PRISMA_LEGACY_EWS_ENABLED:
+    register_ews(risk_admin_site)

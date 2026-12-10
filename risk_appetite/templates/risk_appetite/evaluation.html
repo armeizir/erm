@@ -1,0 +1,25 @@
+{% extends "risk_appetite/base.html" %}
+{% block raf %}
+{% if request.user.is_superuser %}<p><a class="button" href="{% url 'raf-readiness' %}?period={{ period|urlencode }}">Data Readiness — audit kesiapan RAF</a></p>{% endif %}
+<p>{% if perms.risk_appetite.view_riskappetitesnapshot %}<a href="{% url 'raf-history' %}">Snapshot evaluasi resmi &amp; histori</a> · {% endif %}<a href="{% url 'raf-simulation' %}?period={{ period }}">Simulasi draf / what-if</a></p>
+<p>Pratinjau evaluasi (read-only). Hanya aktual bulanan MRR/KRI dan Risk Metric; bukan probabilitas prediktif Monte Carlo. Tidak menyimpan snapshot, membuat alert atau mengirim notifikasi.</p>
+<form method="get"><label for="raf-period">Periode evaluasi</label> <input id="raf-period" type="month" name="period" value="{{ period }}" required> <button type="submit">Evaluasi</button></form>
+<p>Cutoff: {{ cutoff|date:"d M Y" }}. Hanya versi Effective saat ini dengan tanggal kebijakan mencakup bulan penuh dan peristiwa pengesahan sampai cutoff. Data menggunakan revisi terbaru yang tersedia sekarang, bukan rekonstruksi kondisi historis.</p>
+{% if not closed %}<p><strong>NO DATA:</strong> bulan belum ditutup; evaluasi bulanan belum dijalankan.</p>{% endif %}
+<div class="module" style="overflow-x:auto"><table><thead><tr><th>Total risiko (ID item)</th><th>Lengkap</th><th>Normal</th><th>Warning</th><th>Breach</th><th>No Data</th></tr></thead><tbody><tr><td>{{ total }}</td><td>{{ complete_count }}</td><td>{{ normal_count }}</td><td>{{ warning_count }}</td><td>{{ breach_count }}</td><td>{{ no_data_count }}</td></tr></tbody></table></div>
+<p>Aturan pratinjau: operator adalah kondisi yang diterima. Appetite tidak terpenuhi = WARNING; Tolerance, Limit atau Capacity tidak terpenuhi = BREACH. NORMAL memerlukan empat jenis batas unik dan lengkap per sumber. Breach yang terdeteksi tetap terlihat bila cakupan belum lengkap. Margin positif berarti ruang terhadap batas; untuk operator =, margin adalah negatif deviasi absolut. Operator ketat dapat gagal tepat pada nilai batas (margin 0).</p>
+{% for riskrow in rows %}
+<section class="module"><h2>#{{ riskrow.risk.pk }} {{ riskrow.risk }} — {{ riskrow.status }}{% if not riskrow.complete %} (belum lengkap){% endif %}</h2>
+{% for group in riskrow.groups %}
+<h3><a href="{% url 'raf-detail' group.version.pk %}">{{ group.version }}</a> / mapping #{{ group.mapping_id }} / {{ group.source_kind }} — {{ group.status }}</h3>
+{% if group.missing %}<p>Batas belum terikat: {{ group.missing|join:", " }}</p>{% endif %}
+{% if group.duplicate %}<p>Jenis batas ganda: {{ group.duplicate|join:", " }}</p>{% endif %}
+{% if not group.complete %}<p>Cakupan evaluasi belum lengkap.</p>{% endif %}
+<div style="overflow-x:auto"><table><thead><tr><th>Boundary / binding</th><th>Kondisi diterima</th><th>Aktual</th><th>Margin</th><th>Hasil</th><th>Sumber / alasan</th></tr></thead><tbody>
+{% for row in group.rows %}<tr><td>#{{ row.boundary.pk }} {{ row.kind }} / #{{ row.binding_id }}</td><td>{{ row.boundary.operator }} {{ row.boundary.value }} {{ row.boundary.unit }}</td><td>{% if row.status == "WITHIN" or row.status == "WARNING" or row.status == "BREACH" %}{{ row.observed }}{% else %}—{% endif %}</td><td>{% if row.status == "WITHIN" or row.status == "WARNING" or row.status == "BREACH" %}{{ row.margin }}{% else %}—{% endif %}</td><td>{{ row.status }}</td><td>{{ row.reference }} {{ row.reason }}</td></tr>{% empty %}<tr><td colspan="6">Belum ada binding eksplisit untuk sumber ini.</td></tr>{% endfor %}
+</tbody></table></div>
+{% empty %}<p>Tidak ada mapping dari RAS efektif yang memenuhi periode, atau bulan belum ditutup.</p>{% endfor %}
+</section>
+{% empty %}<p>Belum ada risiko dalam lingkup akses dan tahun ini.</p>{% endfor %}
+<p>Evaluasi ini tidak menggantikan persetujuan kebijakan atau proses EWS. Tidak ada fallback ke threshold legacy 20%.</p>
+{% endblock %}

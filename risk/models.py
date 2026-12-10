@@ -4564,3 +4564,13 @@ class ExecutiveDecisionLog(models.Model):
 
     def __str__(self):
         return f"{self.risk_metric} decision {self.decision_date}"
+
+from .executive_monthly_models import ExecutiveMonthlyBrief, ExecutiveMonthlyMitigation
+
+
+# CORPORATE_EWS_PAIRING_V1
+from .ews_models import EWSRule, EWSAlert, EWSEvent
+from .ews_fx_models import EWSFXPosition, EWSFXQuote, EWSFXFeed, EWSFXAIDraft
+from django.conf import settings as ews_release_settings
+if ews_release_settings.PRISMA_LEGACY_EWS_ENABLED:
+    from . import ews_signals

@@ -1,0 +1,12 @@
+{% extends "risk_appetite/base.html" %}
+{% block raf %}
+{% if item.pk %}<p>{{ item.statement.owner }} · {{ item.status }}</p><p><a href="{% url 'raf-bindings' item.pk %}">Kelola Explicit Boundary Binding</a> · <a href="{% url 'raf-simulation-version' item.pk %}?period={{ item.start|date:'Y-m' }}">Preview readiness &amp; simulasi sebelum approval</a></p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="revision" value="{{ revision }}">
+<fieldset {% if not editable %}disabled{% endif %}><legend>Kebijakan</legend>{{ master.as_p }}{{ form.as_p }}</fieldset>
+{% for collection in collections %}<fieldset {% if not editable %}disabled{% endif %}><legend>{{ collection.0 }}</legend>{{ collection.1.management_form }}{{ collection.1.non_form_errors }}
+{% for row in collection.1 %}<div class="module">{{ row.as_p }}</div>{% endfor %}</fieldset>{% endfor %}
+{% if editable %}<input type="submit" value="Simpan draf">{% endif %}</form>
+{% if step %}<form method="post" action="{% url 'raf-action' item.pk step %}">{% csrf_token %}<button>Kirim ke {{ step }}</button></form>{% endif %}
+{% if item.status == 'Effective' and perms.risk_appetite.change_riskappetiteversion %}<form method="post" action="{% url 'raf-action' item.pk 'revise' %}">{% csrf_token %}<button>Buat versi baru</button></form>{% endif %}
+{% if item.pk and item.status == 'Draft' and perms.risk_appetite.delete_riskappetiteversion %}<form method="post" action="{% url 'raf-action' item.pk 'withdraw' %}">{% csrf_token %}<button>Tarik draf</button></form>{% endif %}
+{% endblock %}

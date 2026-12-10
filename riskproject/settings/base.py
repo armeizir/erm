@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "awareness",
     "risk.apps.RiskConfig",
     "corporate_risk",
+    "risk_appetite",
     "icofr.apps.ICoFRConfig",
     "django_extensions",
 ]
@@ -176,3 +177,7 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", 
 # PRISMA_INFORMATION_V1
 if not any(str(_app).split('.')[0] == 'prisma_information' for _app in INSTALLED_APPS):
     INSTALLED_APPS = [*INSTALLED_APPS, 'prisma_information.apps.PrismaInformationConfig']
+
+PRISMA_LEGACY_EWS_ENABLED = False
+
+PRISMA_EXECUTIVE_MONTHLY_BRIEF_ENABLED = False

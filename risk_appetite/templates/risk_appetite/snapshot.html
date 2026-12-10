@@ -1,0 +1,9 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}<h1>Snapshot #{{ snapshot.pk }} · {{ snapshot.period|date:'Y-m' }}</h1>
+<p>{{ snapshot.payload.statement.code }} v{{ snapshot.payload.policy.number }} · {{ snapshot.created }} · {{ snapshot.actor }}</p><p>Integritas: {% if integrity %}Valid{% else %}GAGAL{% endif %}</p><p>SHA-256: <code>{{ snapshot.digest }}</code></p>
+{% for group in snapshot.payload.groups %}<h2>Risiko #{{ group.risk_id }} · {{ group.source_kind }} · {{ group.status }}</h2><table><thead><tr><th>Boundary</th><th>Jenis</th><th>Aktual</th><th>Status</th><th>Asal data</th></tr></thead><tbody>{% for row in group.rows %}<tr><td>#{{ row.boundary_id }}</td><td>{{ row.kind }}</td><td>{{ row.observed }}</td><td>{{ row.status }}</td><td>{{ row.reference }}</td></tr>{% endfor %}</tbody></table>{% endfor %}
+<p><a href="?export=json">Unduh evidence JSON</a></p>
+<h2>Perbandingan histori</h2>
+{% if trend.previous_snapshot %}<p>Periode sebelumnya: {{ trend.previous_snapshot.period|date:'Y-m' }}. Perubahan versi atau boundary tidak digabung sebagai tren sebanding.</p>{% else %}<p>Belum ada snapshot sebelumnya yang dapat dibandingkan.</p>{% endif %}
+{% for row in trend.rows %}<p>Mapping #{{ row.group.mapping_id }} · {{ row.group.source_kind }}: {% if row.comparable %}{{ row.previous.status }} → {{ row.group.status }}{% else %}Belum sebanding{% endif %}</p>{% endfor %}
+{% if perms.risk_appetite.view_riskappetiteprediction %}<p><a href="{% url 'raf-predictive' snapshot.pk %}">Predictive analytics &amp; Monte Carlo</a></p>{% endif %}
+<details><summary>Evidence lengkap yang dibekukan</summary><pre>{{ snapshot.payload }}</pre></details>{% endblock %}

@@ -1,0 +1,8 @@
+{% extends 'risk_appetite/base.html' %}{% block raf %}
+<h1>Peringatan RAF #{{ alert.pk }} · {{ alert.level }}</h1>
+<p><a href="{% url 'raf-snapshot' alert.snapshot_id %}">Evidence snapshot {{ alert.snapshot.period|date:'Y-m' }}</a> · Mapping #{{ alert.mapping_id }} · {{ alert.source_kind }}</p>
+<p>Tindak lanjut: {{ state }} · Tenggat: {{ due_date|default:'Belum ditetapkan' }} {% if overdue %}— TERLAMBAT{% endif %}</p>
+<p>Alur: acknowledged → working → submitted → closed. Penutupan membutuhkan Pairing aktif berbeda dari pengaju dan evidence. closed dapat dibuka kembali melalui reopened.</p>
+{% if perms.risk_appetite.manage_alert or perms.risk_appetite.close_alert %}<form method="post">{% csrf_token %}{{ form.as_p }}<button type="submit">Simpan tindak lanjut</button></form>{% endif %}
+<h2>Riwayat</h2><table><thead><tr><th>Waktu / aktor</th><th>Tindakan</th><th>Catatan</th><th>Evidence</th></tr></thead><tbody>{% for event in events %}<tr><td>{{ event.created }} · {{ event.actor }}</td><td>{{ event.action }}</td><td>{{ event.note|linebreaksbr }}</td><td>{{ event.evidence|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="4">Belum ada tindak lanjut.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

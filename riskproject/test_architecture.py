@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 FOUNDATION_APPS = ("core", "masterdata")
 BUSINESS_APPS = {
     "risk", "monthly_report", "corporate_risk", "icofr", "smt", "awareness",
-    "reassessment", "km", "kpmr", "imports",
+    "reassessment", "km", "kpmr", "imports", "risk_appetite",
 }
 
 

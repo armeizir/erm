@@ -1,0 +1,19 @@
+{% extends "admin/change_form.html" %}
+{% block after_field_sets %}
+{{ block.super }}
+<p style="padding:14px;background:#edf6fa;border-left:4px solid #087f91">Isi satu ringkasan untuk satu risiko dan bulan. Simpan terlebih dahulu sebelum memakai tombol di bawah. Hanya versi yang dipublikasikan tampil di dashboard. Salinan bulan sebelumnya wajib diperbarui progres dan tenggatnya.</p>
+{% endblock %}
+{% block content %}
+{{ block.super }}
+{% if original %}
+<div style="padding:18px;border:1px solid #b6ccd9;margin-top:20px;background:var(--body-bg,#fff)">
+<h2>Alur Ringkasan Bulanan</h2>
+<p>Tombol berikut bekerja pada data yang sudah disimpan.</p>
+{% for action,url in monthly_action_urls.items %}
+<form action="{{ url }}" method="post" style="display:inline-block;margin:5px">{% csrf_token %}
+<button type="submit" style="padding:10px 14px">{% if action == 'profile' %}Ambil dari Profil Risiko{% elif action == 'copy' %}Salin Bulan Sebelumnya{% elif action == 'submit' %}Ajukan Review{% elif action == 'publish' %}Publikasikan (Reviewer){% else %}Buka Revisi (Reviewer){% endif %}</button>
+</form>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
