@@ -1,0 +1,24 @@
+{% if rpqr_panel %}
+<section id="rpqr-panel" class="module" style="margin:0 0 20px;border:1px solid var(--hairline-color);border-radius:6px;overflow:hidden">
+<h2 style="padding:12px">Evaluasi Kelengkapan &amp; Kualitas Profil Risiko</h2>
+<div style="padding:14px">
+{% if rpqr_panel.error %}<p>Pemeriksaan belum tersedia. Hubungi administrator.</p>{% else %}
+<p>Data tersimpan • Evaluasi saat halaman dibuka • Bukan level risiko atau persetujuan.</p>
+<div style="display:flex;gap:20px;flex-wrap:wrap;margin:12px 0">
+<strong>{{ rpqr_panel.count }} risiko diperiksa</strong><strong>{{ rpqr_panel.missing }} kelengkapan</strong><strong>{{ rpqr_panel.review }} perlu telaah</strong>
+</div>
+{% if rpqr_panel.limited %}<p>Cakupan dibatasi oleh hak akses atau bagian yang tersedia.</p>{% endif %}
+{% if not rpqr_panel.rows %}<p>Belum ada risiko yang dapat diperiksa.</p>{% endif %}
+{% for row in rpqr_panel.rows %}
+<details {% if rpqr_panel.count == 1 %}open{% endif %} style="border-top:1px solid var(--hairline-color);padding:10px 0">
+<summary style="cursor:pointer"><strong>#{{ row.number }} — {{ row.title }}</strong> · {% if row.missing %}Belum lengkap ({{ row.missing }}){% elif row.review %}Perlu review{% else %}Tidak ada temuan pada aturan yang diperiksa{% endif %} · {{ row.review }} telaah</summary>
+{% if row.findings %}<table style="width:100%;margin:8px 0"><thead><tr><th>Bagian</th><th>Status</th><th>Tindak lanjut</th></tr></thead><tbody>
+{% for f in row.findings %}<tr><td>{% if f.cause != None %}Penyebab {{ f.cause }} / {% endif %}{{ f.field }}</td><td>{% if f.kind == 'missing' %}<strong style="color:var(--error-fg)">Belum lengkap</strong>{% else %}Perlu review{% endif %}</td><td>{{ f.message }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% if row.url %}<p><a href="{{ row.url }}">{{ row.action }}</a></p>{% endif %}
+</details>
+{% endfor %}
+<details style="margin-top:12px"><summary>Keterbatasan pemeriksaan</summary><p>Jenis kuantitatif/kualitatif dan target residual Q1–Q4 belum dinilai secara terstruktur pada panel ini. Rekonsiliasi Excel, kelengkapan data yang hanya ada di JSON, serta validasi domain/arah KRI memerlukan telaah terpisah. Tidak ada pengubahan otomatis atau penguncian approval.</p></details>
+{% endif %}
+</div></section>
+{% endif %}

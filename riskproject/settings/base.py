@@ -181,3 +181,7 @@ if not any(str(_app).split('.')[0] == 'prisma_information' for _app in INSTALLED
 PRISMA_LEGACY_EWS_ENABLED = False
 
 PRISMA_EXECUTIVE_MONTHLY_BRIEF_ENABLED = False
+
+# PRISMA_RISK_QUALITY_V1
+if not any(str(_app).split('.')[0] == 'risk_quality' for _app in INSTALLED_APPS):
+    INSTALLED_APPS = [*INSTALLED_APPS, 'risk_quality.apps.RiskQualityConfig']

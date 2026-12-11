@@ -93,6 +93,7 @@
 {% endblock %}
 
 {% block content %}
+{% include "admin/risk_quality/profile_panel.html" %}
 {{ block.super }}
 
 {% if original and monte_carlo_panel %}

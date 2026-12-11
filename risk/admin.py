@@ -5589,6 +5589,8 @@ class ProfilRisikoKorporatSummaryAdmin(admin.ModelAdmin):
         return get_object_or_404(self._metric_queryset(summary), pk=metric_id)
 
     def render_change_form(self, request, context, add=False, change=False, form_url="", obj=None):
+        from risk_quality.corporate_profile import profile_panel
+        context["rpqr_panel"] = profile_panel(self, request, obj, is_summary=True)
         if obj and self._can_view_metric_panel(request, obj):
             metrics = list(self._metric_queryset(obj))
             metric_ids = [metric.pk for metric in metrics]
@@ -6502,6 +6504,13 @@ class ProfilRisikoKorporatRelasiUnitInline(admin.TabularInline):
 
 @admin.register(ProfilRisikoKorporatItem)
 class ProfilRisikoKorporatItemAdmin(admin.ModelAdmin):
+    change_form_template = "admin/risk/profilrisikokorporatitem/change_form.html"
+
+    def render_change_form(self, request, context, add=False, change=False, form_url="", obj=None):
+        from risk_quality.corporate_profile import profile_panel
+        context["rpqr_panel"] = profile_panel(self, request, obj)
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
     inlines = [
         ProfilRisikoKorporatPenyebabInline,
         ProfilRisikoKorporatKinerjaInline,

@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div id="content-main">
+  <p>Pemeriksaan baca-saja. Tidak mengubah data, penilaian, status atau hubungan risiko dan tidak mengirim email.</p>
+  <p><strong>Tanggal:</strong> {{ report.as_of }} · <strong>Seluruh temuan:</strong> {{ report.total_findings }} · <strong>Status:</strong> {{ report.status }}</p>
+  <div class="module"><h2>Prioritas tindak lanjut</h2>
+  <table><thead><tr><th>Jenis telaah</th><th>Jumlah temuan</th><th>Baris sumber dalam contoh</th><th>Tampilkan</th></tr></thead><tbody>
+  {% for group in report.categories %}<tr><td>{{ group.label }}</td><td>{{ group.count }}</td><td>{{ group.sample_records }}</td><td><a href="?category={{ group.key }}">Buka kelompok</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  <p>Telaah hubungan RKAP/SPIN berbeda dari kelengkapan data. Tidak semua risiko perlu dipetakan ke kontrol RCM atau item RKAP; tetapkan berdasarkan relevansi dan kewenangan.</p>
+  <p><a href="?category=all">Semua kelompok</a> · <a href="?format=json">Unduh audit JSON (semua kelompok)</a> · <a href="?format=csv&amp;category={{ report.selected_category }}">Unduh lembar tindak lanjut CSV (kelompok terpilih)</a></p>
+  <p>CSV dapat diedit di Excel untuk usulan, bukti, penanggung jawab telaah, tenggat, dan status. Tidak ada impor atau penerapan otomatis. Perbaikan dilakukan pada data sumber sesuai alur persetujuannya.</p>
+  <div class="module"><h2>Daftar telaah</h2>
+  <div style="overflow-x:auto"><table><thead><tr><th>Jenis</th><th>Sumber / ID</th><th>Konteks</th><th>Kolom</th><th>Temuan</th><th>Telaah</th></tr></thead><tbody>
+  {% for item in report.display_rows %}<tr><td>{{ item.category_label }}</td><td>{{ item.model }} / {{ item.pk }}</td><td>{{ item.context|default:"Konteks belum tersedia; periksa sumber" }}</td><td>{{ item.field }}</td><td>{{ item.message }}</td><td>{% if item.url %}<a href="{{ item.url }}">Buka sumber</a>{% else %}Gunakan menu sumber sesuai akses{% endif %}</td></tr>{% empty %}<tr><td colspan="6">Tidak ada contoh temuan pada kelompok ini. Periksa cakupan dan batas contoh sebelum menyimpulkan.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p>Contoh maksimum {{ report.sample_limit }} temuan lintas kelompok; tidak termuat: {{ report.omitted_samples }}. Jumlah baris sumber pada ringkasan dihitung dari contoh, bukan seluruh populasi bila ada pemotongan. Satu baris dapat mempunyai beberapa temuan.</p></div>
+  <div class="module"><h2>Cakupan dan keterbatasan</h2>
+  <p>{{ report.note }}</p>
+  <p>checked = diperiksa; no_data = tabel/cakupan tidak memiliki baris; unsupported = adapter belum cocok; error = pembacaan gagal. no_data pada satu tabel tidak membuktikan data tidak tersedia di modul lain. Nol temuan bukan sertifikasi efektivitas risiko atau kontrol.</p>
+  <table><thead><tr><th>Model</th><th>Status</th><th>Baris</th><th>Catatan</th></tr></thead><tbody>
+  {% for item in report.coverage %}<tr><td>{{ item.model }}</td><td>{{ item.status }}</td><td>{{ item.rows }}</td><td>{{ item.note }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}
