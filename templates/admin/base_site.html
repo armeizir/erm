@@ -139,3 +139,9 @@
 {% endblock %}
 
 {% block nav-global %}{% if perms.risk_appetite.view_riskappetiteversion %}<a href="{% url 'raf-home' %}">Risk Appetite Framework</a>{% endif %}{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+{% load static %}
+<link rel="icon" type="image/x-icon" href="{% static 'prisma/favicon-pln.ico' %}">
+{% endblock %}
