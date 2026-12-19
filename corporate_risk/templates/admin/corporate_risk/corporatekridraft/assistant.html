@@ -1,0 +1,38 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.ika{max-width:1450px}.ika .panel{border:1px solid var(--hairline-color,#ddd);border-radius:8px;padding:16px;margin:16px 0}.ika .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.ika .tile{padding:12px;border:1px solid var(--hairline-color,#ddd);border-radius:6px}.ika .num{font-size:28px;font-weight:700}.ika .scroll{overflow:auto}.ika table{width:100%}.ika td{vertical-align:top}.ika .formfield label{display:block;font-weight:600;margin:8px 0 4px}.ika input[type=text],.ika textarea{width:100%;box-sizing:border-box}.ika .warn{border-left:4px solid #c99a34;padding:10px 14px}.ika .muted{color:var(--body-quiet-color)}.ika .block{color:#a33}.ika .review{color:#aa7900}.ika .pass{color:#258451}
+</style>{% endblock %}
+{% block content %}
+<div class="ika">
+<p><a href="{{ detail_url }}">Review &amp; Revisi Draft</a> · <a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> · <a href="{{ lab_url }}">Simulator Threshold</a></p>
+<h2>{{ row.indicator }}</h2><p>{{ row.code }} · Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }} · {{ row.domain }}</p>
+{% if locked %}<p class="warn"><strong>Terikat BA (revisi terkunci).</strong> Simulasi untuk bahan pembahasan; tidak mengubah BA atau membuka penguncian.</p>{% endif %}
+<div class="grid"><div class="tile"><div class="num">{{ quality.score }}%</div>Kelengkapan berdasarkan aturan</div><div class="tile"><strong>{{ quality.state }}</strong><p>{{ quality.passed }} dari {{ quality.total }} pemeriksaan lolos</p></div><div class="tile"><strong>{{ advice.kind }}</strong><p>{{ advice.direction }}</p><span class="muted">Ambang sumber: {{ advice.observed }}</span></div></div>
+<div class="panel"><h2>Rekomendasi PRISMA — definisi &amp; relevansi</h2><p>{{ advice.note }}</p><p class="muted">Contoh lokal berbasis pola indikator, bukan hasil pemeriksaan data, standar teknis resmi, atau verifikasi penyebab risiko dan RAS. Konfirmasi dengan BPO/MRK.</p>
+<div class="scroll"><table><thead><tr><th>Parameter</th><th>Draft saat ini</th><th>Usulan / arahan</th></tr></thead><tbody>
+{% for c in advice.comparison %}<tr><th>{{ c.label }}</th><td>{{ c.current|default:"Belum diisi"|linebreaksbr }}</td><td>{% if c.proposal %}{{ c.proposal|linebreaksbr }}{% else %}<span class="muted">Konfirmasi sumber; tidak ditetapkan otomatis.</span>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div><p>MRK perlu memetakan indikator pada penyebab risiko yang tepat, menetapkan hubungan dengan limit RAS yang resmi, serta memastikan tindakan dan eskalasi yang terukur. Hubungan ke judul risiko di atas bukan verifikasi substansi.</p>
+</div>
+<div class="panel"><h2>Potensi indikator serupa</h2><p class="muted">Kemiripan teks dalam risiko yang sama, bukan keputusan duplikasi/takeout.</p><table><thead><tr><th>Kode</th><th>Indikator</th><th>Kemiripan</th></tr></thead><tbody>{% for d in duplicates %}<tr><td><a href="{{ d.url }}">{{ d.code }}</a></td><td>{{ d.indicator }}</td><td>{{ d.score }}%{% if d.exact %} · teks identik{% endif %}</td></tr>{% empty %}<tr><td colspan="3">Tidak ditemukan kemiripan tinggi pada cakupan ini. Kemiripan substansi belum tentu terdeteksi.</td></tr>{% endfor %}</tbody></table></div>
+<div class="panel" id="preview"><h2>Simulasi revisi — sebelum &amp; sesudah</h2>
+<p>Contoh mengisi data kosong dan klasifikasi ambigu dipersiapkan dalam form. Periksa semua isian, khususnya definisi, bukti dan klasifikasi. Ambang numerik tetap berasal dari Draft sampai Anda mengubahnya dalam simulasi. Tidak ada tombol simpan.</p>
+<form method="post" action="#preview">{% csrf_token %}<input type="hidden" name="action" value="preview">{{ form.token }}{{ form.non_field_errors }}
+<div class="grid">{% for field in form.visible_fields %}<div class="formfield">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+<p><button class="button default" type="submit">Bandingkan Sebelum &amp; Sesudah</button> <a href="{{ detail_url }}">Buka editor revisi resmi</a></p>
+</form>
+{% if result %}<div class="grid"><div class="tile"><div class="num">{{ result.before.score }}%</div>Awal · {{ result.before.state }}</div><div class="tile"><div class="num">{{ result.after.score }}%</div>Simulasi · {{ result.after.state }}</div><div class="tile"><div class="num">{% if result.delta > 0 %}+{% endif %}{{ result.delta }}</div>Perubahan poin persentase</div></div>
+<p class="warn">Skor simulasi hanya menunjukkan kelengkapan/pemeriksaan aturan. Tidak memastikan formula benar, bukti tersedia, atau KRI layak disahkan. Verifikasi dan penyimpanan harus dilakukan melalui editor resmi yang menghormati kunci BA dan workflow.</p>
+<table><thead><tr><th>Parameter</th><th>Sebelum</th><th>Sesudah (simulasi)</th></tr></thead><tbody>{% for c in result.fields %}<tr><td>{{ c.label }}</td><td>{{ c.old|default:"—"|linebreaksbr }}</td><td>{{ c.new|default:"—"|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="3">Tidak ada perubahan.</td></tr>{% endfor %}</tbody></table>
+<h3>Pemeriksaan setelah simulasi</h3><table><thead><tr><th>Kriteria</th><th>Awal</th><th>Simulasi</th><th>Arahan</th></tr></thead><tbody>{% for c in result.checks %}<tr><td>{{ c.label }}</td><td class="{{ c.old }}">{% if c.old == 'pass' %}Lolos{% elif c.old == 'block' %}Wajib{% else %}Review{% endif %}</td><td class="{{ c.new }}">{% if c.new == 'pass' %}Lolos{% elif c.new == 'block' %}Wajib{% else %}Review{% endif %}</td><td>{{ c.hint }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}</div>
+<div class="panel" id="ai"><h2>Analisis substansi dengan Gemini (opsional)</h2>
+<p>Memakai konfigurasi AI PRISMA yang sudah ada. Tidak ada panggilan otomatis; hanya data draft sumber di bawah yang dikirim setelah izin. Perubahan simulasi belum dikirim.</p>
+{% if ai_allowed %}<form method="post" action="#ai">{% csrf_token %}<input type="hidden" name="action" value="ai"><input type="hidden" name="ai_token" value="{{ ai_token }}">
+<details><summary>Lihat data yang akan dikirim</summary><dl>{% for k,v in ai_payload.items %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></details>
+<p><label><input type="checkbox" name="consent" value="yes" required> Saya telah memeriksa data dan memiliki izin perusahaan untuk pengiriman ke layanan eksternal. Tidak ada data rahasia yang boleh dikirim.</label></p>
+<button type="submit" class="button default">Analisis Substansi KRI dengan AI</button></form>{% else %}<p>Analisis eksternal tersedia untuk superuser; panduan lokal dan simulasi tetap tersedia.</p>{% endif %}
+{% if ai_error %}<p class="warn">{{ ai_error }}</p>{% endif %}
+{% if review %}<h3>Rekomendasi AI (bukan persetujuan)</h3><p>Poin usulan: {{ review.score|floatformat:1 }}/100 · cakupan kriteria dinilai {{ review.coverage }}%. Berbeda dari skor KQR. Data, bukti, penyebab, dan tindakan resmi belum diverifikasi.</p>
+<table><thead><tr><th>Kriteria</th><th>Penilaian</th><th>Alasan</th><th>Arahan</th></tr></thead><tbody>{% for r in review.rows %}<tr><td>{{ r.label }}</td><td>{{ r.grade }}</td><td>{{ r.reason }}</td><td>{{ r.advice }}</td></tr>{% endfor %}</tbody></table>{% endif %}</div></div>
+{% endblock %}

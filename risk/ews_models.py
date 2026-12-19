@@ -7,7 +7,7 @@ from django.db import models
 SOURCES = [('actual', 'Aktual indikator (terverifikasi)'), ('forecast', 'Prediksi metric (RiskForecastResult)'),
            ('baseline', 'Baseline korporat'), ('worst', 'Worst Case korporat'),
            ('best', 'Best Case korporat'), ('probability', 'Probabilitas tidak tercapai (%)'),
-           ('loss', 'Potential loss korporat'), ('fx_deviation', 'Kurs USD: deviasi merugikan (%)'), ('fx_impact', 'Kurs USD: tambahan beban arus kas (Rp)')]
+           ('loss', 'Potential loss korporat'), ('fx_deviation', 'Kurs USD: deviasi merugikan (%)'), ('fx_impact', 'Kurs USD: tambahan beban arus kas (Rp)'), ('kri_realization', 'KRI realisasi terverifikasi MRK')]
 LEVELS = [('normal', 'Normal'), ('watch', 'Waspada'), ('critical', 'Kritis'), ('insufficient', 'Data Belum Memadai')]
 STATES = [('pending', 'Menunggu Pairing'), ('revision', 'Perlu Perbaikan'), ('rejected', 'Ditolak'),
           ('approved', 'Disetujui / antre email'), ('sending', 'Sedang dikirim'), ('sent', 'Terkirim'),
@@ -19,6 +19,8 @@ class EWSRule(models.Model):
     metric = models.ForeignKey('corporate_risk.RiskMetric', null=True, blank=True, on_delete=models.PROTECT, verbose_name='Metric (wajib untuk aktual/prediksi metric)')
     unit = models.ForeignKey('auth.Group', on_delete=models.PROTECT, verbose_name='Unit penugasan pairing')
     pic = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+', verbose_name='PIC penerima email')
+    kri_setup = models.OneToOneField('corporate_risk.KRIMonitorSetup', blank=True, null=True, editable=False, on_delete=models.PROTECT, related_name='ews_rule')
+    kri_activation = models.CharField(blank=True, editable=False, max_length=32)
     source = models.CharField('Sumber nilai', max_length=20, choices=SOURCES)
     scenario = models.CharField('Scenario type prediksi metric', max_length=20, blank=True, help_text='Harus sama dengan scenario_type sumber; kosong hanya cocok sumber kosong.')
     confidence = models.CharField('Confidence level prediksi metric', max_length=10, blank=True, help_text='Contoh P50. Harus cocok dengan confidence_level sumber.')
@@ -64,6 +66,11 @@ class EWSRule(models.Model):
             pairing = PenugasanUnitBisnis.objects.filter(unit_bisnis_id=self.unit_id, peran='PAIRING_OFFICER', aktif=True, user__is_active=True)
             if pairing.count() != 1:
                 errors['unit'] = 'Harus ada tepat satu Pairing Officer aktif untuk unit ini.'
+        if self.source == 'kri_realization':
+            from corporate_risk.kri_ews import validate_binding
+            validate_binding(self)
+        elif self.kri_setup_id or self.kri_activation:
+            errors['source'] = 'Aturan terikat KRI tidak boleh diubah menjadi sumber lain.'
         if errors: raise ValidationError(errors)
 
 class EWSAlert(models.Model):

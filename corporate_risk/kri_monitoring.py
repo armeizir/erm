@@ -1,0 +1,105 @@
+"""Actual monitoring only after verified KRI and matching BA evidence. Never sends alerts."""
+import hashlib,json
+from datetime import timedelta
+from django.core.exceptions import PermissionDenied,ValidationError
+from django.db import transaction
+from django.utils import timezone
+from . import kri_workflow as wf,kri_kqr_views as kqr
+from .kri_monitoring_core import frequency,period,validate_threshold,value_status,due_summary
+from .kri_monitoring_models import KRIMonitorSetup as Setup,KRIRealization as Real
+from .kri_agreement_models import KRIAgreementEvidence
+
+def gate(row):
+    if (row.source_notes or {}).get("proposed_takeout"):return None,None,"Usul takeout belum diselesaikan."
+    w=wf.wf_for(row)
+    if not w or w.state!="verified" or w.subject_hash!=wf.subject(row):return None,None,"KRI belum diverifikasi MRK pada revisi ini."
+    if wf.blocking(row):return None,None,"Pemeriksaan wajib KRI belum lengkap."
+    links=list(row.agreement_items.select_related("agreement")[:2])
+    if len(links)!=1:return None,None,"Memerlukan tepat satu BA yang terhubung."
+    a=links[0].agreement
+    ev=KRIAgreementEvidence.objects.filter(agreement_id=a.pk).defer("pdf").first()
+    if not ev:return None,None,"Bukti BA belum tercatat."
+    n=row.source_notes or {};s=a.snapshot or {}
+    raw=json.dumps(s,ensure_ascii=False,sort_keys=True,separators=(",",":"),default=str).encode()
+    if hashlib.sha256(raw).hexdigest()!=a.snapshot_sha256:return None,None,"Integritas snapshot BA tidak cocok."
+    data=[x for x in s.get("rows",[]) if isinstance(x,dict) and x.get("kri_id")==row.pk]
+    expected={"code":row.code,"indicator":row.indicator,"unit":str(n.get("target_unit") or "").strip(),"method":str(n.get("measurement_method") or "").strip(),
+        "green":row.green,"yellow":row.yellow,"red":row.red,"frequency":row.frequency}
+    if len(data)!=1 or a.risk_id!=row.risk_id or a.proposer!=row.proposer or any(data[0].get(k)!=v for k,v in expected.items()):
+        return None,None,"Snapshot BA tidak cocok dengan KRI terkini."
+    if not frequency(row.frequency):return None,None,"Frekuensi berbasis kejadian/khusus belum didukung."
+    return a,ev,""
+
+def current(row,setup):
+    a,ev,error=gate(row)
+    if error:return error
+    if setup.agreement_id!=a.pk or setup.evidence_hash!=ev.sha256 or setup.subject_hash!=wf.subject(row):
+        return "Konfigurasi monitoring tidak lagi sesuai revisi atau bukti BA. Hentikan input; minta review MRK."
+    return ""
+
+def locked_row(pk):return kqr.scoped().select_for_update().get(pk=pk)
+
+@transaction.atomic
+def activate(user,pk,data):
+    if not wf.mrk(user):raise PermissionDenied
+    row=locked_row(pk)
+    if Setup.objects.filter(kri=row).exists():raise ValidationError("Konfigurasi telah ada; perubahan tidak otomatis diizinkan.")
+    a,ev,error=gate(row)
+    if error:raise ValidationError(error)
+    if hashlib.sha256(bytes(ev.pdf)).hexdigest()!=ev.sha256:raise ValidationError("Integritas bukti BA tidak cocok.")
+    if data["token"]!=wf.subject(row):raise ValidationError("KRI berubah; muat ulang.")
+    if data.get("confirm") is not True:raise ValidationError("Konfirmasi MRK wajib.")
+    kind=frequency(row.frequency)
+    config=dict(rules=[row.green,row.yellow,row.red],unit=str((row.source_notes or {}).get("target_unit") or ""),mode=data["mode"],low=data["low"],high=data["high"],frequency=kind)
+    try:
+        validate_threshold(config["rules"],config["unit"],config["low"],config["high"],config["mode"])
+        if period(data["start_date"],kind)[0]!=data["start_date"]:raise ValueError("Tanggal awal harus awal periode sesuai frekuensi.")
+    except ValueError as e:raise ValidationError(str(e))
+    if not 1<=data["grace_days"]<=60:raise ValidationError("Toleransi hari 1–60.")
+    return Setup.objects.create(kri=row,agreement=a,subject_hash=wf.subject(row),evidence_hash=ev.sha256,config=config,start_date=data["start_date"],grace_days=data["grace_days"],created_by=user)
+
+@transaction.atomic
+def submit(user,pk,data,pdf=b""):
+    row=locked_row(pk)
+    if not wf.bpo(user,row):raise PermissionDenied
+    setup=Setup.objects.select_for_update().filter(kri=row).first()
+    if not setup:raise ValidationError("Monitoring belum dikonfigurasi.")
+    err=current(row,setup)
+    if err:raise ValidationError(err)
+    if data["token"]!=setup.subject_hash:raise ValidationError("Konfigurasi berubah.")
+    try:
+        start,end=period(data["day"],setup.config["frequency"])
+        if start<setup.start_date or end>=timezone.localdate():raise ValueError("Periode belum berakhir atau di luar awal monitoring.")
+        value,status=value_status(setup.config,data["value"])
+    except ValueError as exc:raise ValidationError(str(exc))
+    latest=Real.objects.filter(setup=setup,period_start=start).order_by("-attempt").first()
+    if latest and latest.state!="returned":raise ValidationError("Realisasi periode ini telah diajukan atau diverifikasi.")
+    expected=latest.pk if latest else 0
+    if data["previous"]!=expected:raise ValidationError("Realisasi berubah, muat ulang halaman.")
+    ref=data["evidence_ref"].strip();note=data.get("note","").strip()
+    if not ref or len(ref)>500:raise ValidationError("Referensi bukti wajib.")
+    if status=="Bahaya" and not note:raise ValidationError("Catatan tindakan/penyebab wajib untuk Bahaya.")
+    if len(pdf)>2*1024*1024 or (pdf and not pdf.startswith(b"%PDF-")):raise ValidationError("Bukti PDF maksimal 2 MB.")
+    return Real.objects.create(setup=setup,period_start=start,period_end=end,deadline=end+timedelta(days=setup.grace_days),attempt=(latest.attempt+1 if latest else 1),
+        value=value,status=status,state="submitted",evidence_ref=ref,evidence_pdf=pdf,evidence_hash=hashlib.sha256(pdf).hexdigest() if pdf else "",note=note,submitted_by=user)
+
+@transaction.atomic
+def review(user,pk,real_id,action,note,confirmed):
+    if not wf.mrk(user):raise PermissionDenied
+    row=locked_row(pk);setup=Setup.objects.select_for_update().get(kri=row)
+    err=current(row,setup)
+    if err:raise ValidationError(err)
+    real=Real.objects.select_for_update().get(pk=real_id,setup=setup)
+    if real.state!="submitted" or real.submitted_by_id==user.pk:raise PermissionDenied
+    if action not in ("verify","return") or not note.strip() or len(note)>1500:raise ValidationError("Catatan keputusan wajib.")
+    if action=="verify" and not confirmed:raise ValidationError("Konfirmasi bukti dan nilai realisasi wajib.")
+    real.state="verified" if action=="verify" else "returned"
+    real.reviewed_by=user;real.reviewed_at=timezone.now();real.review_note=note.strip()
+    real.save(update_fields=["state","reviewed_by","reviewed_at","review_note"])
+    return real
+
+def latest_attempts(setup):
+    rows=Real.objects.filter(setup=setup).defer("evidence_pdf").select_related("submitted_by","reviewed_by").order_by("-period_start","-attempt")
+    latest={}
+    for r in rows:latest.setdefault(r.period_start,r)
+    return latest

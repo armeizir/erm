@@ -2,10 +2,11 @@
 {% block content %}
 <p><a href="../..">Kembali ke daftar EWS</a></p>
 <h1>{{ alert.rule }} — {{ alert.get_level_display }}</h1>
-<p>Review/pengiriman: <strong>{{ alert.get_state_display }}</strong>. Pairing: {{ alert.pairing|default:"Belum ada penugasan tunggal" }}</p>
+<p>Review/pengiriman: <strong>{% if kri_delivery_locked and alert.state == 'approved' %}Disetujui — tindak lanjut internal{% else %}{{ alert.get_state_display }}{% endif %}</strong>. Pairing: {{ alert.pairing|default:"Belum ada penugasan tunggal" }}</p>
 <p>Tujuan: <strong>{{ snapshot.pic_name }} — {{ snapshot.recipient }}</strong></p>
 <p>Unit: {{ snapshot.unit }}. Data: {{ snapshot.source_data.date|default:"Belum tersedia" }}. Periode/horizon: {{ snapshot.source_data.period }}</p>
 <p>Nilai: {{ snapshot.source_data.value|default_if_none:"Belum memadai" }} {{ snapshot.value_unit }}. {{ snapshot.source_data.detail }}</p>
+{% if kri_delivery_locked %}<p><strong>EWS KRI: pengiriman email dikunci pada tahap pengembangan.</strong> Persetujuan pairing dicatat, tetapi email belum diproses.</p>{% endif %}
 <h2>Isi email yang diperiksa pairing</h2>
 <p><strong>{{ snapshot.subject }}</strong></p>
 <pre style="white-space:pre-wrap;max-width:100%;font:inherit;padding:16px;border:1px solid #aaa">{{ snapshot.body }}</pre>
@@ -13,13 +14,13 @@
 {% if alert.state == 'pending' or alert.state == 'revision' %}
 <form method="post">{% csrf_token %}{{ review_form.as_p }}
 {% if alert.state == 'pending' %}
-<button type="submit" name="action" value="approve">Setujui — antrekan email ke PIC</button>
+<button type="submit" name="action" value="approve">{% if kri_delivery_locked %}Setujui peringatan — email masih terkunci{% else %}Setujui — antrekan email ke PIC{% endif %}</button>
 <button type="submit" name="action" value="revision">Perlu perbaikan</button>
 <button type="submit" name="action" value="reject">Tolak</button>
 {% else %}<button type="submit" name="action" value="resubmit">Ajukan ulang setelah perbaikan diperiksa</button>{% endif %}
 </form>
 {% endif %}{% endif %}
-<p>Perubahan sumber, konfigurasi, atau penerima sebelum pengiriman membatalkan antrean lama. Superuser tidak menggantikan persetujuan pairing yang ditugaskan.</p>
+<p>Peringatan yang belum disetujui digantikan saat data berubah. {% if kri_delivery_locked %}Peringatan KRI yang telah disetujui tetap dapat ditindaklanjuti meskipun periode berikutnya berubah; tidak ada email.{% else %}Perubahan sebelum pengiriman membatalkan antrean lama.{% endif %} Superuser tidak menggantikan persetujuan pairing yang ditugaskan.</p>
 <h2>Tindak lanjut</h2>
 <p>Status: {{ alert.get_followup_state_display }}. Tenggat: {{ alert.due_date|default:"Belum terkirim" }}.</p>
 <p>{{ alert.followup|linebreaksbr }}</p>

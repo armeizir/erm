@@ -308,6 +308,15 @@ class RiskAdminSite(AdminSite):
                         ],
                     },
                     {
+                        # PRISMA_KRI_MENU_V1
+                        "title": "Key Risk Indicator (KRI)",
+                        "items": [
+                            item("Matriks KRI Korporat", "/admin/corporate_risk/corporatekridraft/"),
+                            item("Pengaturan EWS Korporat", "/admin/risk/ewsrule/"),
+                            item("Peringatan dan Tindak Lanjut EWS", "/admin/risk/ewsalert/"),
+                        ],
+                    },
+                    {
                         "title": "Monte Carlo Korporat",
                         "items": [
                             item("Risk Metrics", "/admin/corporate_risk/riskmetric/"),

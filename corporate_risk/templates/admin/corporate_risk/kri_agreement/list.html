@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width:1250px">
+<p>Arsip BA Kesepakatan KRI. Status bukti penandatanganan tidak mengubah status register atau mengaktifkan EWS.</p>
+<p><a class="button" href="{{ ba_create }}">Buat BA Baru</a> <a href="../">Kembali ke Matriks KRI</a></p>
+<table style="width:100%"><thead><tr><th>Nomor BA</th><th>Tanggal pembahasan</th><th>Profil Risiko</th><th>Unit BPO</th><th>Jumlah KRI</th><th>Status</th><th>Dibuat oleh</th></tr></thead>
+<tbody>{% for r in results %}<tr>
+<td><a href="{{ r.detail }}">{{ r.obj.number }}</a></td><td>{{ r.obj.meeting_date|date:"d/m/Y" }}</td>
+<td>{{ r.obj.snapshot.year }} · Risiko #{{ r.obj.snapshot.risk_no }}<br>{{ r.obj.snapshot.risk_title }}</td>
+<td>{{ r.obj.proposer }}</td><td>{{ r.obj.item_count }}</td>
+<td>{% if r.signed %}<strong style="color:#248044">Bukti ditandatangani tercatat</strong>{% else %}Menunggu bukti penandatanganan{% endif %}</td>
+<td>{{ r.obj.created_by }}</td></tr>{% empty %}<tr><td colspan="7">Belum ada BA. Pilih Buat BA Baru untuk memulai.</td></tr>{% endfor %}</tbody></table>
+<p>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Sebelumnya</a> · {% endif %}Halaman {{ page.number }} dari {{ page.paginator.num_pages }}{% if page.has_next %} · <a href="?page={{ page.next_page_number }}">Berikutnya</a>{% endif %}</p>
+</div>
+{% endblock %}

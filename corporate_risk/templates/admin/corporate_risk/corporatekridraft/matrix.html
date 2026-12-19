@@ -1,0 +1,48 @@
+{% extends "admin/change_list.html" %}
+{% load admin_urls %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.kri-matrix {font-size:13px;line-height:1.5;min-width:0;max-width:100%;}
+.kri-matrix h2 {background:#285b6b;color:white;padding:12px;margin:18px 0 0;font-size:15px;}
+.kri-matrix .sheet {overflow:auto;max-height:70vh;border:1px solid #aabcc3;}
+.kri-matrix table {width:100%;min-width:1700px;border-collapse:separate;border-spacing:0;table-layout:fixed;}
+.kri-matrix th,.kri-matrix td {padding:10px;white-space:normal;overflow-wrap:anywhere;vertical-align:top;border-right:1px solid #c9d4d8;border-bottom:1px solid #c9d4d8;}
+.kri-matrix th {position:sticky;top:0;z-index:2;background:#e8f0f3;color:#183a48;text-align:left;font-size:12px;}
+.kri-matrix .green {background:#e3f3e5;color:#195d2b;}.kri-matrix .yellow {background:#fff1bf;color:#725100;}.kri-matrix .red {background:#fbe1e1;color:#942424;}
+.kri-matrix td.green,.kri-matrix td.yellow,.kri-matrix td.red {font-weight:600;}
+.kri-matrix .meta {font-size:11px;color:var(--body-quiet-color,#546773);display:block;margin-top:5px;}
+.kri-matrix .review {font-weight:600;color:var(--body-fg);}
+.kri-matrix .intro {padding:12px 0;}.kri-matrix .intro p {margin:5px 0;}
+@media print { @page {size:A3 landscape;margin:10mm;} #header,.breadcrumbs,#nav-sidebar,#toggle-nav-sidebar,#toolbar,#changelist-filter,.paginator,.object-tools,.kri-print, #footer {display:none!important;} #content,#content-main,#changelist,.changelist-form-container {margin:0!important;padding:0!important;width:100%!important;max-width:none!important;} .kri-matrix .sheet {overflow:visible;max-height:none;} .kri-matrix table {min-width:0;width:100%;font-size:8pt;} .kri-matrix th,.kri-matrix td {position:static;padding:4px;font-size:8pt;} .kri-matrix tr {break-inside:avoid;} .kri-matrix thead {display:table-header-group;} .kri-matrix h2 {break-after:avoid;} .kri-matrix {print-color-adjust:exact;-webkit-print-color-adjust:exact;} }
+</style>{% endblock %}
+{% block result_list %}
+<div class="kri-matrix">
+<div class="intro"><h1>Matriks Draft KRI Korporat</h1><p><strong>{{ cl.result_count }} indikator</strong> sesuai pencarian/filter. Halaman ini menampilkan {{ cl.result_list|length }} indikator.</p><p>Ambang sumber BPO — status register PRISMA masih draft. Bobot berdasarkan dokumen sumber atau usulan manual; tidak digunakan sebagai realisasi atau EWS aktif.</p><p>OT: koordinasikan dengan UB KITRAN dan UB DISYAN.</p><div class="kri-print" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0;">
+<a class="button" href="{{ kri_export_print }}" target="_blank" rel="noopener" style="padding:9px 14px;color:white;background:#285b6b;">Cetak</a>
+<a class="button" href="{{ kri_export_pdf }}" style="padding:9px 14px;color:white;background:#285b6b;">Export PDF</a>
+<a class="button" href="{{ kri_export_excel }}" style="padding:9px 14px;color:white;background:#217346;">Export Excel</a>
+<span class="meta">Seluruh indikator sesuai filter ({{ cl.result_count }}), termasuk halaman berikutnya.</span>
+</div></div>
+{% comment %}PRISMA_KRI_BA_V1{% endcomment %}
+<div class="kri-print" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0">
+  {% if request.user.is_superuser and request.user.is_active %}<a class="button" style="padding:9px 14px;background:#18744b;color:white" href="{% url cl.opts|admin_urlname:'manual_add' %}">+ Tambah KRI Manual</a>{% endif %} <a class="button" style="padding:9px 14px;background:#285b6b;color:white" href="{% url cl.opts|admin_urlname:'kqr' %}">KRI Quality Review</a> <a class="button" style="padding:9px 14px;background:#285b6b;color:white" href="{% url cl.opts|admin_urlname:'workflow' %}">Workflow Verifikasi</a> <a class="button" style="padding:9px 14px;background:#176b51;color:white" href="{% url cl.opts|admin_urlname:'monitor' %}">KRI Realization &amp; Monitoring</a>
+  <a class="button" style="padding:9px 14px;background:#285b6b;color:white" href="{% url cl.opts|admin_urlname:'kri_ba_create' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}">Buat BA Kesepakatan</a>
+  <a class="button" style="padding:9px 14px;background:#285b6b;color:white" href="{% url cl.opts|admin_urlname:'kri_ba_list' %}">Daftar BA KRI</a>
+  <span class="meta">Buat BA untuk indikator terpilih; bukti pengesahan dicatat terpisah.</span>
+</div>
+{% regroup cl.result_list|dictsortreversed:"domain" by domain as domains %}
+{% for group in domains %}
+<h2>{% if group.grouper == 'TI' %}Information Technology (TI){% elif group.grouper == 'OT' %}Operational Technology (OT){% else %}BID/UB — KRI Operasional{% endif %} — {{ group.list|length }} indikator pada halaman ini</h2>
+<div class="sheet" tabindex="0" role="region" aria-label="Matriks KRI {{ group.grouper }}">
+<table><colgroup><col style="width:7%"><col style="width:7%"><col style="width:21%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:6%"><col style="width:8%"><col style="width:11%"><col style="width:11%"><col style="width:5%"></colgroup>
+<thead><tr><th>Kode / Status</th><th>Kategori</th><th>Key Risk Indicator</th><th class="green">Aman</th><th class="yellow">Hati-hati</th><th class="red">Bahaya</th><th>Frekuensi</th><th>PIC</th><th>Sumber data / Evidence</th><th>Catatan / Review MRK</th><th>Bobot (%)</th></tr></thead>
+<tbody>{% for r in group.list %}<tr><td><a href="{% url cl.opts|admin_urlname:'change' r.pk|admin_urlquote %}">{{ r.code }}</a><span class="meta"><a href="{% url cl.opts|admin_urlname:'kqr_detail' r.pk %}">Review KRI</a> · <a href="{% url cl.opts|admin_urlname:'lab' r.pk %}">AI &amp; Simulasi</a> · <a href="{% url cl.opts|admin_urlname:'workflow_detail' r.pk %}">Workflow</a> · <a href="{% url cl.opts|admin_urlname:'assistant' r.pk %}">Intelligent KRI Assistant</a>{% comment %}Revisi melalui detail KQR sesuai status workflow{% endcomment %}{% if r.source_notes.draft_revision %} · Rev. {{ r.source_notes.draft_revision }}{% endif %}</span><span class="meta">{% for link in r.ba_links %}<a href="{% url cl.opts|admin_urlname:'kri_ba_detail' link.agreement_id %}">{{ link.agreement.number }}</a> — {% if link.signed %}<strong style="color:#248044">Bukti BA tercatat</strong>{% else %}Menunggu bukti{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}Belum ada BA{% endfor %}</span><span class="meta">
+<strong>{{ r.get_status_display }}</strong>
+· Risiko #{{ r.risk.no_risiko }}
+· {{ r.risk.summary.tahun }}
+<br><strong>{{ r.proposer }}</strong>
+<br>Revisi {{ r.revision }}
+</span></td><td>{{ r.category }}</td><td>{{ r.indicator|linebreaksbr }}{% if r.source_notes.source_kind == "manual" or r.source_notes.draft_revision %}<span class="meta">Satuan: {{ r.source_notes.target_unit }}</span><span class="meta">Metode: {{ r.source_notes.measurement_method|linebreaksbr }}</span>{% endif %}{% comment %}PRISMA_KRI_BU_TARGET_V1{% endcomment %}{% if r.domain == "BU" %}{% if r.source_notes.target %}<span class="meta">Target: {{ r.source_notes.target }} {{ r.source_notes.target_unit }}</span>{% endif %}{% if r.source_notes.proposed_takeout %}<span class="meta">Usul takeout — review MRK</span>{% endif %}{% endif %}{% if r.source_notes.classification_note %}<span class="meta">{{ r.source_notes.classification_note }}</span>{% endif %}</td><td class="green">{{ r.green|linebreaksbr }}</td><td class="yellow">{{ r.yellow|linebreaksbr }}</td><td class="red">{{ r.red|linebreaksbr }}</td><td>{{ r.frequency }}</td><td>{{ r.pic|linebreaksbr }}</td><td>{{ r.evidence|linebreaksbr }}</td><td>{% if r.source_notes.notes %}{{ r.source_notes.notes|linebreaksbr }}<br>{% endif %}{% if r.review_notes %}<span class="review">Review: {{ r.review_notes|linebreaksbr }}</span>{% endif %}</td><td>{% if r.source_notes.weight_pct %}{{ r.source_notes.weight_pct|floatformat:2 }}{% if r.source_notes.weight_exact == "100/13" %}<span class="meta">100/13</span>{% endif %}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% empty %}<p>Tidak ada draft KRI sesuai filter.</p>{% endfor %}
+</div>
+{% endblock %}

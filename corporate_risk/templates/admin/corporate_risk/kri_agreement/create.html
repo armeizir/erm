@@ -1,0 +1,66 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.ba-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;max-width:1150px;margin-bottom:18px}
+.ba-fields label{display:block;font-weight:600;margin:0 0 4px}.ba-fields input:not([type=checkbox]),.ba-fields select{width:95%;max-width:360px}.ba-fields input[readonly]{opacity:.8}
+.ba-table{overflow:auto;max-height:65vh;border:1px solid var(--border-color);margin:12px 0}
+.ba-table th{position:sticky;top:0;background:var(--darkened-bg);z-index:1}.ba-table td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.ba-table input[type=text]{width:120px}.ba-table textarea{width:180px;min-height:54px}
+</style>
+{% endblock %}
+{% block content %}
+<p><a href="{{ ba_list }}">Daftar BA KRI</a> · <a href="../../">Kembali ke Matriks KRI</a></p>
+<p>Satu BA untuk satu risiko korporat dan satu BPO. Pilih satu atau lebih indikator di bawah. Satuan perlu dikonfirmasi; isikan metode pengukuran jika belum jelas pada nama indikator. Bobot mengikuti sumber.</p>
+{% if errors %}<ul class="errorlist">{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+<form method="post">{% csrf_token %}
+<h2>Identitas BA dan penandatangan</h2>
+{{ form.non_field_errors }}
+{% for warning in form.signer_warnings %}<p class="errornote">{{ warning }}</p>{% endfor %}
+<p>Nama diambil dari User aktif dan Riwayat Jabatan User. Pilih riwayat yang berlaku pada tanggal pembahasan. Jabatan ditampilkan otomatis. Direktur pembina dipilih dan dikonfirmasi sesuai kewenangan organisasi; sistem belum memverifikasi garis pembinaan.</p>
+<div class="ba-fields">
+{% for field in form %}
+{% if field.name != "confirm" %}
+<div>{{ field.label_tag }}{{ field }}{{ field.errors }}
+{% if "_position" in field.name %}<label for="{{ field.auto_id }}_role" style="margin-top:6px">Jabatan dari master</label><input id="{{ field.auto_id }}_role" readonly aria-readonly="true" placeholder="Otomatis terisi">{% endif %}
+</div>
+{% endif %}
+{% endfor %}
+</div>
+<script>
+(function(){
+  const day=document.getElementById("id_meeting_date");
+  const selects=Array.from(document.querySelectorAll('select[name$="_position"]'));
+  function update(){
+    selects.forEach(function(s){
+      Array.from(s.options).forEach(function(o){
+        if(!o.value)return;
+        const valid=!day.value || (o.dataset.start<=day.value && (!o.dataset.end || o.dataset.end>=day.value));
+        o.disabled=!valid;
+        // Preserve a previously selected invalid record for visible server error.
+        o.hidden=!valid && !o.selected;
+      });
+      const opt=s.options[s.selectedIndex];
+      document.getElementById(s.id+"_role").value=opt && opt.dataset.role || "";
+    });
+  }
+  day.addEventListener("change",update);
+  selects.forEach(s=>s.addEventListener("change",update));
+  update();
+})();
+</script>
+<h2>Indikator yang akan disepakati ({{ records|length }} tersedia)</h2>
+<p>Indikator usul takeout tidak dapat dimasukkan sampai review diselesaikan. Untuk mempersempit hasil, kembali ke matriks dan gunakan filter risiko/BPO.</p>
+<div class="ba-table"><table style="width:100%"><thead><tr><th>Pilih</th><th>Kode / Risiko / BPO</th><th>Indikator / Catatan review</th><th>Aman / Hati-hati / Bahaya</th><th>Bobot (%)</th><th>Satuan</th><th>Definisi/metode terverifikasi</th></tr></thead>
+<tbody>{% for x in records %}<tr>
+<td><input type="checkbox" name="ids" value="{{ x.r.pk }}" aria-label="Pilih {{ x.r.code }}" {% if x.selected %}checked{% endif %} {% if x.takeout or x.workflow_error %}disabled{% endif %}><input type="hidden" name="token_{{ x.r.pk }}" value="{{ x.token }}"></td>
+<td><strong>{{ x.r.code }}</strong><br>{{ x.r.risk.summary.tahun }} · Risiko #{{ x.r.risk.no_risiko }}<br>{{ x.r.risk.peristiwa_risiko }}<br>{{ x.r.proposer }}</td>
+<td>{{ x.r.indicator|linebreaksbr }}{% if x.workflow_error %}<p><strong style="color:#a33">{{ x.workflow_error }}</strong></p>{% endif %}{% if x.takeout %}<p><strong style="color:#a33">Usul takeout</strong></p>{% endif %}{% if x.r.review_notes %}<p><small>{{ x.r.review_notes|linebreaksbr }}</small></p>{% endif %}</td>
+<td><div style="background:#e3f3e5;color:#195d2b;padding:4px">{{ x.r.green }}</div><div style="background:#fff1bf;color:#725100;padding:4px">{{ x.r.yellow }}</div><div style="background:#fbe1e1;color:#942424;padding:4px">{{ x.r.red }}</div></td>
+<td>{{ x.weight|default_if_none:"—"|floatformat:2 }}</td>
+<td><input name="unit_{{ x.r.pk }}" maxlength="100" type="text" value="{{ x.unit }}" aria-label="Satuan {{ x.r.code }}" placeholder="%, MW, kejadian"></td>
+<td><textarea name="method_{{ x.r.pk }}" maxlength="1500" aria-label="Metode {{ x.r.code }}">{{ x.method }}</textarea></td>
+</tr>{% empty %}<tr><td colspan="7">Tidak ada indikator sesuai filter.</td></tr>{% endfor %}</tbody></table></div>
+<p>{{ form.confirm }} {{ form.confirm.label_tag }} {{ form.confirm.errors }}</p>
+<div class="submit-row"><input type="submit" value="Simpan BA — Word &amp; PDF" class="default" {% if not records %}disabled{% endif %}></div>
+</form>
+{% endblock %}

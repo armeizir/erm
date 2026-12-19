@@ -690,3 +690,38 @@ class MultiMetricAIInsightKorporat(models.Model):
 
     def __str__(self):
         return f"AI Insight - {self.multi_metric_result}"
+
+class CorporateKRIDraft(models.Model):
+    risk = models.ForeignKey("risk.ProfilRisikoKorporatItem", on_delete=models.PROTECT, related_name="draft_kri_register")
+    code = models.CharField(max_length=80)
+    domain = models.CharField(max_length=2, choices=[("TI", "TI"), ("OT", "OT"), ("BU", "BID/UB")])
+    category = models.CharField(max_length=100)
+    indicator = models.TextField()
+    green = models.TextField()
+    yellow = models.TextField()
+    red = models.TextField()
+    frequency = models.CharField(max_length=50)
+    pic = models.TextField()
+    evidence = models.TextField()
+    source_notes = models.JSONField(default=dict, blank=True)
+    review_notes = models.TextField(blank=True, default="")
+    source_sha256 = models.CharField(max_length=64)
+    source_file = models.CharField(max_length=255)
+    source_page = models.PositiveIntegerField(default=1)
+    revision = models.CharField(max_length=20, default="R1")
+    proposer = models.CharField(max_length=100, default="UB INFRA")
+    status = models.CharField(max_length=20, choices=[("draft", "Draft")], default="draft", editable=False)
+    class Meta:
+        verbose_name = "Draft KRI Korporat"
+        verbose_name_plural = "Draft KRI Korporat"
+        ordering = ("domain", "code")
+        constraints = [models.UniqueConstraint(fields=("risk", "code"), name="uniq_corp_kri_draft_code"), models.CheckConstraint(condition=models.Q(status="draft"), name="corp_kri_draft_only")]
+
+    def __str__(self):
+        return f"{self.code} — {self.category}"
+
+from .kri_agreement_models import KRIAgreement, KRIAgreementItem, KRIAgreementEvidence  # PRISMA_KRI_BA_V1
+
+from .kri_workflow_models import KRIReviewWorkflow, KRIReviewEvent  # PRISMA_KRI_WORKFLOW_V1
+
+from .kri_monitoring_models import KRIMonitorSetup, KRIRealization  # PRISMA_KRI_MONITORING_V1

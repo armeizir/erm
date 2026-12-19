@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.kri-lab{max-width:1250px}.kri-lab .panel{border:1px solid var(--hairline-color,#ddd);border-radius:8px;padding:18px;margin:18px 0}.kri-lab .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.kri-lab .tile{padding:14px;border:1px solid var(--hairline-color,#ddd);border-radius:6px}.kri-lab label{font-weight:600;display:block;margin-bottom:6px}.kri-lab input[type=text],.kri-lab select,.kri-lab textarea{width:100%;box-sizing:border-box}.kri-lab .green{background:#e2f2e5;color:#175b33}.kri-lab .yellow{background:#fff0be;color:#805500}.kri-lab .red{background:#f8dede;color:#922727}.kri-lab .scroll{overflow:auto}.kri-lab table{width:100%}.kri-lab button{cursor:pointer}.kri-lab .consent label{display:inline}.kri-lab .muted{color:var(--body-quiet-color)}.kri-lab .notice{border-left:4px solid #bc9130;padding:10px 12px}.kri-lab a.button{display:inline-block}
+</style>
+{% endblock %}
+{% block content %}
+<div class="kri-lab">
+<p><a href="{{ detail_url }}">Review KRI</a> · <a href="{{ quality_url }}">KRI Quality Review</a> · <a href="{{ back }}">Matriks KRI</a></p>
+<h2>{{ row.indicator }}</h2>
+<p>Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }} · {{ row.get_status_display }}</p>
+<div class="grid"><div class="tile green"><strong>AMAN · sumber</strong><h2 style="color:inherit">{{ row.green }}</h2></div><div class="tile yellow"><strong>HATI-HATI · sumber</strong><h2 style="color:inherit">{{ row.yellow }}</h2></div><div class="tile red"><strong>BAHAYA · sumber</strong><h2 style="color:inherit">{{ row.red }}</h2></div></div>
+<p>Pemeriksaan aturan: <strong>{{ quality.state }} · {{ quality.score }}%</strong>. <a href="{{ detail_url }}">Lihat arahan perbaikan.</a></p>
+<div class="panel" id="simulator">
+<h2>Simulator Threshold KRI</h2>
+<p>Uji ambang asli atau usulan alternatif, dengan satuan dan domain yang dikonfirmasi. Tidak ada perubahan pada Draft, BA, data aktual atau EWS.</p>
+<form method="post" action="#simulation-result" novalidate>{% csrf_token %}<input type="hidden" name="action" value="simulate">
+{{ form.non_field_errors }}
+<div class="grid">{% for field in form %}{% if field.name == "unit" or field.name == "mode" or field.name == "domain_min" or field.name == "domain_max" %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<p class="muted">{{ field.help_text }}</p>{% endif %}</div>{% endif %}{% endfor %}</div>
+<p class="muted">Satuan sumber: {{ unit_source }}. Untuk %, domain 0–100 hanyalah contoh awal; sesuaikan jika dapat melewati 100%. Gunakan bilangan bulat hanya bila memang diukur bulat.</p>
+<div class="grid"><div class="tile green">{{ form.green.label_tag }}{{ form.green }}{{ form.green.errors }}</div><div class="tile yellow">{{ form.yellow.label_tag }}{{ form.yellow }}{{ form.yellow.errors }}</div><div class="tile red">{{ form.red.label_tag }}{{ form.red }}{{ form.red.errors }}</div></div>
+<p>Contoh ambang numerik: ≥ 90%, 70–&lt;90%, &lt; 70%. Untuk nilai hari/kali/MW gunakan satuan yang konsisten.</p>
+{{ form.samples.label_tag }}{{ form.samples }}{{ form.samples.errors }}<p class="muted">{{ form.samples.help_text }}</p>
+<p><button class="button default" type="submit">Jalankan Simulasi</button> <a href="?">Reset ke ambang sumber</a></p>
+</form>
+<div id="simulation-result">
+{% if result %}
+<h3>Hasil pemeriksaan seluruh domain yang dipilih</h3>
+{% if result.valid %}<p><strong style="color:#248044">Tidak ada celah atau tumpang tindih dalam domain uji; tiga warna terjangkau.</strong></p>{% else %}<p class="notice"><strong>Perlu perbaikan.</strong> {% if result.errors %}Terdapat celah/tumpang tindih. {% endif %}{% if result.missing %}Warna tanpa klasifikasi unik: {{ result.missing|join:", " }}.{% endif %}</p>{% endif %}
+<p>Ini adalah validasi matematis ambang, bukan verifikasi substansi atau RAS.</p>
+{% if result.errors %}<table><thead><tr><th>Nilai contoh masalah</th><th>Hasil</th><th>Ambang yang cocok</th></tr></thead><tbody>{% for r in result.errors %}<tr><td>{{ r.value }}</td><td>{{ r.status }}</td><td>{{ r.hits|default:"Tidak ada" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+<details><summary>Seluruh titik uji batas</summary><table><thead><tr><th>Nilai</th><th>Hasil</th></tr></thead><tbody>{% for r in result.witnesses %}<tr><td>{{ r.value }}</td><td>{{ r.status }}</td></tr>{% endfor %}</tbody></table></details>
+<h3>Hasil nilai uji / data historis yang ditempel</h3>
+<div class="grid">{% for label,count in result.counts.items %}<div class="tile"><strong>{{ count }}</strong><div>{{ label }}</div></div>{% endfor %}</div>
+<table><thead><tr><th>Periode / label</th><th>Nilai</th><th>Status simulasi</th><th>Contoh respons (tidak dijalankan)</th></tr></thead><tbody>{% for r in result.rows %}<tr><td>{{ r.label }}</td><td>{{ r.value }}</td><td class="{% if r.status == 'Aman' %}green{% elif r.status == 'Hati-hati' %}yellow{% elif r.status == 'Bahaya' %}red{% endif %}">{{ r.status }}{% if r.status == "Tumpang tindih" %} — {{ r.hits }}{% endif %}</td><td>{% if r.status == "Aman" %}Monitoring rutin{% elif r.status == "Hati-hati" %}Evaluasi dan tindakan preventif{% elif r.status == "Bahaya" %}Evaluasi eskalasi ke Risk Owner / MRK{% else %}Validasi nilai atau ambang; jangan tetapkan status EWS{% endif %}</td></tr>{% empty %}<tr><td colspan="4">Belum memasukkan nilai uji.</td></tr>{% endfor %}</tbody></table>
+{% endif %}</div></div>
+<div class="panel" id="ai-review">
+<h2>AI KRI Reviewer</h2>
+<p>Analisis opsional menggunakan konfigurasi Gemini PRISMA. Hasil adalah rekomendasi tidak tersimpan; bukan persetujuan. Bukti ketersediaan data, penyebab risiko, RAS, dan tindakan resmi tidak diverifikasi oleh AI.</p>
+{% if ai_allowed %}
+<form method="post" action="#ai-review">{% csrf_token %}<input type="hidden" name="action" value="ai"><input type="hidden" name="token" value="{{ review_token }}">
+<details><summary>Data yang akan dikirim ke layanan Gemini</summary><dl>{% for k,v in ai_payload.items %}<dt><strong>{{ k }}</strong></dt><dd>{{ v }}</dd>{% endfor %}</dl></details>
+<p class="consent"><input type="checkbox" required id="consent" name="consent" value="yes"> <label for="consent">Saya telah meninjau data di atas dan memiliki izin perusahaan untuk mengirimkannya ke layanan AI eksternal. Tidak ada informasi rahasia yang boleh dikirim.</label></p>
+<p><button type="submit" class="button default">Analisis KRI dengan AI</button></p>
+</form>
+{% else %}<p>Analisis AI eksternal saat ini hanya dapat dijalankan superuser.</p>{% endif %}
+{% if ai_error %}<p class="notice">{{ ai_error }}</p>{% endif %}
+{% if review %}
+<h3>Usulan penilaian AI · {{ reviewed_at|date:"d/m/Y H:i" }}</h3>
+<div class="grid"><div class="tile"><strong style="font-size:26px">{{ review.score|floatformat:1 }}/100</strong><div>Poin usulan AI</div></div><div class="tile"><strong style="font-size:26px">{{ review.coverage }}%</strong><div>Bobot kriteria dinilai oleh AI</div></div></div>
+<p>Kriteria tanpa bukti diberi nol poin sebagai belum diketahui, bukan kegagalan. Poin ini tidak sebanding dengan persentase kelengkapan KQR, dan tidak digunakan untuk pengesahan KRI.</p>
+<div class="scroll"><table><thead><tr><th>Kriteria</th><th>Bobot</th><th>Penilaian</th><th>Poin</th><th>Alasan</th><th>Arahan AI</th></tr></thead><tbody>{% for r in review.rows %}<tr><td>{{ r.label }}</td><td>{{ r.weight }}%</td><td>{{ r.grade }}</td><td>{{ r.point|floatformat:1 }}</td><td>{{ r.reason }}</td><td>{{ r.advice }}</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+</div>
+</div>
+{% endblock %}

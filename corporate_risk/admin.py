@@ -3562,3 +3562,119 @@ try:
     risk_admin_site.register(MultiMetricAIInsightKorporat, MultiMetricAIInsightKorporatAdmin)
 except Exception:
     pass
+
+from .models import CorporateKRIDraft
+
+@admin.register(CorporateKRIDraft, site=risk_admin_site)
+class CorporateKRIDraftAdmin(admin.ModelAdmin):
+    change_list_template = "admin/corporate_risk/corporatekridraft/matrix.html"
+    ordering = ("-domain", "code")
+    list_per_page = 200
+    list_select_related = ("risk__summary",)
+    list_display = ("code", "domain", "category", "frequency", "pic", "status", "review_notes")
+    list_filter = ("domain", "proposer", "risk", "frequency", "risk__summary__tahun")
+    search_fields = ("code", "indicator", "pic")
+    readonly_fields = tuple(f.name for f in CorporateKRIDraft._meta.fields)
+    # PRISMA_KRI_EXPORT_V1
+    def changelist_view(self, request, extra_context=None):
+        from django.contrib.admin.options import IncorrectLookupParameters
+        from django.core.exceptions import PermissionDenied
+        from django.http import HttpResponse, HttpResponseBadRequest
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        mode = request.GET.get("kri_export")
+        params = request.GET.copy()
+        for key in ("kri_export", "p", "all"):
+            params.pop(key, None)
+        if mode is None:
+            context = dict(extra_context or {})
+            for kind in ("print", "pdf", "excel"):
+                query = params.copy()
+                query["kri_export"] = kind
+                context["kri_export_" + kind] = "?" + query.urlencode()
+            return super().changelist_view(request, extra_context=context)
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        if request.method != "GET" or mode not in ("print", "pdf", "excel"):
+            return HttpResponseBadRequest("Permintaan ekspor KRI tidak valid.")
+        original = request.GET
+        try:
+            request.GET = params
+            cl = self.get_changelist_instance(request)
+            rows = list(cl.queryset.select_related("risk__summary")[:2001])
+        except IncorrectLookupParameters:
+            return HttpResponseBadRequest("Filter KRI tidak valid. Kembali ke matriks.")
+        finally:
+            request.GET = original
+        if len(rows) > 2000:
+            return HttpResponseBadRequest("Batasi filter hingga maksimum 2.000 indikator.")
+        from . import kri_export
+        now = datetime.now(ZoneInfo("Asia/Jakarta"))
+        stamp = now.strftime("%d/%m/%Y %H:%M")
+        filename = "PRISMA_KRI_Draft_" + now.strftime("%Y%m%d")
+        if mode == "excel":
+            response = HttpResponse(kri_export.excel(rows, stamp), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            response["Content-Disposition"] = f'attachment; filename="{filename}.xlsx"'
+        else:
+            response = HttpResponse(kri_export.pdf(rows, stamp), content_type="application/pdf")
+            disposition = "inline" if mode == "print" else "attachment"
+            response["Content-Disposition"] = f'{disposition}; filename="{filename}.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    # PRISMA_KRI_BA_V1
+    def get_urls(self):
+        from django.urls import path
+        from . import kri_agreement_views as ba
+        from . import kri_manual
+        from . import kri_kqr_views as kqr
+        from . import kri_lab_views as lab
+        from . import kri_workflow_views as wf
+        from . import kri_monitoring_views as mon
+        from . import kri_ews_views as kew
+        from . import kri_assistant_views as assistant
+
+        prefix = "corporate_risk_corporatekridraft_kri_ba_"
+        protect = self.admin_site.admin_view
+        return [
+            path("manual/add/", protect(lambda request: kri_manual.create(self, request)), name="corporate_risk_corporatekridraft_manual_add"),
+            path("quality/", protect(lambda request: kqr.dashboard(self, request)), name="corporate_risk_corporatekridraft_kqr"),
+            path("quality/<int:pk>/", protect(lambda request, pk: kqr.detail(self, request, pk)), name="corporate_risk_corporatekridraft_kqr_detail"),
+            path("quality/<int:pk>/lab/", protect(lambda request, pk: lab.lab(self, request, pk)), name="corporate_risk_corporatekridraft_lab"),
+            path("workflow/", protect(lambda request: wf.queue(self, request)), name="corporate_risk_corporatekridraft_workflow"),
+            path("workflow/<int:pk>/", protect(lambda request, pk: wf.detail(self, request, pk)), name="corporate_risk_corporatekridraft_workflow_detail"),
+            path("monitor/", protect(lambda request: mon.dashboard(self, request)), name="corporate_risk_corporatekridraft_monitor"),
+            path("monitor/<int:pk>/", protect(lambda request, pk: mon.detail(self, request, pk)), name="corporate_risk_corporatekridraft_monitor_detail"),
+            path("monitor/<int:pk>/ews/", protect(lambda request, pk: kew.detail(self, request, pk)), name="corporate_risk_corporatekridraft_kri_ews"),
+            path("monitor/<int:pk>/evidence/<int:real_id>/", protect(lambda request, pk, real_id: mon.evidence(self, request, pk, real_id)), name="corporate_risk_corporatekridraft_monitor_evidence"),
+            path("quality/<int:pk>/assistant/", protect(lambda request, pk: assistant.assistant(self, request, pk)), name="corporate_risk_corporatekridraft_assistant"),
+            path("draft/<int:pk>/revise/", protect(lambda request, pk: kqr.edit(self, request, pk)), name="corporate_risk_corporatekridraft_edit_draft"),
+            path("ba/", protect(lambda request: ba.listing(self, request)), name=prefix+"list"),
+            path("ba/create/", protect(lambda request: ba.create(self, request)), name=prefix+"create"),
+            path("ba/<int:pk>/", protect(lambda request, pk: ba.detail(self, request, pk)), name=prefix+"detail"),
+            path("ba/<int:pk>/document/", protect(lambda request, pk: ba.download(self, request, pk, "document")), name=prefix+"document"),
+            path("ba/<int:pk>/pdf/", protect(lambda request, pk: ba.unsigned_pdf(self, request, pk)), name=prefix+"unsigned_pdf"),
+            path("ba/<int:pk>/evidence/", protect(lambda request, pk: ba.download(self, request, pk, "evidence")), name=prefix+"evidence"),
+        ] + super().get_urls()
+
+    def get_queryset(self, request):
+        from django.db.models import Exists, OuterRef, Prefetch
+        from .kri_agreement_models import KRIAgreementItem, KRIAgreementEvidence
+        links = KRIAgreementItem.objects.select_related("agreement").defer(
+            "agreement__document", "agreement__snapshot").annotate(
+            signed=Exists(KRIAgreementEvidence.objects.filter(agreement_id=OuterRef("agreement_id"))))
+        return super().get_queryset(request).prefetch_related(
+            Prefetch("agreement_items", queryset=links, to_attr="ba_links"))
+
+    def has_module_permission(self, request):
+        return request.user.is_active and request.user.is_superuser
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_active and request.user.is_superuser
+    def has_add_permission(self, request):
+        return False
+    def has_change_permission(self, request, obj=None):
+        return False
+    def has_delete_permission(self, request, obj=None):
+        return False

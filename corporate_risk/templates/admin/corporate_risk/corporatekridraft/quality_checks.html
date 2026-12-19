@@ -1,0 +1,7 @@
+<div style="border:1px solid var(--hairline-color,#ddd);padding:15px;margin:15px 0;border-radius:6px">
+<h2>Hasil pemeriksaan PRISMA — {{ quality.state }}</h2>
+<p><strong>{{ quality.score }}%</strong> kelengkapan aturan ({{ quality.passed }}/{{ quality.total }} pemeriksaan lolos). Bukan persetujuan MRK atau penilaian risiko.</p>
+<p style="color:var(--body-quiet-color)">Arahan spesifik menggunakan pola lokal Intelligent KRI Assistant. Usulan memerlukan konfirmasi BPO/MRK; tidak ada nilai yang disimpan otomatis.</p>
+<table style="width:100%"><thead><tr><th>Pemeriksaan</th><th>Status</th><th>Arahan PRISMA</th></tr></thead><tbody>
+{% for c in quality.checks %}<tr><td>{{ c.label }}</td><td>{% if c.state == "pass" %}<strong style="color:#248044">Lolos</strong>{% elif c.state == "block" %}<strong style="color:#ba3434">Lengkapi</strong>{% else %}<strong style="color:#a47708">Review</strong>{% endif %}</td><td style="white-space:normal;line-height:1.5">{{ c.hint }}</td></tr>{% endfor %}
+</tbody></table></div>

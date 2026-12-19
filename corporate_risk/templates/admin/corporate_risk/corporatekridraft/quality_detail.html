@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ quality_url }}">KRI Quality Review</a> · <a href="{{ back }}">Matriks KRI</a></p>
+<h2>{{ row.indicator }}</h2>
+<p>Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }} · Revisi draft {{ row.source_notes.draft_revision|default:"0" }}</p>
+{% if locked %}<p><strong>KRI terikat BA; revisi dikunci.</strong> Hasil review hanya untuk informasi.</p>{% elif can_edit %}<p><a class="button" href="{{ edit_url }}">Edit / Revisi Draft</a></p>{% endif %}
+<p>Status workflow: <strong>{{ workflow_status }}</strong> · <a class="button" href="{{ workflow_detail_url }}">Workflow Verifikasi</a></p>
+<p><a class="button" href="{{ lab_url }}">AI KRI Reviewer &amp; Simulator Threshold</a></p>
+<p><a class="button" href="{{ assistant_url }}">PRISMA Intelligent KRI Assistant</a></p>
+{% include "admin/corporate_risk/corporatekridraft/quality_checks.html" %}
+<h2>Riwayat perubahan</h2>
+{% for h in history %}<details style="margin:12px 0;border:1px solid var(--hairline-color);padding:10px"><summary>Revisi {{ h.revision }} · {{ h.actor }} · {{ h.at }}</summary><p>{{ h.reason }}</p>
+<table style="width:100%"><thead><tr><th>Field</th><th>Sebelum</th><th>Sesudah</th></tr></thead><tbody>{% for c in h.changes %}<tr><td>{{ c.field }}</td><td>{{ c.before|default_if_none:"—"|linebreaksbr }}</td><td>{{ c.after|default_if_none:"—"|linebreaksbr }}</td></tr>{% endfor %}</tbody></table></details>{% empty %}<p>Belum ada revisi melalui editor draft.</p>{% endfor %}
+{% endblock %}

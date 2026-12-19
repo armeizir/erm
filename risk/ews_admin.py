@@ -34,10 +34,26 @@ class EWSRuleAdmin(admin.ModelAdmin):
     list_filter=('active','last_level','source','unit')
     search_fields=('name','risk__peristiwa_risiko','unit__name','pic__username','pic__email')
     readonly_fields=('last_level','last_detail','checked_at')
+    @admin.display(description='Ambang BA (eksak)')
+    def threshold_ba(self,obj):
+        return ' | '.join(obj.kri_setup.config['rules']) if obj.kri_setup_id else '—'
+    def get_readonly_fields(self,request,obj=None):
+        fields=super().get_readonly_fields(request,obj)
+        return (*fields,'threshold_ba') if obj and obj.kri_setup_id else fields
+    def get_fields(self,request,obj=None):
+        fields=super().get_fields(request,obj)
+        return [x for x in fields if x not in ('warning','critical','direction')] if obj and obj.kri_setup_id else fields
     actions=('evaluate_selected',)
     def has_module_permission(self,request): return request.user.is_active and request.user.is_superuser
     def has_view_permission(self,request,obj=None): return self.has_module_permission(request)
-    def has_change_permission(self,request,obj=None): return self.has_module_permission(request)
+    def has_change_permission(self,request,obj=None):
+        return self.has_module_permission(request) and not (obj and (obj.kri_setup_id or obj.source=='kri_realization'))
+    def get_inline_instances(self,request,obj=None):
+        if obj and (obj.kri_setup_id or obj.source=='kri_realization'):return []
+        return super().get_inline_instances(request,obj)
+    def formfield_for_choice_field(self,db_field,request,**kwargs):
+        if db_field.name=='source':kwargs['choices']=[x for x in db_field.choices if x[0]!='kri_realization']
+        return super().formfield_for_choice_field(db_field,request,**kwargs)
     def has_add_permission(self,request): return self.has_module_permission(request)
     def has_delete_permission(self,request,obj=None): return False
     @admin.action(description='Evaluasi aturan terpilih (tanpa kirim email)')
@@ -50,13 +66,17 @@ class OverdueFilter(admin.SimpleListFilter):
     title='Tenggat tindak lanjut'; parameter_name='overdue'
     def lookups(self,request,model_admin): return [('yes','Terlambat'),('no','Belum terlambat')]
     def queryset(self,request,queryset):
-        overdue=Q(state='sent',due_date__lt=timezone.localdate()) & ~Q(followup_state='closed')
+        overdue=(Q(state='sent')|Q(state='approved',rule__source='kri_realization')) & Q(due_date__lt=timezone.localdate()) & ~Q(followup_state='closed')
         if self.value()=='yes': return queryset.filter(overdue)
         if self.value()=='no': return queryset.exclude(overdue)
         return queryset
 
 class EWSAlertAdmin(admin.ModelAdmin):
-    list_display=('id','rule','level','state','pairing','created_at','due_date','followup_state','review_link')
+    list_display=('id','rule','level','status_label','pairing','created_at','due_date','followup_state','review_link')
+    @admin.display(description='Status review/pengiriman',ordering='state')
+    def status_label(self,obj):
+        if obj.rule.source=='kri_realization' and obj.state=='approved':return 'Disetujui — tindak lanjut internal'
+        return obj.get_state_display()
     list_filter=('level','state','followup_state','rule__unit',OverdueFilter)
     search_fields=('rule__name',)
     actions=None
@@ -96,12 +116,12 @@ class EWSAlertAdmin(admin.ModelAdmin):
                     try: review_alert(alert.pk,request.user,action,review.cleaned_data['note'],review.cleaned_data['fingerprint'])
                     except EWSError as exc: review.add_error(None,str(exc))
                     else:
-                        self.message_user(request,'Review dicatat. Email hanya diproses jadwal setelah persetujuan.')
+                        self.message_user(request,'Review dicatat. Tindak lanjut internal tersedia; email KRI terkunci.' if alert.rule.source=='kri_realization' else 'Review dicatat. Email hanya diproses jadwal setelah persetujuan.')
                         return redirect(request.path)
         context=dict(self.admin_site.each_context(request),title='Review EWS dan Tindak Lanjut',opts=self.model._meta,
             original=alert,alert=alert,snapshot=alert.snapshot,review_form=review,followup_form=followup,
-            may_review=can_review(request.user,alert),may_followup=alert.state=='sent' and request.user.has_perm('risk.change_ewsalert') and (can_review(request.user,alert) or request.user.pk==alert.snapshot.get('pic_id')),
-            events=alert.events.select_related('actor').order_by('created_at','pk'))
+            may_review=can_review(request.user,alert),may_followup=(alert.state=='sent' or (alert.rule.source=='kri_realization' and alert.state=='approved' and alert.due_date)) and request.user.has_perm('risk.change_ewsalert') and (can_review(request.user,alert) or request.user.pk==alert.snapshot.get('pic_id')),
+            kri_delivery_locked=alert.rule.source=='kri_realization',events=alert.events.select_related('actor').order_by('created_at','pk'))
         return TemplateResponse(request,'admin/risk/ewsalert/review.html',context)
 
 class EWSEventAdmin(admin.ModelAdmin):

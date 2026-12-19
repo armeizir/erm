@@ -1,0 +1,11 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+{% if matrix_allowed %}<p><a href="{{ matrix_url }}">Matriks Draft KRI</a></p>{% endif %}
+<p><a class="button" href="{{ monitor_url }}">KRI Realization &amp; Monitoring</a></p>
+<p>Daftar KRI sesuai kewenangan unit. Status review terpisah dari status operasional Draft. Belum mengaktifkan RAS/EWS.</p>
+<form method="get"><input type="search" name="q" value="{{ q }}" placeholder="Cari kode, indikator, BPO"><button class="button">Cari</button></form>
+<table style="width:100%;margin:16px 0"><thead><tr><th>Kode</th><th>Risiko</th><th>BPO</th><th>Indikator</th><th>Status verifikasi</th></tr></thead><tbody>
+{% for x in rows %}<tr><td><a href="{{ x.url }}">{{ x.row.code }}</a></td><td>#{{ x.row.risk.no_risiko }}</td><td>{{ x.row.proposer }}</td><td>{{ x.row.indicator|truncatechars:170 }}</td><td>{{ x.state }}</td></tr>{% empty %}<tr><td colspan="5">Tidak ada KRI dalam lingkup akses.</td></tr>{% endfor %}
+</tbody></table>
+<p>{% if page.has_previous %}<a href="?q={{ q|urlencode }}&page={{ page.previous_page_number }}">Sebelumnya</a> · {% endif %}Halaman {{ page.number }} dari {{ page.paginator.num_pages }}{% if page.has_next %} · <a href="?q={{ q|urlencode }}&page={{ page.next_page_number }}">Berikutnya</a>{% endif %}</p>
+{% endblock %}

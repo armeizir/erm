@@ -29,6 +29,11 @@ def classify(value, warning, critical, direction):
     return 'critical' if value <= critical else 'watch' if value <= warning else 'normal'
 
 def source_data(rule, today):
+    if rule.source == 'kri_realization':
+        from corporate_risk.kri_ews import source_data as kri_source
+        return kri_source(rule,today)
+    if rule.kri_setup_id:
+        return dict(value=None,date=None,source_model='',source_id=None,detail='Sumber aturan terikat KRI tidak valid.',period='')
     if rule.source in {'fx_deviation','fx_impact'}:
         from .ews_fx_services import fx_source_data
         return fx_source_data(rule,today)
@@ -87,7 +92,7 @@ def source_data(rule, today):
 def snapshot_for(rule, include_ai=True):
     data = source_data(rule,timezone.localdate())
     pairing = pairing_for(rule)
-    level = 'insufficient' if data['value'] is None else classify(Decimal(data['value']),rule.warning,rule.critical,rule.direction)
+    level = 'insufficient' if data['value'] is None else (data['level'] if rule.source == 'kri_realization' else classify(Decimal(data['value']),rule.warning,rule.critical,rule.direction))
     snapshot = dict(rule=rule.name,risk_id=rule.risk_id,risk=str(rule.risk),unit_id=rule.unit_id,unit=str(rule.unit),
         metric_id=rule.metric_id,source=rule.source,scenario=rule.scenario,confidence=rule.confidence,
         direction=rule.direction,warning=str(rule.warning),critical=str(rule.critical),value_unit=rule.value_unit,
@@ -101,11 +106,11 @@ def snapshot_for(rule, include_ai=True):
         f'Unit: {rule.unit}',f'Aturan: {rule.name}',f'Sumber: {rule.get_source_display()}',
         f"Nilai: {data['value'] if data['value'] is not None else 'Belum memadai'} {rule.value_unit}",
         f"Tanggal data: {data['date'] or '-'}",f"Periode/horizon: {data['period'] or '-'}",
-        f'Waspada: {rule.warning}; Kritis: {rule.critical}; arah: {rule.get_direction_display()}',
+        ('Ambang BA — Aman: {}; Hati-Hati: {}; Bahaya: {}'.format(*data.get('thresholds',['—','—','—'])) if rule.source == 'kri_realization' else f'Waspada: {rule.warning}; Kritis: {rule.critical}; arah: {rule.get_direction_display()}'),
         f"Catatan data: {data['detail'] or '-'}",'','Tindak lanjut yang diminta:',rule.recommendation,
-        f'Target tindak lanjut: {rule.due_days} hari kalender sejak email terkirim.',
+        (f'Target tindak lanjut: {rule.due_days} hari kalender sejak persetujuan pairing.' if rule.source=='kri_realization' else f'Target tindak lanjut: {rule.due_days} hari kalender sejak email terkirim.'),
         'Catat tindak lanjut dan tautan eviden melalui menu EWS PRISMA.',
-        'Peringatan dikirim setelah ditinjau dan disetujui Pairing Officer.'])
+        ('EWS KRI: tindak lanjut internal setelah persetujuan Pairing Officer; email terkunci.' if rule.source=='kri_realization' else 'Peringatan dikirim setelah ditinjau dan disetujui Pairing Officer.')])
     if rule.source in {'fx_deviation','fx_impact'}:
         from .ews_fx_services import add_fx_body, add_saved_ai
         snapshot = add_fx_body(rule,snapshot)
@@ -120,17 +125,19 @@ def evaluate_rule(rule_id):
     with transaction.atomic():
         rule = EWSRule.objects.select_for_update().select_related('risk','metric','unit','pic').get(pk=rule_id)
         if not rule.active:
-            for alert in EWSAlert.objects.filter(rule=rule,state__in=['pending','revision','approved']):
+            pending_states=['pending','revision'] if rule.source=='kri_realization' else ['pending','revision','approved']
+            for alert in EWSAlert.objects.filter(rule=rule,state__in=pending_states):
                 alert.state='superseded'; alert.save(update_fields=['state','updated_at'])
                 EWSEvent.objects.create(alert=alert,action='disabled',detail='Aturan dinonaktifkan.')
             return None
         snapshot = snapshot_for(rule); key = digest(snapshot)
-        for alert in EWSAlert.objects.filter(rule=rule,state__in=['pending','revision','approved']).exclude(fingerprint=key):
+        pending_states=['pending','revision'] if rule.source=='kri_realization' else ['pending','revision','approved']
+        for alert in EWSAlert.objects.filter(rule=rule,state__in=pending_states).exclude(fingerprint=key):
             alert.state='superseded'; alert.save(update_fields=['state','updated_at'])
             EWSEvent.objects.create(alert=alert,action='superseded',detail='Data, konfigurasi, atau penugasan berubah.')
         EWSRule.objects.filter(pk=rule.pk).update(last_level=snapshot['level'],
             last_detail=snapshot['source_data']['detail'][:250],checked_at=timezone.now())
-        if snapshot['level']=='normal': return None
+        if snapshot['level']=='normal' or (rule.source == 'kri_realization' and snapshot['level']=='insufficient'): return None
         alert,created = EWSAlert.objects.get_or_create(rule=rule,fingerprint=key,defaults={
             'level':snapshot['level'],'snapshot':snapshot,'pairing_id':snapshot['pairing_id']})
         if created: EWSEvent.objects.create(alert=alert,action='detected',detail='Menunggu pairing; belum ada email ke PIC.')
@@ -159,7 +166,9 @@ def review_alert(alert_id,user,action,note='',expected_fingerprint=None):
             except ValidationError: raise EWSError('Email PIC belum valid.') from None
         alert.state={'approve':'approved','revision':'revision','reject':'rejected','resubmit':'pending'}[action]
         alert.review_note=note.strip(); alert.reviewed_by=user; alert.reviewed_at=timezone.now()
-        alert.save(update_fields=['state','review_note','reviewed_by','reviewed_at','updated_at'])
+        if rule.source=='kri_realization' and action=='approve':
+            alert.due_date=timezone.localdate()+timedelta(days=alert.snapshot['due_days'])
+        alert.save(update_fields=['state','review_note','reviewed_by','reviewed_at','updated_at','due_date'])
         EWSEvent.objects.create(alert=alert,actor=user,action=action,detail=note.strip())
         return alert
 
@@ -186,6 +195,8 @@ def send_approved(alert_id):
         rule=EWSRule.objects.select_for_update().get(pk=rule_id)
         alert=EWSAlert.objects.select_for_update().get(pk=alert_id); alert.rule=rule
         if alert.state!='approved': return False
+        if rule.source == 'kri_realization' or rule.kri_setup_id:
+            return False  # KRI delivery intentionally locked pending separate production authorization.
         if not rule.active or digest(snapshot_for(rule))!=alert.fingerprint or not alert.reviewed_by_id or not can_review(alert.reviewed_by,alert):
             alert.state='superseded'; alert.save(update_fields=['state','updated_at'])
             EWSEvent.objects.create(alert=alert,action='send_blocked',detail='Persetujuan atau data tidak lagi sesuai.')
@@ -220,12 +231,21 @@ def update_followup(alert_id,user,text,evidence,state):
         reviewer=can_review(user,alert)
         is_pic=user.is_active and user.pk==alert.snapshot.get('pic_id')
         if not user.has_perm('risk.change_ewsalert') or not (reviewer or is_pic): raise PermissionDenied
-        if alert.state!='sent': raise EWSError('Tindak lanjut hanya untuk peringatan terkirim.')
+        if alert.state!='sent' and not (alert.rule.source=='kri_realization' and alert.state=='approved' and alert.due_date): raise EWSError('Tindak lanjut hanya untuk peringatan terkirim atau EWS KRI disetujui.')
         if alert.followup_state=='closed': raise EWSError('Tindak lanjut sudah ditutup pairing.')
         if state not in {'working','submitted','closed'} or (state=='closed' and not reviewer): raise PermissionDenied
         if not text.strip(): raise EWSError('Catatan tindak lanjut wajib diisi.')
         if evidence and not evidence.startswith('https://'): raise EWSError('Tautan eviden harus HTTPS.')
         alert.followup=text.strip(); alert.evidence_url=evidence; alert.followup_state=state
-        alert.full_clean(); alert.save(update_fields=['followup','evidence_url','followup_state','updated_at'])
+        # KRI internal tidak memerlukan timestamp pengiriman email.
+        internal_kri = (
+            alert.rule.source == 'kri_realization'
+            and alert.state == 'approved'
+            and alert.sent_at is None
+        )
+        alert.full_clean(
+            exclude=['sent_at'] if internal_kri else None
+        )
+        alert.save(update_fields=['followup','evidence_url','followup_state','updated_at'])
         EWSEvent.objects.create(alert=alert,actor=user,action='followup_'+state,
             detail=json.dumps({'note':text.strip(),'evidence':evidence},ensure_ascii=False))

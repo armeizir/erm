@@ -1,0 +1,31 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ ba_list }}">Daftar BA KRI</a></p>
+<div style="max-width:1100px">
+<h2>{{ a.snapshot.year }} · Risiko #{{ a.snapshot.risk_no }} — {{ a.snapshot.risk_title }}</h2>
+<p><strong>{{ a.proposer }}</strong> · {{ a.meeting_date|date:"d/m/Y" }} · {{ a.snapshot.rows|length }} indikator</p>
+<p>Status: {% if ev %}<strong style="color:#248044">Bukti ditandatangani tercatat</strong>{% else %}<strong>Menunggu bukti penandatanganan</strong>{% endif %}</p>
+<p>{% if ev %}<a class="button" href="{{ pdf_url }}" target="_blank" rel="noopener">Preview BA PDF ditandatangani</a> <a class="button" href="{{ doc_url }}">Download Word arsip</a>{% else %}<a class="button" href="{{ draft_pdf_url }}" target="_blank" rel="noopener">Preview BA PDF (siap tanda tangan)</a> <a class="button" href="{{ doc_url }}?layout=matrix">Download BA Word</a>{% endif %}</p>
+<h2>Penandatangan</h2>
+{% if not a.bpo_user_id %}<p>BA historis: identitas disimpan sebagai snapshot; tidak dihubungkan otomatis dengan User.</p>{% else %}<p>Identitas terhubung dengan master User; nama dan jabatan di bawah adalah snapshot saat BA dibuat.</p>{% endif %}
+<table><thead><tr><th>Peran</th><th>Jabatan</th><th>Nama</th></tr></thead><tbody>
+{% for k,v in a.snapshot.signatories.items %}<tr><td>{% if k == "bpo" %}BPO{% elif k == "mrk" %}MRK{% elif k == "dir_bpo" %}Direktur Pembina BPO{% else %}Direktur Pembina MRK{% endif %}</td><td>{{ v.role }}</td><td>{{ v.name }}</td></tr>{% endfor %}</tbody></table>
+<h2>Rincian KRI yang disepakati</h2>
+<div style="overflow:auto"><table><thead><tr><th>Kode</th><th>Indikator</th><th>Satuan</th><th>Aman</th><th>Hati-hati</th><th>Bahaya</th><th>Bobot (%)</th><th>Frekuensi</th><th>PIC</th></tr></thead>
+<tbody>{% for r in a.snapshot.rows %}<tr><td>{{ r.code }}</td><td>{{ r.indicator|linebreaksbr }}</td><td>{{ r.unit }}</td><td>{{ r.green }}</td><td>{{ r.yellow }}</td><td>{{ r.red }}</td><td>{{ r.weight_pct|default_if_none:"—"|floatformat:2 }}</td><td>{{ r.frequency }}</td><td>{{ r.pic }}</td></tr>{% endfor %}</tbody></table></div>
+<h2>Arsip pengesahan</h2>
+{% if ev %}
+<p>Dicatat oleh {{ ev.recorded_by }} pada {{ ev.recorded_at|date:"d/m/Y H:i" }}.</p><p>SHA-256 PDF: <code style="overflow-wrap:anywhere">{{ ev.sha256 }}</code></p>
+<p>Bukti tidak dapat ditimpa melalui menu ini.</p>
+{% else %}
+<p>Buka preview PDF untuk memeriksa naskah sebelum mencetak atau menandatangani melalui mekanisme resmi perusahaan. Untuk BA yang belum memiliki bukti tanda tangan, format matriks dapat disusun ulang dari snapshot tersimpan tanpa mengubah data atau arsip Word asli. Jika naskah lama sudah ditandatangani di luar PRISMA, unggah bukti tersebut; jangan menggantinya dengan naskah baru. Setelah empat pihak menandatangani dokumen, unggah PDF hasil pengesahan (maksimum 10 MB).</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<div class="submit-row"><input type="submit" value="Catat Bukti Penandatanganan" class="default"></div></form>
+{% endif %}
+<p>PRISMA mencatat bukti; tidak memverifikasi tanda tangan elektronik, tidak menetapkan KRI aktif dan tidak mengaktifkan EWS/RAS.</p>
+<h2>Audit arsip</h2>
+<p><a href="{{ doc_url }}">Unduh Word asli yang diarsipkan</a></p>
+<p>Dibuat oleh {{ a.created_by }} · {{ a.created_at|date:"d/m/Y H:i" }}</p>
+<p>SHA-256 Word: <code style="overflow-wrap:anywhere">{{ a.document_sha256 }}</code></p>
+<p>SHA-256 snapshot: <code style="overflow-wrap:anywhere">{{ a.snapshot_sha256 }}</code></p>
+</div>
+{% endblock %}

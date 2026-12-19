@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.manual-kri{max-width:1180px}.manual-kri fieldset{border:1px solid var(--hairline-color,#d1d5db);border-radius:6px;margin:0 0 18px;padding:14px 18px}.manual-kri legend{font-size:15px;font-weight:600;color:var(--body-fg)}.kri-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px}.kri-grid .wide{grid-column:1/-1}.kri-grid label{display:block;font-weight:600;margin-bottom:5px}.kri-grid input:not([type=checkbox]),.kri-grid select,.kri-grid textarea{box-sizing:border-box;width:100%;max-width:100%;height:auto}.kri-grid textarea{resize:vertical}.kri-grid .help{font-size:12px;margin-top:4px}.threshold{padding:10px;border-radius:4px;color:#17272c}.threshold label{color:#17272c}.green{background:#e3f3e5}.yellow{background:#fff1bf}.red{background:#fbe1e1}.manual-kri .submit-row{display:flex;align-items:center;gap:14px;justify-content:flex-start}.manual-kri .submit-row input{float:none}.manual-kri .confirm{margin:14px 0}@media(max-width:850px){.kri-grid{grid-template-columns:1fr}}
+</style>{% endblock %}
+{% block content %}
+<div class="manual-kri">
+<p><a href="{{ back }}">Kembali ke Matriks Draft KRI</a></p>
+{% if editing %}<p>Revisi draft; identitas KRI dan sumber asli tidak diubah. KRI terikat BA tidak dapat direvisi.</p>{% else %}<p>Usulan KRI 2027. Data baru tidak mengubah indikator yang sudah diimpor dan belum mengaktifkan EWS/RAS.</p>{% endif %}
+<form method="post" novalidate>{% csrf_token %}{{ form.non_field_errors }}
+<fieldset><legend>Identitas KRI</legend><div class="kri-grid">
+{% for field in form %}{% if field.name == "risk" or field.name == "proposer" or field.name == "domain" or field.name == "code" or field.name == "revision" or field.name == "category" or field.name == "classification" %}
+<div{% if field.name == "risk" %} class="wide"{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}</div>{% endif %}{% endfor %}
+</div></fieldset>
+<fieldset><legend>Indikator dan metode pengukuran</legend><div class="kri-grid">
+{% for field in form %}{% if field.name == "indicator" or field.name == "method" or field.name == "unit" or field.name == "target" or field.name == "frequency" %}
+<div{% if field.name == "indicator" or field.name == "method" %} class="wide"{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}</div>{% endif %}{% endfor %}
+</div></fieldset>
+<fieldset><legend>Ambang batas KRI</legend><div class="kri-grid">
+<div class="threshold green">{{ form.green.label_tag }}{{ form.green }}{{ form.green.errors }}</div>
+<div class="threshold yellow">{{ form.yellow.label_tag }}{{ form.yellow }}{{ form.yellow.errors }}</div>
+<div class="threshold red">{{ form.red.label_tag }}{{ form.red }}{{ form.red.errors }}</div>
+</div></fieldset>
+<fieldset><legend>Pemantauan dan bobot</legend><div class="kri-grid">
+{% for field in form %}{% if field.name == "pic" or field.name == "evidence" or field.name == "weight" or field.name == "notes" %}
+<div{% if field.name == "notes" %} class="wide"{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}</div>{% endif %}{% endfor %}
+</div></fieldset>
+{% if editing %}{{ form.token }}{{ form.token.errors }}<fieldset><legend>Riwayat revisi</legend>{{ form.reason.label_tag }}{{ form.reason }}{{ form.reason.errors }}</fieldset>{% endif %}
+{% if quality %}{% include "admin/corporate_risk/corporatekridraft/quality_checks.html" %}{% endif %}
+<div class="confirm">{{ form.confirm }} {{ form.confirm.label_tag }}{{ form.confirm.errors }}</div>
+<div class="submit-row"><button type="submit" name="action" value="review" class="button">Periksa Kualitas KRI</button><button type="submit" name="action" value="save" class="default button">{% if editing %}Simpan Revisi{% else %}Simpan sebagai Draft KRI{% endif %}</button><a href="{{ back }}">Batal</a></div>
+</form>
+</div>{% endblock %}

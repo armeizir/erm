@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ queue_url }}">Workflow KRI</a>{% if matrix_allowed %} · <a href="{{ review_url }}">KRI Quality Review / Revisi</a>{% endif %}</p>
+<h2>{{ row.indicator }}</h2>
+<p>Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }}</p>
+<p style="font-size:16px">Status: <strong>{{ state }}</strong></p>
+<table><thead><tr><th>Satuan</th><th>Metode</th><th style="background:#dff0df;color:#195c2e">Aman</th><th style="background:#fff1c0;color:#805600">Hati-hati</th><th style="background:#f9dddd;color:#922727">Bahaya</th><th>Frekuensi/PIC</th><th>Sumber bukti</th></tr></thead>
+<tbody><tr><td>{{ row.source_notes.target_unit|default:"—" }}</td><td>{{ row.source_notes.measurement_method|default:"—" }}</td><td>{{ row.green }}</td><td>{{ row.yellow }}</td><td>{{ row.red }}</td><td>{{ row.frequency }} / {{ row.pic }}</td><td>{{ row.evidence }}</td></tr></tbody></table>
+{% include "admin/corporate_risk/corporatekridraft/quality_checks.html" %}
+{% if actions %}
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+<fieldset style="border:1px solid var(--hairline-color,#ddd);padding:16px;margin:16px 0"><legend>Keputusan workflow</legend>
+<label for="reason"><strong>Catatan / alasan (wajib)</strong></label><br><textarea id="reason" name="reason" rows="4" maxlength="1500" required style="width:90%"></textarea>
+<p><label><input type="checkbox" name="confirm" value="yes"> Khusus verifikasi MRK: saya telah memeriksa relevansi, metode, domain dan presisi ambang, sumber data, PIC, bobot, serta tindak lanjut. KRI belum aktif; pengesahan BA dan RAS menyusul.</label></p>
+{% for action,label in actions %}<button class="button" type="submit" name="action" value="{{ action }}">{{ label }}</button> {% endfor %}
+</fieldset></form>
+{% else %}<p>Tidak ada aksi yang tersedia untuk peran dan status ini. BA historis tidak diverifikasi otomatis. Perubahan draft dilakukan oleh pengelola berwenang sebelum pengajuan atau setelah dikembalikan.</p>{% endif %}
+<h2>Riwayat keputusan</h2>
+<table style="width:100%"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Status awal → akhir</th><th>Catatan</th></tr></thead><tbody>
+{% for e in events %}<tr><td>{{ e.created_at|date:"d/m/Y H:i" }}</td><td>{{ e.actor_name }}</td><td>{{ e.action }}</td><td>{{ e.from_state }} → {{ e.to_state }}</td><td>{{ e.reason|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="5">Belum ada keputusan.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

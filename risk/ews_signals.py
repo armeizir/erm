@@ -24,7 +24,8 @@ def changed(sender,instance,**kwargs):
     elif label=='risk.ewsfxposition': rules=rules.filter(pk=instance.rule_id)
     elif label=='corporate_risk.montecarlometrichistory': rules=rules.filter(source='actual',metric_id=instance.metric_id)
     elif label=='risk.riskforecastresult': rules=rules.filter(source='forecast',metric_id=instance.risk_metric_id)
-    elif label=='corporate_risk.multimetricmontecarloresult': rules=rules.filter(risk_id=instance.corporate_risk_item_id).exclude(source__in=['actual','forecast'])
+    elif label=='corporate_risk.multimetricmontecarloresult': rules=rules.filter(risk_id=instance.corporate_risk_item_id).exclude(source__in=['actual','forecast','kri_realization'])
+    elif label=='corporate_risk.krirealization': rules=rules.filter(source='kri_realization',kri_setup_id=instance.setup_id,active=True)
     elif label=='risk.penugasanunitbisnis': rules=rules.filter(unit_id=instance.unit_bisnis_id)
     else: return
     # Missing EWS tables before migrate must not break old application writes.
@@ -32,7 +33,7 @@ def changed(sender,instance,**kwargs):
     if EWSRule._meta.db_table not in connection.introspection.table_names(): return
     evaluate_ids(list(rules.values_list('pk',flat=True)))
 
-for label in ('risk.EWSFXPosition','risk.EWSRule','corporate_risk.MonteCarloMetricHistory',
+for label in ('risk.EWSFXPosition','risk.EWSRule','corporate_risk.KRIRealization','corporate_risk.MonteCarloMetricHistory',
               'risk.RiskForecastResult','corporate_risk.MultiMetricMonteCarloResult','risk.PenugasanUnitBisnis'):
     post_save.connect(changed,sender=label,dispatch_uid='ews-save-'+label,weak=False)
     post_delete.connect(changed,sender=label,dispatch_uid='ews-delete-'+label,weak=False)
