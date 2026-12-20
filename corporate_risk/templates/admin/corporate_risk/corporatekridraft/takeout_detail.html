@@ -4,6 +4,44 @@
 <h2>{{ row.indicator }}</h2><p>Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }} · {{ row.domain }}</p>
 <p><strong>{{ row.takeout_label }}</strong></p><p><strong>Alasan BPO (sumber):</strong> {{ row.source_notes.notes|default:"Belum dicatat" }}</p>
 <p>Catatan review sumber: {{ row.review_notes|default:"—" }}</p>
+<section class="module" style="padding:12px;margin:16px 0">
+<h2>PRISMA KRI Take Out Review</h2>
+<p>Analisis aturan lokal (bukan hasil AI). Rekomendasi tidak mengubah data atau keputusan MRK.</p>
+<table style="width:100%"><tbody>
+<tr><th>Klasifikasi sementara</th><td>{{ local_advice.classification }}</td></tr>
+<tr><th>Relevansi risiko</th><td>{{ local_advice.relevance }}</td></tr>
+<tr><th>Alasan BPO terakhir</th><td>{{ local_advice.reason|default:"Belum dicatat" }}</td></tr>
+<tr><th>Temuan</th><td><ul>{% for g in local_advice.gaps %}<li>{{ g }}</li>{% empty %}<li>Tidak ditemukan kekurangan dasar oleh aturan ini; tetap review substansi.</li>{% endfor %}</ul></td></tr>
+<tr><th>Rekomendasi sementara</th><td><strong>{{ local_advice.recommendation }}</strong><p>{{ local_advice.rationale }}</p></td></tr>
+<tr><th>Alternatif Leading</th><td>{{ local_advice.leading }}</td></tr>
+<tr><th>Alternatif Lagging</th><td>{{ local_advice.lagging }}</td></tr>
+<tr><th>KPI / perlakuan risiko</th><td>{{ local_advice.metric_note }}</td></tr>
+<tr><th>Potensi indikator serupa</th><td><ul>{% for m in local_advice.matches %}<li>{{ m.row.code }} — {{ m.row.indicator }} (kata serupa: {{ m.shared }})</li>{% empty %}<li>Tidak ditemukan kecocokan kata pada kandidat yang dipertahankan.</li>{% endfor %}</ul>Kesamaan teks bukan bukti duplikasi. Ambang, target, bukti, dan cakupan indikator pengganti perlu disepakati BPO/MRK.</td></tr>
+</tbody></table>
+{% if ai_allowed %}
+<details {% if ai_result or ai_error %}open{% endif %} style="margin:12px 0"><summary><strong>Review AI Gemini (opsional)</strong></summary>
+<p>Memerlukan izin pengiriman data bisnis internal ke layanan Gemini. Hanya superuser aktif dapat menjalankan. Tidak mengirim nama pengguna, PIC, catatan mentah BPO, lampiran atau realisasi secara khusus; periksa teks di bawah karena isian bebas dapat memuat informasi sensitif. Jangan lanjutkan jika data tidak boleh dikirim.</p>
+<details><summary>Lihat data persis yang akan dikirim</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ ai_payload }}</pre></details>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="ai_review"><input type="hidden" name="ai_token" value="{{ ai_token }}">
+<p><label><input type="checkbox" name="consent" value="yes" required> Saya berwenang mengirim data yang ditampilkan ke Gemini sesuai kebijakan perusahaan.</label></p>
+<input type="submit" value="Jalankan AI Take Out Review"></form>
+{% if ai_error %}<p role="alert" style="color:var(--error-fg,#ba2121)">{{ ai_error }}</p>{% endif %}
+{% if ai_result %}
+<h3>Hasil Gemini — usulan, belum diverifikasi</h3>
+<table style="width:100%"><tbody>
+<tr><th>Klasifikasi</th><td>{{ ai_result.klasifikasi }}</td></tr>
+<tr><th>Relevansi</th><td>{{ ai_result.relevansi }} — {{ ai_result.relevansi_alasan }}</td></tr>
+<tr><th>Rekomendasi</th><td><strong>{{ ai_result.rekomendasi }}</strong> — {{ ai_result.alasan }}</td></tr>
+<tr><th>Kandidat untuk dibandingkan</th><td>{% for c in ai_result.candidate_rows %}<p>{{ c.code }} — {{ c.indicator }}</p>{% empty %}Tidak ada kandidat yang ditunjuk.{% endfor %}</td></tr>
+<tr><th>Usulan Leading</th><td>{{ ai_result.leading }}</td></tr>
+<tr><th>Usulan Lagging</th><td>{{ ai_result.lagging }}</td></tr>
+<tr><th>Hal yang perlu diverifikasi</th><td>{{ ai_result.hal_verifikasi }}</td></tr>
+<tr><th>Contoh catatan MRK</th><td>{{ ai_result.catatan_mrk }}</td></tr>
+</tbody></table>
+<p>Hasil ini tidak disimpan. MRK memeriksa substansi dan mengisi catatan keputusan secara manual di bawah.</p>
+{% endif %}</details>
+{% endif %}
+</section>
 <h2>Perbandingan indikator</h2>
 <div style="overflow:auto"><table style="width:100%"><thead><tr><th>Kode</th><th>Indikator</th><th>Satuan / metode</th><th>Aman</th><th>Hati-hati</th><th>Bahaya</th><th>PIC / frekuensi</th><th>Bukti</th></tr></thead><tbody>
 <tr style="background:#e5eef1;color:#163c49"><td>{{ row.code }} (usulan)</td><td>{{ row.indicator }}</td><td>{{ row.source_notes.target_unit }} / {{ row.source_notes.measurement_method }}</td><td>{{ row.green }}</td><td>{{ row.yellow }}</td><td>{{ row.red }}</td><td>{{ row.pic }} / {{ row.frequency }}</td><td>{{ row.evidence }}</td></tr>

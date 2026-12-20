@@ -1,3 +1,4 @@
+import json
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
@@ -7,6 +8,8 @@ from . import kri_takeout as svc,kri_takeout_state as st,kri_kqr_views as kqr,kr
 from .kri_workflow_views import scope
 from .kri_takeout_math import distribute
 from .kri_takeout_models import KRIWeightApproval
+from . import kri_takeout_advice as advice, kri_takeout_ai as ai
+from .kri_ai_review import ReviewError
 
 def context(admin,request,**kw):
     request.current_app=admin.admin_site.name
@@ -21,7 +24,7 @@ def detail(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])
     r=get_object_or_404(scope(request.user),pk=pk)
     if not st.proposed(r):raise PermissionDenied
-    if request.method=="POST":
+    if request.method=="POST" and request.POST.get("action")!="ai_review":
         try:
             svc.decide(request.user,pk,request.POST.get("action"),request.POST.get("reason"),request.POST.get("replacement"),request.POST.get("token"))
         except ValidationError as e:messages.error(request,"; ".join(e.messages))
@@ -29,9 +32,38 @@ def detail(admin,request,pk):
         else:messages.success(request,"Keputusan take out tercatat.")
         return redirect(kqr.route(admin,"takeout_detail",pk))
     rows=st.group_rows(r)
+    r=next(x for x in rows if x.pk==pk)
+    candidates=[x for x in rows if x.pk!=pk and not st.blocked(x)]
+    latest=st.event(r)
+    local=advice.analyze(r,candidates,latest)
+    token=svc.token(rows)
+    can_ai=bool(request.user.is_active and request.user.is_superuser and st.unresolved(r))
+    result=error=None
+    payload=ai.facts(r,candidates,latest) if can_ai else {}
+    consent_token=st.digest([token,payload])
+    if request.method=="POST":
+        if not can_ai:raise PermissionDenied
+        if request.POST.get("consent")!="yes" or request.POST.get("ai_token")!=consent_token:
+            error="Persetujuan belum diberikan atau data berubah. Periksa kembali data."
+        else:
+            from risk.models import AppSetting
+            try:
+                result=ai.generate(AppSetting.objects.filter(pk=1).first(),payload)
+                current=scope(request.user).filter(pk=pk).first()
+                if current is None:
+                    raise PermissionDenied
+                fresh=st.group_rows(current)
+                current=next((x for x in fresh if x.pk==pk),None)
+                if current is None or not st.unresolved(current) or st.digest([svc.token(fresh),ai.facts(current,[x for x in fresh if x.pk!=pk and not st.blocked(x)],st.event(current))])!=consent_token:
+                    messages.error(request,"Data berubah saat AI bekerja; hasil dibuang.")
+                    return redirect(kqr.route(admin,"takeout_detail",pk))
+                result["candidate_rows"]=[c for i,c in enumerate(candidates,1) if "C"+str(i) in result["kandidat"]]
+            except ReviewError as exc:error=str(exc)
     return render(request,kqr.BASE+"takeout_detail.html",context(admin,request,title="Review Take Out — "+r.code,row=r,
-        candidates=[x for x in rows if x.pk!=pk and not st.blocked(x)],actions=svc.actions(request.user,r),
-        token=svc.token(rows),events=r.takeout_events.select_related("actor","replacement"),weight_url=kqr.route(admin,"takeout_weights",pk)))
+        candidates=candidates,actions=svc.actions(request.user,r),local_advice=local,
+        ai_allowed=can_ai,ai_token=consent_token,ai_payload=json.dumps(payload,ensure_ascii=False,indent=2),
+        ai_result=result,ai_error=error,
+        token=token,events=r.takeout_events.select_related("actor","replacement"),weight_url=kqr.route(admin,"takeout_weights",pk)))
 
 def weights(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])
