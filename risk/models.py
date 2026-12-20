@@ -4574,3 +4574,6 @@ from .ews_fx_models import EWSFXPosition, EWSFXQuote, EWSFXFeed, EWSFXAIDraft
 from django.conf import settings as ews_release_settings
 if ews_release_settings.PRISMA_LEGACY_EWS_ENABLED:
     from . import ews_signals
+
+# PRISMA_MRK_WA_CENTER_V3
+from .mrk_wa_models import MRKWhatsAppSchedule, MRKWhatsAppAudit

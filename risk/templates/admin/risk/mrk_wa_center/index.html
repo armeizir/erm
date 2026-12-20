@@ -1,0 +1,75 @@
+{% extends "admin/base_site.html" %}
+{% load tz %}
+{% block extrastyle %}{{ block.super }}
+<style>
+.wa-wrap{max-width:1250px}.wa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:16px 0}
+.wa-card{border:1px solid var(--hairline-color,#dce3e6);border-radius:10px;padding:18px;background:var(--body-bg,#fff)}
+.wa-card h2{font-size:17px;margin:0 0 8px}.wa-card p{margin:8px 0}.wa-muted{color:var(--body-quiet-color,#666)}
+.wa-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0;align-items:center}
+.wa-actions a,.wa-actions button{display:inline-block;padding:10px 14px;border:0;border-radius:5px;background:var(--button-bg,#27576b);color:var(--button-fg,#fff);font-weight:600;text-decoration:none;cursor:pointer}
+.wa-actions a.secondary{background:var(--darkened-bg,#eee);color:var(--body-fg,#333);border:1px solid var(--hairline-color,#ddd)}
+.wa-badge{display:inline-block;border-radius:12px;padding:4px 9px;font-weight:600;background:var(--darkened-bg,#eee)}
+.wa-preview{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-family:inherit;background:var(--darkened-bg,#f7f8fa);border:1px solid var(--hairline-color,#ddd);border-radius:8px;padding:16px;max-height:560px;overflow:auto}
+.wa-days{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.wa-table{overflow-x:auto}.wa-table table{width:100%}.wa-field{display:block;margin:10px 0}.wa-field input[type=text]{max-width:95%}
+</style>{% endblock %}
+{% block content %}
+<div class="wa-wrap">
+  <p class="wa-muted">Monitoring korporat · Monte Carlo 2026 dan Profil Risiko / KRI 2027</p>
+  <div class="wa-card">
+    <strong>Gateway Fonnte:</strong> <span class="wa-badge">{% if gateway_ready %}Konfigurasi tersedia{% else %}Belum lengkap{% endif %}</span>
+    <span> &nbsp; Penerima resmi: {{ target }}</span>
+    <p class="wa-muted">Konfigurasi tersedia bukan bukti perangkat terhubung. Pesan memuat data internal; hanya kirim kepada penerima yang berwenang.</p>
+    <div class="wa-actions"><a href="?preview=1&amp;section=all">Preview Semua Notifikasi</a></div>
+  </div>
+  <div class="wa-grid">
+  {% for card in cards %}
+    <div class="wa-card">
+      <h2>{{ card.label }}</h2>
+      <span class="wa-badge">Jadwal {% if card.enabled %}aktif di konfigurasi{% else %}nonaktif{% endif %}</span>
+      <div class="wa-actions"><a href="?preview=1&amp;section={{ card.key }}">Preview &amp; Kirim</a></div>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="schedule"><input type="hidden" name="section" value="{{ card.key }}">
+        <label class="wa-field"><input type="checkbox" name="enabled" value="yes" {% if card.enabled %}checked{% endif %}> Aktifkan jadwal</label>
+        <div class="wa-days">{% for day in card.days %}<label><input type="checkbox" name="days" value="{{ day.value }}" {% if day.selected %}checked{% endif %}> {{ day.name }}</label>{% endfor %}</div>
+        <label>Jam <input type="number" name="hour" min="0" max="23" required value="{{ card.hour }}" style="width:65px"></label>
+        <label>Menit <input type="number" name="minute" min="0" max="45" step="15" required value="{{ card.minute }}" style="width:65px"></label> WIB
+        <label class="wa-field"><input type="checkbox" name="confirm" value="yes" required> Konfirmasi pengaturan</label>
+        <div class="wa-actions"><button type="submit">Simpan Jadwal</button></div>
+      </form>
+    </div>
+  {% endfor %}
+  </div>
+  <p class="wa-muted">Jadwal tersimpan di database. Timer server V3 harus dipasang terpisah; halaman ini tidak mengaktifkan cron. Jadwal menggunakan interval menit 00, 15, 30, 45.</p>
+  {% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+  {% if previews %}
+  <div class="wa-card" id="preview">
+    <h2>Preview pesan aktual</h2>
+    {% for p in previews %}
+      <h3>{{ p.section|upper }} · {{ p.length }} / {{ max_message }} karakter</h3>
+      <pre class="wa-preview">{{ p.body }}</pre>
+    {% endfor %}
+    {% if sendable %}
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="send"><input type="hidden" name="section" value="{{ section }}"><input type="hidden" name="preview_token" value="{{ preview_token }}">
+        <label class="wa-field"><input type="radio" name="mode" value="official" required> Penerima resmi {{ target }}</label>
+        <label class="wa-field"><input type="radio" name="mode" value="test" required> Nomor uji pribadi berbeda dari penerima resmi</label>
+        <label class="wa-field">Nomor uji (hanya isi untuk mode pengujian)<br><input name="test_target" type="text" maxlength="24" autocomplete="off" placeholder="62…"></label>
+        <label class="wa-field"><input type="checkbox" name="confirm" value="yes" required> Saya telah memeriksa pesan dan berwenang mengirim data ini kepada penerima yang dipilih.</label>
+        <p class="wa-muted">Preview berlaku 10 menit. Satu percobaan per jenis notifikasi, profil, penerima dan tanggal WIB.</p>
+        <div class="wa-actions"><button type="submit">Kirim WhatsApp{% if section == 'all' %} Semua{% endif %}</button><a class="secondary" href="{% url 'mrk_wa_center' %}">Batal</a></div>
+      </form>
+    {% else %}<p class="errornote">Pesan melebihi batas internal. Pengiriman diblokir.</p>{% endif %}
+  </div>
+  {% endif %}
+  <div class="wa-card" style="margin-top:18px">
+    <h2>Riwayat pengiriman melalui Notification Center</h2>
+    <p class="wa-muted">ACCEPTED = diterima gateway, bukan bukti pesan sampai. UNCONFIRMED / PROCESSING = periksa Fonnte sebelum mengulang. SKIPPED = reservasi sudah ada.</p>
+    <div class="wa-table"><table><thead><tr><th>Waktu WIB</th><th>Jenis</th><th>Mode</th><th>Target</th><th>Pengguna</th><th>Status</th></tr></thead><tbody>
+    {% timezone "Asia/Jakarta" %}{% for row in history %}<tr><td>{{ row.created_at|date:"d/m/Y H:i:s" }}</td><td>{{ row.get_section_display }}</td><td>{{ row.mode }}</td><td>{{ row.recipient_mask }}</td><td>{{ row.actor|default:"Scheduler" }}</td><td><strong>{{ row.status }}</strong></td></tr>{% empty %}<tr><td colspan="6">Belum ada pengiriman melalui Center.</td></tr>{% endfor %}{% endtimezone %}
+    </tbody></table></div>
+    <h3>Reservasi pengiriman V2 (termasuk terminal)</h3>
+    <p class="wa-muted">Tabel existing tidak merekam hasil gateway; pencatatan ini tidak berarti pesan berhasil diterima.</p>
+    <div class="wa-table"><table><thead><tr><th>Waktu WIB</th><th>Jenis</th><th>Target</th></tr></thead><tbody>{% timezone "Asia/Jakarta" %}{% for row in reservations %}<tr><td>{{ row.at|date:"d/m/Y H:i:s" }}</td><td>{{ row.section|upper }}</td><td>{{ row.target }}</td></tr>{% empty %}<tr><td colspan="3">Belum ada reservasi.</td></tr>{% endfor %}{% endtimezone %}</tbody></table></div>
+  </div>
+</div>
+{% endblock %}

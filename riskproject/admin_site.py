@@ -507,6 +507,14 @@ class RiskAdminSite(AdminSite):
                     visible_groups.append({**group, "items": visible_items})
             if visible_groups:
                 visible_sections.append({**section, "groups": visible_groups})
+        # PRISMA_MRK_WA_CENTER_V3
+        if request.user.is_active and request.user.is_staff and request.user.is_superuser:
+            wa_group = {"title": "Notifikasi", "items": [{"label": "Notifikasi WhatsApp MRK", "url": reverse("mrk_wa_center")}]}
+            wa_section = next((s for s in visible_sections if s["level"].casefold() == "penguatan risiko"), None)
+            if wa_section is not None:
+                wa_section["groups"].append(wa_group)
+            else:
+                visible_sections.insert(0, {"level": "Penguatan Risiko", "groups": [wa_group]})
         return visible_sections
 
     def index(self, request, extra_context=None):

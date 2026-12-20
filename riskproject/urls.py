@@ -4,6 +4,7 @@ from django.urls import path, include
 
 from risk.views import dashboard, export_rcc_excel, kpmr_review_view, kpmr_update_item
 from riskproject.admin_site import risk_admin_site
+from risk.mrk_wa_views import center as mrk_wa_center
 
 from risk.bod_phase2 import bod_phase2_api
 from risk.executive_signage import (
@@ -35,6 +36,8 @@ urlpatterns = [
     path("kpmr/review/<int:summary_id>/", kpmr_review_view, name="kpmr_review"),
     path("kpmr/update-item/", kpmr_update_item, name="kpmr_update_item"),
 
+    # PRISMA_MRK_WA_CENTER_V3
+    path("admin/mrk-whatsapp/", risk_admin_site.admin_view(mrk_wa_center), name="mrk_wa_center"),
     path("admin/", risk_admin_site.urls),
 
     # ✅ PENTING: kasih prefix
