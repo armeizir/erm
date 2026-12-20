@@ -50,6 +50,9 @@ def dashboard(admin,request):
     if q:scoped=scoped.filter(Q(code__icontains=q)|Q(indicator__icontains=q))
     rows=list(scoped.order_by("risk__no_risiko","proposer","code")[:2001])
     if len(rows)>2000:return HttpResponse("Cakupan terlalu besar.",status=400)
+    from . import kri_takeout_state as take
+    excluded_count=sum(take.excluded(r) for r in rows)
+    rows=[r for r in rows if not take.excluded(r)]
     configs={s.kri_id:s for s in Setup.objects.filter(kri_id__in=[x.pk for x in rows])}
     from risk.ews_models import EWSRule
     ews={x.kri_setup_id:x for x in EWSRule.objects.filter(source='kri_realization',kri_setup_id__in=[s.pk for s in configs.values()])}
@@ -71,7 +74,7 @@ def dashboard(admin,request):
         elif not err:stats["ready"]+=1
         items.append(item)
     return render_private(request,"monitor.html",context(admin,request,title="KRI Realization & Monitoring Dashboard 2027",items=items,stats=stats,
-        units=units,unit=unit,q=q,today=today,demo=demo_rows()))
+        units=units,unit=unit,q=q,today=today,demo=demo_rows(),excluded_count=excluded_count))
 
 def detail(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])

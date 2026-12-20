@@ -10,7 +10,7 @@ from .kri_quality import severity_checks
 def context(admin,request,**kw):
     request.current_app=admin.admin_site.name
     return dict(admin.admin_site.each_context(request),opts=kqr.D._meta,
-                queue_url=kqr.route(admin,"workflow"),matrix_url=kqr.route(admin,"changelist"),monitor_url=kqr.route(admin,"monitor"),
+                queue_url=kqr.route(admin,"workflow"),quality_url=kqr.route(admin,"kqr"),matrix_url=kqr.route(admin,"changelist"),monitor_url=kqr.route(admin,"monitor"),
                 matrix_allowed=admin.has_view_permission(request),**kw)
 
 def scope(user):

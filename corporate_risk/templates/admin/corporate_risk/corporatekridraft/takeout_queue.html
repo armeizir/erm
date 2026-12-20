@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}{% load admin_urls %}
+{% block content %}
+<p>{% if matrix_allowed %}<a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> · <a href="{{ back }}">Matriks KRI</a>{% endif %}</p>
+<p>Keputusan MRK terpisah dari pemeriksaan kelengkapan. Indikator yang disetujui keluar tetap tersedia sebagai riwayat.</p>
+<table style="width:100%"><thead><tr><th>Kode / Risiko</th><th>BID/UB</th><th>Indikator</th><th>Alasan BPO (sumber)</th><th>Status keputusan</th><th>Aksi</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.code }} · #{{ r.risk.no_risiko }}</td><td>{{ r.proposer }}</td><td>{{ r.indicator }}</td><td>{{ r.source_notes.notes|default:"Belum dicatat" }}</td><td>{{ r.takeout_label }}</td><td><a href="{% url opts|admin_urlname:'takeout_detail' r.pk %}">Review / Riwayat</a> · <a href="{% url opts|admin_urlname:'takeout_weights' r.pk %}">Bobot kelompok</a></td></tr>{% empty %}<tr><td colspan="6">Tidak ada usulan take out dalam cakupan.</td></tr>{% endfor %}
+</tbody></table>
+{% endblock %}

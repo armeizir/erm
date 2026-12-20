@@ -1,4 +1,5 @@
 """Pure reporting and non-persistent weight proposals."""
+from . import kri_takeout_state as take
 from decimal import Decimal,InvalidOperation,localcontext,ROUND_FLOOR
 from collections import Counter,defaultdict
 import json
@@ -19,20 +20,24 @@ def group_report(items):
         r=item["row"]
         g=groups.setdefault(group_key(r),dict(key=group_key(r),risk=str(r.risk.no_risiko),proposer=r.proposer,
             domain=r.domain,count=0,excluded=0,missing=0,total=Decimal(0),rows=[]))
-        if (r.source_notes or {}).get("proposed_takeout"):
+        if take.blocked(r):
             g["excluded"]+=1;continue
         g["count"]+=1;g["rows"].append(r)
-        d=source_weight(r)
+        try:
+            d=Decimal(str(take.effective(r)))
+            if not d.is_finite() or not 0<=d<=100:d=None
+        except (InvalidOperation,ValueError,TypeError):d=None
         if d is None:g["missing"]+=1
         else:g["total"]+=d
     for g in groups.values():
-        g["review"]=bool(g["missing"] or not g["count"] or abs(g["total"]-100)>Decimal(".01"))
+        g["review"]=bool(any(take.weight_error(r) for r in g["rows"]) or g["missing"] or not g["count"] or abs(g["total"]-100)>Decimal(".01"))
         g["difference"]=g["total"]-100
         g["total_count"]=g["count"]+g["excluded"]
         g["bar"]=min(100,float(g["total"])/110*100)
     return list(groups.values())
 
 def summary(items):
+    items=[i for i in items if not take.excluded(i["row"])]
     states=Counter(i["quality"]["state"] for i in items)
     issues={};units={}
     for i in items:
@@ -42,7 +47,7 @@ def summary(items):
         u["ready"]+=q["state"]==STATES[2]
         u["block"]+=q["state"]==STATES[0]
         u["review"]+=q["state"]==STATES[1]
-        u["takeout"]+=bool((r.source_notes or {}).get("proposed_takeout"))
+        u["takeout"]+=take.unresolved(r)
         for c in q["checks"]:
             if c["state"]=="pass":continue
             item=issues.setdefault(c["key"],dict(key=c["key"],label=c["label"],block=0,review=0,total=0))

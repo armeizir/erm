@@ -717,6 +717,26 @@ class CorporateKRIDraft(models.Model):
         ordering = ("domain", "code")
         constraints = [models.UniqueConstraint(fields=("risk", "code"), name="uniq_corp_kri_draft_code"), models.CheckConstraint(condition=models.Q(status="draft"), name="corp_kri_draft_only")]
 
+    @property
+    def takeout_label(self):
+        from .kri_takeout_state import label
+        return label(self)
+
+    @property
+    def takeout_proposed(self):
+        from .kri_takeout_state import proposed
+        return proposed(self)
+
+    @property
+    def takeout_excluded(self):
+        from .kri_takeout_state import excluded
+        return excluded(self)
+
+    @property
+    def governed_weight(self):
+        from .kri_takeout_state import effective
+        return effective(self)
+
     def __str__(self):
         return f"{self.code} — {self.category}"
 
@@ -725,3 +745,5 @@ from .kri_agreement_models import KRIAgreement, KRIAgreementItem, KRIAgreementEv
 from .kri_workflow_models import KRIReviewWorkflow, KRIReviewEvent  # PRISMA_KRI_WORKFLOW_V1
 
 from .kri_monitoring_models import KRIMonitorSetup, KRIRealization  # PRISMA_KRI_MONITORING_V1
+
+from .kri_takeout_models import KRITakeOutEvent, KRIWeightApproval

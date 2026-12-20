@@ -204,6 +204,21 @@ class RiskAdminSite(AdminSite):
         if user_has_organizational_scope(request.user):
             allowed_urls &= self._bid_ub_allowed_menu_urls()
 
+        # KRI governance remains scoped by workflow unit membership, not global admin.
+        from corporate_risk import kri_workflow as kwf
+        from corporate_risk.kri_workflow_views import scope as kri_scope
+        if kwf.staff(request.user) and (request.user.is_superuser or kwf.mrk(request.user) or request.user.has_perm(kwf.SUBMIT)):
+            from django.core.exceptions import PermissionDenied
+            try:
+                visible=kri_scope(request.user)
+                if request.user.is_superuser or kwf.mrk(request.user) or visible.exists():
+                    allowed_urls.update({
+                        "/admin/corporate_risk/corporatekridraft/quality/",
+                        "/admin/corporate_risk/corporatekridraft/workflow/",
+                        "/admin/corporate_risk/corporatekridraft/takeout/",
+                    })
+            except PermissionDenied:
+                pass
         return allowed_urls
 
     def _can_access_metric_history_input(self, request):
@@ -312,6 +327,9 @@ class RiskAdminSite(AdminSite):
                         "title": "Key Risk Indicator (KRI)",
                         "items": [
                             item("Matriks KRI Korporat", "/admin/corporate_risk/corporatekridraft/"),
+                            item("KRI Quality & Readiness", "/admin/corporate_risk/corporatekridraft/quality/"),
+                            item("Workflow Verifikasi KRI", "/admin/corporate_risk/corporatekridraft/workflow/"),
+                            item("Review Keputusan Take Out", "/admin/corporate_risk/corporatekridraft/takeout/"),
                             item("Pengaturan EWS Korporat", "/admin/risk/ewsrule/"),
                             item("Peringatan dan Tindak Lanjut EWS", "/admin/risk/ewsalert/"),
                         ],

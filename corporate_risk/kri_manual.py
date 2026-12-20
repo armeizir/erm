@@ -128,6 +128,10 @@ def create(admin,request):
         try:
             with transaction.atomic():
                 r=form.build(request.user)
+                from . import kri_takeout_state as take
+                peers=list(Draft.objects.select_for_update().filter(risk_id=r.risk_id,proposer=r.proposer,domain=r.domain).order_by("pk"))
+                if peers and any(x.agreement_items.exists() for x in peers) and (any(take.proposed(x) for x in peers) or take.approval(peers[0])[0]):
+                    raise ValidationError("Kelompok pembobotan sudah terikat BA; perubahan cakupan memerlukan prosedur formal.")
                 r.full_clean()
                 r.save(force_insert=True)
         except (IntegrityError,ValidationError) as exc:

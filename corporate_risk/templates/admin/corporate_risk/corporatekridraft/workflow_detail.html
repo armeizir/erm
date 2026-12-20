@@ -1,5 +1,6 @@
-{% extends "admin/base_site.html" %}
+{% extends "admin/base_site.html" %}{% load admin_urls %}
 {% block content %}
+{% if row.takeout_proposed %}<p><a href="{% url opts|admin_urlname:'takeout_detail' row.pk %}">{{ row.takeout_label }} — Review Keputusan Take Out</a></p>{% endif %}
 <p><a href="{{ queue_url }}">Workflow KRI</a>{% if matrix_allowed %} · <a href="{{ review_url }}">KRI Quality Review / Revisi</a>{% endif %}</p>
 <h2>{{ row.indicator }}</h2>
 <p>Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }}</p>

@@ -7,7 +7,7 @@
 <p>Data aktual hanya untuk KRI terverifikasi, BA dengan bukti yang cocok, dan domain threshold valid. EWS terpisah dari status realisasi; hanya aturan teraktivasi MRK dan sumber terverifikasi yang dievaluasi. Email KRI terkunci.</p>
 <form method="get"><label for="unit">BID/UB </label><select id="unit" name="unit"><option value="">Semua</option>{% for u in units %}<option value="{{ u }}" {% if u == unit %}selected{% endif %}>{{ u }}</option>{% endfor %}</select> <input type="search" name="q" value="{{ q }}" placeholder="Cari indikator/kode"><button class="button">Filter</button></form>
 <div class="grid">
-<div class="tile"><span class="num">{{ stats.total }}</span>KRI dalam cakupan</div>
+<div class="tile"><span class="num">{{ stats.total }}</span>KRI dalam cakupan<br>{{ excluded_count }} take out disetujui (riwayat)</div>
 <div class="tile"><span class="num">{{ stats.configured }}</span>Monitoring valid</div>
 <div class="tile"><span class="num">{{ stats.ews_active }}</span>EWS diaktifkan (gate monitoring lulus)</div>
 <div class="tile"><span class="num">{{ stats.ready }}</span>Siap konfigurasi MRK</div>

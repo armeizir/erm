@@ -148,11 +148,11 @@ def generate(snapshot, template=TEMPLATE):
     fill(table.rows[0],headers,True)
     for item in rows:
         indicator="\n".join(v for v in (item["code"]+" — "+item["indicator"],"Metode: "+item["method"] if item.get("method") else "") if v)
-        notes="\n".join(str(v) for v in (item.get("agreement_notes"),item.get("classification_note")) if v) or "—"
+        notes="\n".join(str(v) for v in (item.get("agreement_notes"),item.get("classification_note"),"Versi bobot MRK #"+str(item["weight_approval_id"]) if item.get("weight_approval_id") else "") if v) or "—"
         fill(table.add_row(),(item.get("category"),indicator,item["unit"],item["green"],item["yellow"],item["red"],
             item["frequency"],item["pic"],item.get("evidence"),notes,show_weight(item["weight_pct"])))
     # Let long rows flow over pages instead of truncating them.
-    note=doc.add_paragraph("Bobot ditampilkan sesuai sumber (pembulatan dua desimal); tidak dinormalisasi.")
+    note=doc.add_paragraph("Bobot mengikuti versi persetujuan MRK yang berlaku untuk indikator dengan versi pembobotan; lainnya mengikuti sumber (dua desimal)." if any(x.get("weight_approval_id") for x in rows) else "Bobot ditampilkan sesuai sumber (pembulatan dua desimal); tidak dinormalisasi.")
     for r in note.runs:r.font.size=Pt(8)
     table._tbl.addnext(note._p)
     # Remove stale document author metadata from the template.

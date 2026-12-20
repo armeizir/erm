@@ -1,7 +1,7 @@
-{% extends "admin/base_site.html" %}
+{% extends "admin/base_site.html" %}{% load admin_urls %}
 {% block content %}
 {% if matrix_allowed %}<p><a href="{{ matrix_url }}">Matriks Draft KRI</a></p>{% endif %}
-<p><a class="button" href="{{ monitor_url }}">KRI Realization &amp; Monitoring</a></p>
+<p><a class="button" href="{% url opts|admin_urlname:'takeout' %}">Review Keputusan Take Out</a> · <a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> · <a class="button" href="{{ monitor_url }}">KRI Realization &amp; Monitoring</a></p>
 <p>Daftar KRI sesuai kewenangan unit. Status review terpisah dari status operasional Draft. Belum mengaktifkan RAS/EWS.</p>
 <form method="get"><input type="search" name="q" value="{{ q }}" placeholder="Cari kode, indikator, BPO"><button class="button">Cari</button></form>
 <table style="width:100%;margin:16px 0"><thead><tr><th>Kode</th><th>Risiko</th><th>BPO</th><th>Indikator</th><th>Status verifikasi</th></tr></thead><tbody>

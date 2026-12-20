@@ -1,4 +1,5 @@
 """Scoped read-only KRI readiness dashboard."""
+from . import kri_takeout_state as take
 from urllib.parse import urlencode
 from collections import Counter
 from django.apps import apps
@@ -33,17 +34,18 @@ def workflow_map(rows):
     return available,states
 
 def dashboard(admin,request):
-    kqr.authorize(admin,request)
+    from .kri_workflow_views import scope as role_scope
+    allowed_rows=role_scope(request.user)
     if request.method!="GET":return HttpResponseNotAllowed(["GET"])
     request.current_app=admin.admin_site.name
-    rows=list(kqr.scoped(admin,request).prefetch_related("agreement_items").order_by("risk__no_risiko","proposer","domain","code")[:2001])
+    rows=list(allowed_rows.prefetch_related("agreement_items","takeout_events").order_by("risk__no_risiko","proposer","domain","code")[:2001])
     if len(rows)>2000:return HttpResponseBadRequest("Jumlah KRI melampaui batas review 2000.")
     available,workflow=workflow_map(rows)
     all_items=[]
     for r in rows:
         q=severity_checks(r,rows)
         all_items.append(dict(row=r,quality=q,issues=[c for c in q["checks"] if c["state"]!="pass"],
-            workflow=workflow[r.pk],url=kqr.route(admin,"kqr_detail",r.pk),assistant_url=kqr.route(admin,"assistant",r.pk),locked=bool(list(r.agreement_items.all()))))
+            workflow=workflow[r.pk],takeout_url=kqr.route(admin,"takeout_detail",r.pk) if take.proposed(r) else "",url=kqr.route(admin,"kqr_detail" if admin.has_view_permission(request) else "workflow_detail",r.pk),assistant_url=kqr.route(admin,"assistant",r.pk) if admin.has_view_permission(request) else "",locked=bool(list(r.agreement_items.all()))))
     choices=dict(proposer=sorted({r.proposer for r in rows}),
                  risk=sorted({(str(r.risk_id),str(r.risk.no_risiko)) for r in rows},key=lambda v:(len(v[1]),v[1])),
                  domain=sorted({r.domain for r in rows}))
@@ -54,7 +56,8 @@ def dashboard(admin,request):
         return HttpResponseBadRequest("Filter KRI tidak valid. Kembali ke dashboard.")
     base={k:f[k] for k in ("proposer","risk","domain")}
     scope=select(all_items,**base)
-    items=select(scope,state=f["state"],issue=f["issue"],severity=f["severity"])
+    active_scope=[i for i in scope if not take.excluded(i["row"])]
+    items=select(active_scope,state=f["state"],issue=f["issue"],severity=f["severity"])
     report=summary(scope)
     groups=group_report(scope)
     path=kqr.route(admin,"kqr")
@@ -70,6 +73,7 @@ def dashboard(admin,request):
     for u in report["units"]:
         u["url"]=link(proposer=u["proposer"],risk=base["risk"],domain=base["domain"])
     for g in groups:
+        g["governance_url"]=kqr.route(admin,"takeout_weights",next(i["row"].pk for i in scope if take.group_key(i["row"])==g["key"]))
         g["equal_url"]=link("#weight-sim",**base,sim_group=g["key"],weight_mode="equal")
         g["prop_url"]=link("#weight-sim",**base,sim_group=g["key"],weight_mode="proportional")
     sim=None;sim_error=None;sim_group=None;mode=request.GET.get("weight_mode","")
@@ -80,7 +84,7 @@ def dashboard(admin,request):
         except ValueError as exc:sim_error=str(exc)
     if request.GET.get("export")=="xlsx":
         from .kri_readiness_export import export
-        data=export(items,f)
+        data=export(items,f,[i for i in scope if take.excluded(i["row"])])
         response=HttpResponse(data,content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         response["Content-Disposition"]='attachment; filename="PRISMA-KRI-Readiness-2027.xlsx"'
         response["Cache-Control"]="private, no-store"
@@ -90,7 +94,7 @@ def dashboard(admin,request):
         try:workflow_url=kqr.route(admin,"workflow")
         except NoReverseMatch:pass
     return render(request,kqr.BASE+"quality.html",kqr.ctx(admin,request,title="KRI Quality & Readiness Dashboard — 2027",
-        report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
+        matrix_allowed=admin.has_view_permission(request),takeout_url=kqr.route(admin,"takeout"),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
         issue_label=issue_labels.get(f["issue"],""),reset_url=path,scope_url=link(**base),export_url=link(**f,export="xlsx"),
-        workflow_available=available,workflow_url=workflow_url,workflow_counts=sorted(Counter(i["workflow"] for i in scope).items()),
+        workflow_available=available,workflow_url=workflow_url,workflow_counts=sorted(Counter(i["workflow"] for i in active_scope).items()),
         sim=sim,sim_group=sim_group,sim_error=sim_error,sim_mode="Bobot merata" if mode=="equal" else "Proporsional terhadap sumber"))

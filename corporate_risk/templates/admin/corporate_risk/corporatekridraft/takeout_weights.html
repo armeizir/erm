@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ queue_url }}">Daftar keputusan take out</a></p>
+<h2>Risiko #{{ row.risk.no_risiko }} · {{ row.proposer }} · {{ row.domain }}</h2>
+{% if pending %}<p class="errornote">Masih ada usulan take out belum selesai. Simulasi tidak dapat disahkan.</p>{% endif %}
+{% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+{% if approval %}<p>Versi terakhir #{{ approval.pk }} — {% if valid %}Disetujui dan berlaku{% else %}Tidak berlaku: cakupan/bobot sumber berubah{% endif %}.</p>{% else %}<p>Belum ada bobot kelompok yang disetujui MRK.</p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}"><input type="hidden" name="preview" value="{{ preview }}">
+<label for="mode">Metode:</label> <select name="mode" id="mode"><option value="equal" {% if mode == "equal" %}selected{% endif %}>Merata</option><option value="proportional" {% if mode == "proportional" %}selected{% endif %}>Proporsional terhadap bobot sumber</option><option value="manual" {% if mode == "manual" %}selected{% endif %}>Manual</option></select>
+<table style="width:100%;margin:15px 0"><thead><tr><th>Kode / indikator dipertahankan</th><th>Bobot sumber (%)</th><th>Bobot referensi / berlaku (%)</th><th>Simulasi / masukan manual (%)</th></tr></thead><tbody>{% for e in entries %}<tr><td>{{ e.row.code }} — {{ e.row.indicator }}</td><td>{{ e.source|default_if_none:"—" }}</td><td>{{ e.effective|default_if_none:"—" }}</td><td><input aria-label="Bobot {{ e.row.code }}" name="weight_{{ e.row.pk }}" value="{{ e.weight }}" inputmode="decimal" size="10"></td></tr>{% endfor %}</tbody></table>
+<button name="action" value="simulate">Simulasikan bobot</button>
+{% if can_approve %}<fieldset style="margin:16px 0"><legend>Persetujuan MRK</legend><label for="reason">Alasan pembobotan</label><textarea id="reason" name="reason" rows="3" maxlength="1500" style="width:70%"></textarea><p><label><input type="checkbox" name="confirm" value="yes"> Saya menyetujui cakupan dan total bobot tepat 100,00%.</label></p><button name="action" value="approve">Sahkan bobot</button></fieldset>{% endif %}</form>
+<h2>Riwayat pembobotan</h2><table><thead><tr><th>Versi</th><th>Waktu</th><th>MRK</th><th>Metode</th><th>Alasan</th><th>Bobot per ID KRI (%)</th></tr></thead><tbody>{% for a in history %}<tr><td>{{ a.pk }}</td><td>{{ a.created_at|date:"d/m/Y H:i" }}</td><td>{{ a.actor_name }}</td><td>{{ a.mode }}</td><td>{{ a.reason }}</td><td>{% for id,w in a.weights.items %}{{ id }}: {{ w }} · {% endfor %}</td></tr>{% empty %}<tr><td colspan="6">Belum ada persetujuan.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

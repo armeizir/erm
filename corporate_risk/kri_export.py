@@ -1,9 +1,10 @@
 """Read-only KRI register exports. Source thresholds, not operational results."""
+from . import kri_takeout_state as take
 from io import BytesIO
 from xml.sax.saxutils import escape
 
 TITLE = "MATRIKS KEY RISK INDICATOR (KRI) KORPORAT"
-NOTICE = ("Register draft — ambang dan bobot berdasarkan sumber BPO. "
+NOTICE = ("Register draft — bobot sumber atau versi MRK yang berlaku; take out disetujui nonaktif. "
           "Bukan realisasi indikator atau EWS aktif. Usul takeout masih perlu review.")
 HEADERS = ("Kode / identitas", "Kategori", "Key Risk Indicator", "Aman",
            "Hati-hati", "Bahaya", "Frekuensi", "PIC", "Sumber data / Evidence",
@@ -26,12 +27,12 @@ def values(row):
         join(row.indicator, n.get("classification_note"),
              "Satuan: "+fmt(n.get("target_unit"))+"; Metode: "+fmt(n.get("measurement_method")) if (n.get("source_kind")=="manual" or n.get("draft_revision")) else "",
              join("Target: " + fmt(n["target"]) + " " + fmt(n.get("target_unit"))) if n.get("target") not in (None, "") else "",
-             "Usul takeout — review MRK" if n.get("proposed_takeout") else ""),
+             take.label(row) if take.proposed(row) else ""),
         row.green, row.yellow, row.red, row.frequency, row.pic, row.evidence,
         join(n.get("notes"), "Review: " + row.review_notes if row.review_notes else "",
              join(row.source_file, n.get("source_sheet"),
                   "Baris " + fmt(n["source_row"]) if n.get("source_row") else "")),
-        join(n.get("weight_pct"), n.get("weight_exact") if n.get("weight_exact") else ""),
+        join(take.effective(row), take.exact(row)),
     )
 
 def pdf(rows, stamp):
@@ -130,7 +131,7 @@ def excel(rows, stamp):
     sheet.row_dimensions[4].height=30
     for i,r in enumerate(rows,5):
         n=r.source_notes or {}
-        weight=n.get("weight_pct")
+        weight=take.effective(r)
         try:
             if weight not in (None,""):
                 val=Decimal(str(weight))
@@ -139,8 +140,8 @@ def excel(rows, stamp):
             pass
         vals=(r.risk.summary.tahun,r.risk.no_risiko,r.risk.peristiwa_risiko,r.domain,r.proposer,r.revision,
               r.code,r.get_status_display(),r.category,join(r.indicator,"Metode: "+fmt(n.get("measurement_method"))) if (n.get("source_kind")=="manual" or n.get("draft_revision")) else r.indicator,r.green,r.yellow,r.red,r.frequency,r.pic,r.evidence,
-              n.get("target"),n.get("target_unit"),"Ya — review MRK" if n.get("proposed_takeout") else "",
-              weight,n.get("weight_exact"),n.get("notes"),r.review_notes,n.get("classification_note"),
+              n.get("target"),n.get("target_unit"),take.label(r) if take.proposed(r) else "",
+              weight,take.exact(r),n.get("notes"),r.review_notes,n.get("classification_note"),
               r.source_file,n.get("source_sheet"),n.get("source_row"))
         lines=1
         for j,v in enumerate(vals,1):

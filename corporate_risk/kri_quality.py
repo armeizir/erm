@@ -1,4 +1,5 @@
 """Deterministic KRI quality checks. No writes, no operational assessment."""
+from . import kri_takeout_state as take
 from decimal import Decimal, InvalidOperation
 import re
 
@@ -46,7 +47,8 @@ def severity_checks(row,peers=()):
         ("pic","PIC","Tentukan penanggung jawab."),
         ("evidence","Sumber data","Tentukan laporan atau bukti yang dapat diverifikasi."),
     ):
-        add(k,label,"pass" if norm(getattr(row,k,None)) else "block",hint)
+        value=norm(getattr(row,k,None))
+        add(k,label,"pass" if value and not (k=="evidence" and value.startswith("belum ditetapkan")) else "block",hint)
     for k,label,hint in (
         ("target_unit","Satuan","Lengkapi satuan pengukuran."),
         ("measurement_method","Metode","Lengkapi formula, populasi, pembilang/penyebut jika relevan, dan penanganan nilai kosong."),
@@ -56,11 +58,12 @@ def severity_checks(row,peers=()):
     add("classification","Klasifikasi","pass" if cls in ("leading","lagging") else "review" if cls.startswith(("leading","lagging")) else "block",
         "Konfirmasi secara eksplisit Leading atau Lagging; judul sheet bukan verifikasi substansi.")
     add("risk","Relasi profil risiko","pass" if row.risk_id else "block","Hubungkan dengan peristiwa risiko; MRK tetap menilai relevansi substansi.")
-    w=number(n.get("weight_pct"))
+    weight=take.effective(row)
+    w=number(weight)
     # Imported repeating decimals are valid Decimal values even though parser
     # refuses ambiguous short thousands strings.
     try:
-        w=Decimal(str(n.get("weight_pct"))) if n.get("weight_pct") not in (None,"") else None
+        w=Decimal(str(weight)) if weight not in (None,"") else None
         if w is not None and not w.is_finite():w=None
     except InvalidOperation:w=None
     add("weight","Bobot individu","pass" if w is not None and 0<=w<=100 else "block","Isi bobot 0–100%; kelompok pembobotan tetap perlu konfirmasi.")
@@ -78,10 +81,12 @@ def severity_checks(row,peers=()):
         add("target","Target vs hijau","review","Target/ambang tidak dapat dibandingkan otomatis; periksa manual.")
     else:
         add("target","Target vs hijau","review","Tetapkan target atau konfirmasi target tidak relevan.")
-    others=[p.code for p in peers if p.pk!=row.pk and p.risk_id==row.risk_id and norm(p.indicator)==norm(row.indicator) and norm(row.indicator)]
+    others=[p.code for p in peers if p.pk!=row.pk and not take.excluded(p) and p.risk_id==row.risk_id and norm(p.indicator)==norm(row.indicator) and norm(row.indicator)]
     add("duplicate","Duplikasi teks","review" if others else "pass","Indikator sama persis: "+", ".join(others[:8]) if others else "Tidak ada duplikasi teks identik pada risiko ini; kemiripan substansi belum dinilai.")
-    if n.get("proposed_takeout"):
+    if take.unresolved(row):
         add("takeout","Usul takeout","block","Selesaikan keputusan takeout melalui MRK sebelum BA.")
+    if not take.excluded(row) and take.weight_error(row):
+        add("group_weight","Persetujuan bobot kelompok","block",take.weight_error(row))
     state="Perlu dilengkapi" if any(c["state"]=="block" for c in checks) else "Perlu review" if any(c["state"]=="review" for c in checks) else "Siap review MRK"
     passed=sum(c["state"]=="pass" for c in checks)
     enrich(row,checks)
@@ -93,11 +98,11 @@ def groups(rows):
         key=(r.risk_id,r.proposer,r.domain)
         g=result.setdefault(key,dict(risk=str(r.risk.no_risiko),proposer=r.proposer,domain=r.domain,count=0,excluded=0,total=Decimal(0),missing=0))
         n=r.source_notes or {}
-        if n.get("proposed_takeout"):
+        if take.blocked(r):
             g["excluded"]+=1;continue
         g["count"]+=1
         try:
-            w=Decimal(str(n.get("weight_pct")))
+            w=Decimal(str(take.effective(r)))
             if not w.is_finite() or not 0<=w<=100:raise InvalidOperation
             g["total"]+=w
         except (InvalidOperation,ValueError,TypeError):g["missing"]+=1

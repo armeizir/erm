@@ -1,4 +1,5 @@
 """Actual monitoring only after verified KRI and matching BA evidence. Never sends alerts."""
+from . import kri_takeout_state as take
 import hashlib,json
 from datetime import timedelta
 from django.core.exceptions import PermissionDenied,ValidationError
@@ -10,7 +11,7 @@ from .kri_monitoring_models import KRIMonitorSetup as Setup,KRIRealization as Re
 from .kri_agreement_models import KRIAgreementEvidence
 
 def gate(row):
-    if (row.source_notes or {}).get("proposed_takeout"):return None,None,"Usul takeout belum diselesaikan."
+    if take.blocked(row):return None,None,take.label(row)
     w=wf.wf_for(row)
     if not w or w.state!="verified" or w.subject_hash!=wf.subject(row):return None,None,"KRI belum diverifikasi MRK pada revisi ini."
     if wf.blocking(row):return None,None,"Pemeriksaan wajib KRI belum lengkap."

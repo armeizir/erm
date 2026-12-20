@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ queue_url }}">Daftar usulan take out</a> · <a href="{{ weight_url }}">Review bobot kelompok</a></p>
+<h2>{{ row.indicator }}</h2><p>Risiko #{{ row.risk.no_risiko }} — {{ row.risk.peristiwa_risiko }} · {{ row.proposer }} · {{ row.domain }}</p>
+<p><strong>{{ row.takeout_label }}</strong></p><p><strong>Alasan BPO (sumber):</strong> {{ row.source_notes.notes|default:"Belum dicatat" }}</p>
+<p>Catatan review sumber: {{ row.review_notes|default:"—" }}</p>
+<h2>Perbandingan indikator</h2>
+<div style="overflow:auto"><table style="width:100%"><thead><tr><th>Kode</th><th>Indikator</th><th>Satuan / metode</th><th>Aman</th><th>Hati-hati</th><th>Bahaya</th><th>PIC / frekuensi</th><th>Bukti</th></tr></thead><tbody>
+<tr style="background:#e5eef1;color:#163c49"><td>{{ row.code }} (usulan)</td><td>{{ row.indicator }}</td><td>{{ row.source_notes.target_unit }} / {{ row.source_notes.measurement_method }}</td><td>{{ row.green }}</td><td>{{ row.yellow }}</td><td>{{ row.red }}</td><td>{{ row.pic }} / {{ row.frequency }}</td><td>{{ row.evidence }}</td></tr>
+{% for c in candidates %}<tr><td>{{ c.code }}</td><td>{{ c.indicator }}</td><td>{{ c.source_notes.target_unit }} / {{ c.source_notes.measurement_method }}</td><td>{{ c.green }}</td><td>{{ c.yellow }}</td><td>{{ c.red }}</td><td>{{ c.pic }} / {{ c.frequency }}</td><td>{{ c.evidence }}</td></tr>{% endfor %}</tbody></table></div>
+{% if actions %}<form method="post" style="margin:20px 0">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+<fieldset class="module aligned"><h2>Keputusan / klarifikasi</h2><div class="form-row"><label for="action">Keputusan</label><select id="action" name="action" required>{% for a,b in actions %}<option value="{{ a }}">{{ b }}</option>{% endfor %}</select></div>
+<div class="form-row"><label for="replacement">Indikator pengganti (jika relevan)</label><select name="replacement" id="replacement"><option value="">Tidak ada</option>{% for c in candidates %}<option value="{{ c.pk }}">{{ c.code }} — {{ c.indicator|truncatechars:100 }}</option>{% endfor %}</select></div>
+<div class="form-row"><label for="reason">Catatan dan alasan keputusan</label><textarea name="reason" id="reason" rows="4" maxlength="1500" required style="width:70%"></textarea></div></fieldset>
+<p>Keputusan akhir tidak dapat dibalik pada versi ini. Pastikan referensi dan alasan benar. Pengesahan ini bukan BA atau aktivasi EWS.</p><input type="submit" value="Simpan keputusan / klarifikasi"></form>{% else %}<p>Tidak ada aksi untuk peran atau status ini.</p>{% endif %}
+<h2>Riwayat keputusan</h2><table style="width:100%"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Pengganti</th><th>Catatan</th></tr></thead><tbody>{% for e in events %}<tr><td>{{ e.created_at|date:"d/m/Y H:i" }}</td><td>{{ e.actor_name }}</td><td>{{ e.action }}</td><td>{{ e.snapshot.replacement.code|default:"—" }}</td><td>{{ e.reason|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="5">Belum ada keputusan.</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

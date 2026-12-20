@@ -59,6 +59,13 @@ class EditForm(manual.ManualKRIForm):
         cls=str(initial.get("classification") or "").lower()
         initial["classification"]="Leading" if cls.startswith("leading") else "Lagging" if cls.startswith("lagging") else ""
         super().__init__(*args,initial=initial,**kwargs)
+        from . import kri_takeout_state as take
+        approval,_=take.approval(row)
+        if approval:
+            self.fields["weight"].disabled=True
+            self.fields["weight"].required=False
+            self.initial["weight"]=None
+            self.fields["weight"].help_text="Bobot sumber: "+str(take.source(row))+"; bobot efektif: "+str(take.effective(row))+". Diatur melalui persetujuan kelompok MRK."
         self.fields["code"]=forms.CharField(label="Kode KRI",max_length=80,disabled=True)
         self.fields["proposer"].choices=list(self.fields["proposer"].choices)+[(row.proposer,row.proposer)] if row.proposer not in dict(self.fields["proposer"].choices) else self.fields["proposer"].choices
         self.fields["frequency"].choices=list(self.fields["frequency"].choices)+[(row.frequency,row.frequency)] if row.frequency not in dict(self.fields["frequency"].choices) else self.fields["frequency"].choices
@@ -82,9 +89,9 @@ def candidate(row,d):
         setattr(obj,k,d[k])
     for k,v in META.items():
         n[v]=d[k]
-    try: same=Decimal(str(n.get("weight_pct")))==d["weight"]
+    try: same=(d["weight"] is None and n.get("weight_pct") in (None,"")) or Decimal(str(n.get("weight_pct")))==d["weight"]
     except InvalidOperation: same=False
-    if not same:
+    if not same and d["weight"] is not None:
         n["weight_pct"]=format(d["weight"],"f")
         n.pop("weight_exact",None)
     obj.source_notes=n
@@ -142,6 +149,11 @@ def edit(admin,request,pk):
                     current=scoped().select_for_update().get(pk=pk)
                     if not kri_workflow.can_edit(current) or token(current)!=d["token"]:
                         raise ValidationError("Draft berubah atau sudah terikat BA. Muat ulang halaman.")
+                    from . import kri_takeout_state as take
+                    approval,_=take.approval(current)
+                    if approval:
+                        # Disabled field is never allowed to replace source, even if source is malformed.
+                        d["weight"]=None
                     obj=revised(current,d,request.user)
                     if obj is not None:
                         obj.full_clean()

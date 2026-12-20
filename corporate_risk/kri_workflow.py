@@ -1,4 +1,5 @@
 """Explicit review transitions; no EWS, RAS, metric or BA signing mutation."""
+from . import kri_takeout_state as take
 import hashlib,json
 from django.core.exceptions import PermissionDenied,ValidationError
 from django.db import transaction
@@ -23,7 +24,10 @@ def mrk(user):
 
 def subject(row):
     # KQR hashes source plus all editable values; bind contextual risk title/year as well.
-    raw=json.dumps([kqr.token(row),row.risk.no_risiko,row.risk.peristiwa_risiko,row.risk.summary.tahun],
+    data=[kqr.token(row),row.risk.no_risiko,row.risk.peristiwa_risiko,row.risk.summary.tahun]
+    marker=take.marker(row)
+    if marker is not None:data.append(marker)
+    raw=json.dumps(data,
                    ensure_ascii=False,default=str,sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()
 
@@ -34,9 +38,10 @@ def wf_for(row,lock=False):
 
 def can_edit(row):
     w=wf_for(row)
-    return not row.agreement_items.exists() and (not w or w.state=="revision_required")
+    return not take.excluded(row) and not row.agreement_items.exists() and (not w or w.state=="revision_required")
 
 def status(row):
+    if take.excluded(row):return take.label(row)
     w=wf_for(row)
     links=row.agreement_items.all()
     if links.exists():
@@ -49,6 +54,8 @@ def status(row):
 def ba_error(row,unit=None,method=None):
     if str(row.risk.summary.tahun)!="2027":return ""
     if row.agreement_items.exists():return "KRI sudah terikat BA."
+    if take.blocked(row):return take.label(row)
+    if take.weight_error(row):return take.weight_error(row)
     w=wf_for(row)
     if not w or w.state!="verified" or w.subject_hash!=subject(row):
         return "KRI harus diverifikasi MRK pada revisi yang sama sebelum BA."
@@ -60,7 +67,7 @@ def ba_error(row,unit=None,method=None):
     return ""
 
 def actions(user,row,w):
-    if row.agreement_items.exists():return []
+    if take.excluded(row) or row.agreement_items.exists():return []
     state=w.state if w else "draft"
     result=[]
     if bpo(user,row):
@@ -75,7 +82,7 @@ def actions(user,row,w):
 
 def blocking(row):
     q=kqr.examine(row)
-    return [c["label"] for c in q["checks"] if c["state"]=="block"]
+    return [c["label"] for c in q["checks"] if c["state"]=="block"] + ([take.weight_error(row)] if take.weight_error(row) else [])
 
 @transaction.atomic
 def transition(user,pk,action,reason,expected,confirmed=False):

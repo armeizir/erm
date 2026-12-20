@@ -156,7 +156,8 @@ def kri_report(profile, rows, leaders, rels, detail=False):
     report=summary([dict(row=r,quality=severity_checks(r,draft)) for r in draft])
     groups=group_report([dict(row=r) for r in draft])
     available,states=workflow_map(draft)
-    active=[r for r in draft if not (r.source_notes or {}).get('proposed_takeout')]
+    from corporate_risk.kri_takeout_state import excluded
+    active=[r for r in draft if not excluded(r)]
     pairs={(r.risk_id,normalize(r.proposer)) for r in active}
     existing={normalize(r.proposer) for r in active}
     gaps=[]; no_draft_units=set(); unknown=[]

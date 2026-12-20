@@ -3635,10 +3635,14 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
         from . import kri_monitoring_views as mon
         from . import kri_ews_views as kew
         from . import kri_assistant_views as assistant
+        from . import kri_takeout_views as takeout
 
         prefix = "corporate_risk_corporatekridraft_kri_ba_"
         protect = self.admin_site.admin_view
         return [
+            path("takeout/", protect(lambda request: takeout.queue(self, request)), name="corporate_risk_corporatekridraft_takeout"),
+            path("takeout/<int:pk>/", protect(lambda request, pk: takeout.detail(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_detail"),
+            path("takeout/<int:pk>/weights/", protect(lambda request, pk: takeout.weights(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_weights"),
             path("manual/add/", protect(lambda request: kri_manual.create(self, request)), name="corporate_risk_corporatekridraft_manual_add"),
             path("quality/", protect(lambda request: kqr.dashboard(self, request)), name="corporate_risk_corporatekridraft_kqr"),
             path("quality/<int:pk>/", protect(lambda request, pk: kqr.detail(self, request, pk)), name="corporate_risk_corporatekridraft_kqr_detail"),
@@ -3666,7 +3670,7 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
             "agreement__document", "agreement__snapshot").annotate(
             signed=Exists(KRIAgreementEvidence.objects.filter(agreement_id=OuterRef("agreement_id"))))
         return super().get_queryset(request).prefetch_related(
-            Prefetch("agreement_items", queryset=links, to_attr="ba_links"))
+            Prefetch("agreement_items", queryset=links, to_attr="ba_links"), "takeout_events")
 
     def has_module_permission(self, request):
         return request.user.is_active and request.user.is_superuser

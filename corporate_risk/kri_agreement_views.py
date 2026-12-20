@@ -1,4 +1,5 @@
 """Superuser-only BA workspace; creates new records, never updates KRI/RAS/EWS."""
+from . import kri_takeout_state as take
 import hashlib
 import json
 from io import BytesIO
@@ -100,10 +101,11 @@ def rows_for(admin,request):
 
 def snapshot_row(r, unit, method):
     n=r.source_notes or {}
-    return dict(kri_id=r.pk,code=r.code,indicator=r.indicator,category=r.category,domain=r.domain,
+    approval,valid=take.approval(r)
+    return dict(**({"weight_approval_id":approval.pk,"weight_source":take.source(r)} if valid else {}),kri_id=r.pk,code=r.code,indicator=r.indicator,category=r.category,domain=r.domain,
                 revision=r.revision,unit=unit,method=method,green=r.green,yellow=r.yellow,red=r.red,
-                frequency=r.frequency,pic=r.pic,evidence=r.evidence,weight_pct=n.get("weight_pct"),
-                weight_exact=n.get("weight_exact"),proposed_takeout=bool(n.get("proposed_takeout")),
+                frequency=r.frequency,pic=r.pic,evidence=r.evidence,weight_pct=take.effective(r),
+                weight_exact=take.exact(r),proposed_takeout=take.blocked(r),
                 source_file=r.source_file,source_sheet=n.get("source_sheet"),source_row=n.get("source_row"),
                 source_sha256=r.source_sha256,review_notes=r.review_notes,
                 agreement_notes=n.get("notes"),classification_note=n.get("classification_note"))
@@ -136,7 +138,7 @@ def create(admin,request):
                 errors.append(f"{r.code}: satuan wajib diisi (gunakan 'Tidak berlaku' bila relevan).")
             if len(request.POST.get("unit_"+str(r.pk),""))>100 or len(request.POST.get("method_"+str(r.pk),""))>1500:
                 errors.append(f"{r.code}: satuan/metode terlalu panjang.")
-            if (r.source_notes or {}).get("proposed_takeout"):
+            if take.blocked(r):
                 errors.append(f"{r.code}: masih berstatus usul takeout; selesaikan review sebelum dimasukkan ke BA.")
         if not errors:
             # Verify the user-reviewed source is still current; stale page cannot silently create a different BA.
@@ -187,7 +189,7 @@ def create(admin,request):
         records.append(dict(r=r,token=row_token(r),selected=str(r.pk) in selected,
             unit=request.POST.get("unit_"+str(r.pk),n.get("target_unit") or ""),
             method=request.POST.get("method_"+str(r.pk),n.get("measurement_method") or ""),
-            weight=n.get("weight_pct"),takeout=bool(n.get("proposed_takeout")),workflow_error=ba_error(r)))
+            weight=take.effective(r),takeout=take.blocked(r),workflow_error=ba_error(r)))
     return render(request,BASE+"create.html",context(admin,request,title="Buat BA Kesepakatan KRI",form=form,records=records,errors=errors))
 
 class StaleKRI(Exception):
