@@ -71,8 +71,11 @@ class AwarenessUnitTargetInline(admin.TabularInline):
     ordering = ("order", "unit_name")
 
 
+# PRISMA_AWARENESS_SCHEDULER_V1
+from .scheduler_admin import AwarenessScheduleAdminMixin
+
 @admin.register(AwarenessCampaign)
-class AwarenessCampaignAdmin(StaffAwarenessAdminMixin, admin.ModelAdmin):
+class AwarenessCampaignAdmin(AwarenessScheduleAdminMixin, StaffAwarenessAdminMixin, admin.ModelAdmin):
     list_display = (
         "title",
         "topic",

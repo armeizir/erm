@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ back_url }}">Kembali ke jadwal</a></p>
+<h2>{{ subject }}</h2>
+<p>Email tujuan: {{ recipient|default:"Belum ditentukan" }}</p>
+<p>Pratinjau data saat ini. Tidak mengirim email.</p>
+<iframe title="Preview email awareness" sandbox srcdoc="{{ email_html|force_escape }}" style="width:100%;max-width:900px;height:78vh;border:1px solid #ccc;background:white"></iframe>
+{% endblock %}

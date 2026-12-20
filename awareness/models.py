@@ -319,3 +319,6 @@ class AwarenessAnswer(models.Model):
 
     def __str__(self):
         return f"{self.attempt} - {self.question_id}: {self.selected_answer}"
+
+# PRISMA_AWARENESS_SCHEDULER_V1
+from .scheduler_models import AwarenessEmailSchedule, AwarenessEmailDelivery

@@ -316,11 +316,8 @@ def awareness_group_result_rows(campaign, hide_small_groups=False):
         },
     }
 
-def send_awareness_notification(campaign, recipients, request=None, base_url=None):
-    recipients = [email for email in recipients if email]
-    if not recipients:
-        return 0
-
+# PRISMA_AWARENESS_SCHEDULER_V1
+def render_awareness_notification(campaign, request=None, base_url=None):
     app_setting = AppSetting.get_solo()
     is_closed = campaign.has_ended()
     progress = awareness_progress_rows(campaign)
@@ -346,6 +343,15 @@ def send_awareness_notification(campaign, recipients, request=None, base_url=Non
     subject = campaign_subject(campaign)
     text_body = render_to_string("awareness/email/notification.txt", context)
     html_body = render_to_string("awareness/email/notification.html", context)
+    return app_setting, subject, text_body, html_body
+
+
+def send_awareness_notification(campaign, recipients, request=None, base_url=None):
+    recipients = [email for email in recipients if email]
+    if not recipients:
+        return 0
+    app_setting, subject, text_body, html_body = render_awareness_notification(
+        campaign, request=request, base_url=base_url)
     from_email = app_setting.default_from_email or getattr(settings, "DEFAULT_FROM_EMAIL", None)
     connection = None
     if app_setting.email_smtp_aktif and app_setting.email_host:

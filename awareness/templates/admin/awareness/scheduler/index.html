@@ -1,0 +1,41 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<style>
+.aw-schedule{max-width:1050px}.aw-panel{border:1px solid var(--hairline-color,#ddd);border-radius:8px;padding:18px;margin:18px 0}.aw-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}.aw-fields label{display:block;font-weight:600;margin-bottom:6px}.aw-fields input:not([type=checkbox]),.aw-fields select{width:100%;box-sizing:border-box;max-width:400px}.aw-fields ul{list-style:none;padding:0}.aw-fields ul label{font-weight:400;display:inline}.aw-history{overflow-x:auto}.aw-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px}
+</style>
+<div class="aw-schedule">
+  <p><a href="{{ back_url }}">Kembali ke daftar campaign</a></p>
+  <h2>{{ campaign.title }}</h2>
+  <p>Periode campaign: {{ campaign.start_date|date:"d/m/Y" }} – {{ campaign.end_date|date:"d/m/Y" }}</p>
+  <div class="aw-panel">
+    <h2>Pengiriman otomatis: {% if schedule.enabled %}Aktif{% else %}Nonaktif{% endif %}</h2>
+    <p>Jadwal berjalan dengan waktu WIB jika scheduler server telah diaktifkan. Maksimal satu email otomatis per campaign per tanggal; tidak mengejar jadwal yang terlewat lebih dari 15 menit.</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="aw-fields">
+        {% for field in form %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}</div>
+        {% endfor %}
+      </div>
+      <p>Untuk frekuensi satu kali, isi tanggal mulai dan berakhir dengan tanggal yang sama.</p>
+      <div class="aw-actions">
+        <input type="submit" value="Simpan Jadwal" class="default">
+        <a class="button" href="{{ preview_url }}">Preview Email</a>
+      </div>
+      <p class="help">Preview memakai data terkini dan alamat yang sudah disimpan; pengiriman menggunakan data terkini pada waktu jadwal.</p>
+    </form>
+    {% if schedule.enabled %}
+    <form method="post" class="aw-actions">{% csrf_token %}<button type="submit" name="action" value="disable">Nonaktifkan Jadwal</button></form>
+    {% endif %}
+  </div>
+  <div class="aw-panel aw-history">
+    <h2>Riwayat Pengiriman Otomatis</h2>
+    <p>Backend menerima pesan bukan bukti diterima di inbox. Status belum terkonfirmasi atau sedang diproses harus diperiksa manual; sistem tidak mengirim ulang otomatis.</p>
+    <table>
+      <thead><tr><th>Tanggal / jam WIB</th><th>Email tujuan</th><th>Status</th><th>Keterangan</th></tr></thead>
+      <tbody>{% for row in history %}<tr><td>{{ row.scheduled_date|date:"d/m/Y" }} · {{ row.scheduled_time|time:"H:i" }}</td><td>{{ row.recipient }}</td><td>{{ row.get_status_display }}</td><td>{{ row.detail }}</td></tr>{% empty %}<tr><td colspan="4">Belum ada riwayat.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
