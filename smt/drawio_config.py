@@ -3,7 +3,7 @@ import os
 from urllib.parse import urlsplit
 
 INTERNAL_EDITOR = "https://drawio.plnbatam.com/"
-INTERNAL_IP_EDITOR = "https://10.28.22.131:8443/"
+INTERNAL_PORT_EDITOR = "https://erm.plnbatam.com:8443/"
 EXTERNAL_DUMMY_EDITOR = "https://embed.diagrams.net/"
 
 
@@ -14,9 +14,9 @@ def editor_url(environ=None):
         return ""
     if any(ord(c) <= 32 or ord(c) == 127 for c in value) or "\\" in value:
         return ""
-    # Explicit internal HTTPS IP endpoint.
-    if value in (INTERNAL_IP_EDITOR, INTERNAL_IP_EDITOR.rstrip("/")):
-        return INTERNAL_IP_EDITOR
+    # Explicit internal HTTPS editor endpoint.
+    if value in (INTERNAL_PORT_EDITOR, INTERNAL_PORT_EDITOR.rstrip("/")):
+        return INTERNAL_PORT_EDITOR
 
     # A new internal hostname requires explicit review, not a wildcard allowlist.
     if value in (INTERNAL_EDITOR, INTERNAL_EDITOR.rstrip("/")):
