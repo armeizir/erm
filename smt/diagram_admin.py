@@ -1,5 +1,3 @@
-import os
-from urllib.parse import urlsplit
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse, HttpResponseNotAllowed
@@ -12,15 +10,7 @@ from .diagram_service import validate_xml, EMPTY_XML, MAX_XML
 from .diagram_output import normalize_png
 
 
-def editor_url():
-    # Only loopback editors in v1. Explicit dummy-only online opt-in.
-    value = os.environ.get('PRISMA_DRAWIO_URL', '')
-    if value == 'https://embed.diagrams.net/' and os.environ.get('PRISMA_DRAWIO_DUMMY_ONLY') == '1':
-        return value
-    p = urlsplit(value)
-    if p.scheme == 'http' and p.hostname in {'localhost', '127.0.0.1'} and not (p.username or p.password or p.query or p.fragment):
-        return value
-    return ''
+from .drawio_config import editor_url
 
 class ProcessDesignerMixin:
     def process_designer(self, request, object_id):
