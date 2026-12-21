@@ -121,6 +121,7 @@ class RiskAdminSite(AdminSite):
             # 3. Profil Risiko Bidang / Unit Bisnis
             "/admin/risk/reassessmentsummary/",
             "/admin/risk/reassessmentitem/",
+            "/admin/risk/picontrolassessment/",
             "/admin/risk/risktreatmentchangerequest/",
             "/admin/risk/profilecompletenessmonitor/",
             "/admin/risk/profilecompletenessassessment/",
@@ -383,6 +384,7 @@ class RiskAdminSite(AdminSite):
                             item("Profil Risiko Unit/Bidang", "/admin/risk/reassessmentsummary/"),
                             item("Monitoring Kelengkapan", "/admin/risk/profilecompletenessmonitor/"),
                             item("Item Risiko Unit/Bidang", "/admin/risk/reassessmentitem/"),
+                            item("Penilaian Efektivitas Kontrol (PI MRK-02)", "/admin/risk/picontrolassessment/"),
                             item("Perubahan Rencana Perlakuan", "/admin/risk/risktreatmentchangerequest/"),
                         ],
                     },

@@ -7185,3 +7185,7 @@ from .ews_admin import register_ews
 from django.conf import settings as ews_release_settings
 if ews_release_settings.PRISMA_LEGACY_EWS_ENABLED:
     register_ews(risk_admin_site)
+
+# PRISMA_PI_MRK02_ALIGNMENT_V1
+from .pi_control_admin import register as register_pi_control
+register_pi_control(risk_admin_site)

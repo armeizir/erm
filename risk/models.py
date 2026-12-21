@@ -4577,3 +4577,6 @@ if ews_release_settings.PRISMA_LEGACY_EWS_ENABLED:
 
 # PRISMA_MRK_WA_CENTER_V3
 from .mrk_wa_models import MRKWhatsAppSchedule, MRKWhatsAppAudit
+
+# PRISMA_PI_MRK02_ALIGNMENT_V1
+from .pi_control_models import PIControlAssessment, PIControlReview

@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><strong>{{ assessment.unit }} | {{ assessment.period }}</strong></p>
+<p>{{ assessment.method_version }} — hasil evaluasi terpisah dari skor risiko dan efektivitas perlakuan MRR.</p>
+<table><tbody>
+<tr><th>Kontrol saat dinilai</th><td><pre style="white-space:pre-wrap">{{ assessment.control_snapshot }}</pre></td></tr>
+<tr><th>Menangani penyebab/dampak</th><td>{{ assessment.get_q1_display }}</td></tr>
+<tr><th>Dokumentasi dan komunikasi</th><td>{{ assessment.get_q2_display }}</td></tr>
+<tr><th>Konsistensi penerapan</th><td>{{ assessment.get_q3_display }}</td></tr>
+<tr><th>Skor / kategori / faktor</th><td>{{ assessment.score }} / {{ assessment.rating }} / {{ assessment.factor }}</td></tr>
+<tr><th>Referensi bukti</th><td>{{ assessment.evidence }}</td></tr>
+<tr><th>Dasar penilaian</th><td>{{ assessment.note }}</td></tr>
+</tbody></table>
+<p>Verifikasi hanya mencatat keputusan reviewer. Jika kontrol berubah, kembalikan dan minta penilaian baru. Tidak menulis ke master, MRR, RAS, atau eksposur.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<input type="submit" value="Simpan review"></form>
+{% endblock %}
