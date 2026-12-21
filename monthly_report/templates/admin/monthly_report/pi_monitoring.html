@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<style>.pi-grid{overflow:auto;margin-bottom:24px}.pi-grid table{min-width:1100px}.pi-grid th{white-space:normal;background:#245666;color:white}.pi-grid td{min-width:120px;max-width:360px;white-space:normal;vertical-align:top}.pi-note{padding:12px;border-left:4px solid #b28929;margin:12px 0;background:var(--darkened-bg)}@media print{.pi-actions,#header,#nav-sidebar,.breadcrumbs{display:none}.pi-grid{overflow:visible}.pi-grid table{min-width:0;font-size:8pt}.pi-grid td{min-width:0} }</style>
+<h2>{{ report.reassessment }} | {{ report.periode.nama_periode }}</h2>
+<p>Status MRR: <strong>{{ report.get_status_display }}</strong> · ID {{ report.pk }} · Versi {{ report.versi }}</p>
+<div class="pi-note">Pemetaan terhadap draf PI MRK-02 Rev.06, bukan laporan resmi yang disahkan. Nilai tidak dihitung ulang. Atribut yang belum terpetakan tidak dianggap nol atau Aman. Untuk MRR Approved/Locked, hanya snapshot profil tersimpan yang digunakan pada kertas kerja ini. {% if missing_snapshot %}<strong>{{ missing_snapshot }} item belum memiliki snapshot; atribut profil terkait tidak ditampilkan dari data live.</strong>{% endif %}</div>
+<div class="pi-actions"><a class="button" href="{{ web_url }}">Laporan MRR existing</a> <a class="button" href="{{ heatmap_url }}">Lampiran 3.C — Peta Risiko III.C existing</a> {% if excel_url %}<a class="button" href="{{ excel_url }}">Export Excel Kertas Kerja</a>{% endif %}</div>
+{% for section in tables %}
+<h2>{{ section.name }}</h2>
+<div class="pi-grid"><table><thead><tr>{% for header in section.headers %}<th>{{ header }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in section.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% empty %}<tr><td colspan="{{ section.headers|length }}">Tidak ada item laporan.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endfor %}
+<h2>Lampiran 5 — Cakupan laporan</h2>
+<ul><li>Ringkasan, profil, pemantauan, mitigasi dan kejadian: lihat MRR existing.</li><li>Prediksi akhir tahun, kompetensi/pelatihan dan foto: perlu pemetaan bukti terpisah.</li><li>Dokumen final dan penandatangan mengikuti persetujuan yang berlaku.</li></ul>
+{% endblock %}

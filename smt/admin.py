@@ -100,11 +100,13 @@ from .flow_admin import AIFlowAdminMixin
 from .diagram_admin import ProcessDesignerMixin
 
 
-class DocumentAdmin(ProcessDesignerMixin, AIFlowAdminMixin, AIReviewAdminMixin, admin.ModelAdmin):
+from .pi_alignment_admin import PiAlignmentMixin
+
+class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AIReviewAdminMixin, admin.ModelAdmin):
     form = DocumentForm
     change_form_template = "admin/smt/change_form.html"
     kind = None
-    list_display = ("nomor", "judul", "unit_pemilik", "revisi", "status", "tanggal_berlaku", "lihat_pdf")
+    list_display = ("nomor", "judul", "unit_pemilik", "revisi", "status", "tanggal_berlaku", "lihat_pdf", "pi_alignment_link")
     list_filter = ("status", "unit_pemilik")
     search_fields = ("nomor", "judul")
     readonly_fields = ("dibuat_pada", "diperbarui_pada", "riwayat_revisi", "revisi_sebelumnya")

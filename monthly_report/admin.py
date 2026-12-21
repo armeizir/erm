@@ -2051,8 +2051,10 @@ class MonthlyRiskReportGroupFilter(admin.SimpleListFilter):
         return queryset
 
 
+from .pi_monitoring_admin import PiMonitoringMixin
+
 @admin.register(MonthlyRiskReport, site=risk_admin_site)
-class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
+class MonthlyRiskReportAdmin(PiMonitoringMixin, NASEvidenceAdminMixin, admin.ModelAdmin):
     form = MonthlyRiskReportAdminForm
     inlines = [
         MonthlyRiskReportEvidenceInline,
@@ -2131,6 +2133,7 @@ class MonthlyRiskReportAdmin(NASEvidenceAdminMixin, admin.ModelAdmin):
         "pairing_review_column",
         "notification_button",
         "web_button",
+        "pi_monitoring_link",
         "excel_button",
         "import_profile_button",
         "duplicate_next_month_button",
