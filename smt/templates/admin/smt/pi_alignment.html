@@ -10,6 +10,8 @@
 {% for row in rows %}<tr><td>{{ row.number }}. {{ row.title }} <small>(ID {{ row.key }})</small></td><td>{{ row.clause }}</td><td>{{ row.module }}</td><td>{{ row.note }}</td></tr>{% empty %}<tr><td colspan="4">Belum ada katalog yang dapat dipetakan.</td></tr>{% endfor %}
 </tbody></table></div>
 <h2>Akses modul sesuai izin</h2>
+{% if corporate_url %}<p><a class="button" href="{{ corporate_url }}">Kertas Kerja PI Korporat 2027</a></p>{% endif %}
+{% if clean_url %}<p><a class="button" href="{{ clean_url }}">Bersihkan Catatan Editorial Lampiran</a></p>{% endif %}
 {% for label,url in links %}<a class="button" href="{{ url }}">{{ label }}</a> {% empty %}<p>Akses modul mengikuti permission dan cakupan unit pengguna.</p>{% endfor %}
 <p>Kertas Kerja PI tersedia pada baris MRR. Tidak ada hasil data MRR yang disalin ke dokumen SMT.</p>
 {% endblock %}

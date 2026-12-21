@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ back }}">Kembali ke Pemetaan PRISMA</a></p>
+<p>{{ document.nomor }} · Rev. {{ document.revisi }}. Hanya keterangan editorial utuh pada lampiran aktif yang dihapus. Arsip, tabel, uraian substantif, isi PDF unggahan, dan Rev.05 tidak berubah.</p>
+{% if changes %}
+<table><thead><tr><th>Lampiran</th><th>Keterangan yang akan dihapus</th></tr></thead><tbody>
+{% for number,part,note in changes %}<tr><td>{{ number }}{% if part %}.{{ part }}{% endif %}</td><td>{{ note }}</td></tr>{% endfor %}
+</tbody></table>
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<p>PDF dibuat ulang, backup disimpan, dan verifikasi/pengesahan perlu diulang.</p>
+<button type="submit" class="default">Hapus catatan editorial</button></form>
+{% else %}<p>Tidak ditemukan catatan editorial dengan pola yang disetujui.</p>{{ form.non_field_errors }}{% endif %}
+{% endblock %}

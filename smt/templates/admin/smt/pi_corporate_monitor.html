@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ back }}">Kembali ke Pemetaan PRISMA</a></p>
+<p>{{ document.nomor }} · Rev. {{ document.revisi }} · {{ document.get_status_display }} | Data live per {{ today|date:"d/m/Y" }} WIB. Pemetaan draft, bukan laporan yang disahkan.</p>
+<form method="get"><label for="profile">Profil Risiko 2027:</label>
+<select id="profile" name="profile" required><option value="">Pilih profil</option>{% for p in profiles %}<option value="{{ p.summary_id }}"{% if selected == p.summary_id|stringformat:"s" %} selected{% endif %}>{{ p.summary__judul }} ({{ p.summary__status }})</option>{% endfor %}</select>
+<button type="submit">Tampilkan</button></form>
+{% if selected %}
+<p><a class="button" href="?profile={{ selected }}&amp;format=xlsx">Ekspor Excel</a></p>
+<h2>3.A — Cakupan risiko dan pemantauan</h2>
+<p>K/D/L: kemungkinan, dampak, level tercatat. Tidak ada perhitungan ulang atau penetapan risiko baru. KRI terdaftar termasuk take out; kesiapan monitoring mengikuti gate existing. EWS aktif tercatat bukan bukti pengiriman alert.</p>
+<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Risiko</th><th>Risk Leader</th><th>Inheren K/D/L</th><th>Residual K/D/L</th><th>KRI terdaftar</th><th>Take Out disetujui</th><th>Usul belum selesai</th><th>Siap konfigurasi</th><th>Monitoring valid</th><th>Ada realisasi terverifikasi</th><th>EWS aktif tercatat dan monitoring valid</th><th>RAS (cakupan izin)</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>#{{ r.no }} {{ r.event }}</td><td>{{ r.owners }}</td><td>{{ r.inheren }}</td><td>{{ r.residual }}</td><td>{{ r.total }}</td><td>{{ r.excluded }}</td><td>{{ r.unresolved }}</td><td>{{ r.ready }}</td><td>{{ r.configured }}</td><td>{{ r.verified }}</td><td>{{ r.ews }}</td><td>{{ r.ras }}</td></tr>{% empty %}<tr><td colspan="12">Tidak ada risiko pada profil.</td></tr>{% endfor %}</tbody></table></div>
+<h2>3.B — KRI, ambang, realisasi dan status</h2>
+<p>Realisasi terakhir terverifikasi dapat berbeda periode antar KRI. RAS hanya pemetaan/binding tercatat sesuai izin, tidak otomatis terhubung ke KRI Draft atau menetapkan breach. Gunakan modul RAF untuk evaluasi.</p>
+<div style="overflow-x:auto"><table style="width:100%"><thead><tr><th>Risiko / KRI</th><th>BPO</th><th>Indikator / metode</th><th>Target / frekuensi / PIC</th><th>Aman</th><th>Hati-hati</th><th>Bahaya</th><th>Take out / workflow</th><th>Monitoring</th><th>Realisasi / akhir periode</th><th>EWS</th></tr></thead><tbody>
+{% for r in detail %}<tr><td>#{{ r.no }} <a href="{{ r.url }}">{{ r.code }}</a></td><td>{{ r.unit }}</td><td>{{ r.indicator }}<br>{{ r.measure }} · {{ r.method }}</td><td>{{ r.target }} · {{ r.frequency }} · {{ r.pic }}<br>Sumber: {{ r.evidence }}</td><td>{{ r.green }}</td><td>{{ r.yellow }}</td><td>{{ r.red }}</td><td>{{ r.takeout }} · {{ r.workflow }}</td><td>{{ r.monitor }}</td><td>{{ r.realized }} · {{ r.period }} · {{ r.color }}</td><td>{{ r.ews }}</td></tr>{% empty %}<tr><td colspan="11">Belum ada KRI pada profil terpilih.</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>Pilih profil untuk menampilkan data. Tidak ada penggabungan antar revisi profil.</p>{% endif %}
+{% endblock %}
