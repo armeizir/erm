@@ -1,0 +1,27 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{{ back }}">Kembali ke Konfigurasi Aplikasi</a></p>
+<h2>Konfigurasi tersimpan</h2>
+<table><tbody>
+<tr><th>AI aktif</th><td>{{ active|yesno:"Ya,Tidak" }}</td></tr>
+<tr><th>Provider</th><td>{{ provider }}</td></tr>
+<tr><th>Model</th><td>{{ model }}</td></tr>
+<tr><th>API key tersimpan</th><td>{{ key_present|yesno:"Ya,Tidak" }} (tidak ditampilkan)</td></tr>
+<tr><th>Anggaran waktu KRI</th><td>{{ policy.timeout }} detik; retry maksimum {{ policy.retries }} untuk HTTP 502/503/504.</td></tr>
+</tbody></table>
+<p>Pengujian hanya memakai instruksi sintetis; daftar model tidak mengirim isi risiko perusahaan. Tes dapat menggunakan kuota API. Tidak ada setting yang disimpan atau model yang diganti otomatis. Simpan perubahan setting sebelum tes.</p>
+<form method="post">{% csrf_token %}
+<button name="action" value="test" class="default" type="submit">Test Connection Gemini</button>
+<button name="action" value="list" type="submit">Fetch Available Models</button>
+</form>
+{% if error %}<p class="errornote">{{ code }} — {{ error }}</p>{% endif %}
+{% if result != None %}<p>PASS — Koneksi dan struktur JSON sintetis berhasil ({{ result }} detik). Bukan verifikasi kecukupan hasil analisis KRI.</p>{% endif %}
+{% if models != None %}
+<h2>Model dengan generateContent</h2>
+{% if truncated %}<p>Daftar sebagian (batas halaman). Model yang tidak tampil belum tentu tidak tersedia.</p>{% endif %}
+<table><thead><tr><th>ID model</th><th>Konfigurasi saat ini</th></tr></thead><tbody>
+{% for item in models %}<tr><td>{{ item }}</td><td>{% if item == model %}Ya{% endif %}</td></tr>{% empty %}<tr><td colspan="2">Tidak ditemukan model yang mendukung generateContent pada halaman yang diterima.</td></tr>{% endfor %}
+</tbody></table>
+<p>Daftar hanya menunjukkan dukungan metode yang diiklankan provider. Uji koneksi untuk membuktikan akses model.</p>
+{% endif %}
+{% endblock %}

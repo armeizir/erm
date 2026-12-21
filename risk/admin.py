@@ -350,8 +350,10 @@ class AppSettingForm(forms.ModelForm):
         return instance
 
 
+from .ai_reliability_admin import AIReliabilityMixin
+
 @admin.register(AppSetting)
-class AppSettingAdmin(admin.ModelAdmin):
+class AppSettingAdmin(AIReliabilityMixin, admin.ModelAdmin):
     form = AppSettingForm
     list_display = (
         "nama_aplikasi",
@@ -362,7 +364,7 @@ class AppSettingAdmin(admin.ModelAdmin):
         "masked_ai_key",
         "diperbarui_pada",
     )
-    readonly_fields = ("logo_preview", "masked_ai_key", "masked_email_password", "diperbarui_pada")
+    readonly_fields = ("logo_preview", "masked_ai_key", "masked_email_password", "diperbarui_pada", "gemini_diagnostic_link")
     fieldsets = (
 
         ("Referensi Grafik SLA — Risiko #5 / 2026", {
@@ -407,6 +409,7 @@ class AppSettingAdmin(admin.ModelAdmin):
                 "ai_api_key_baru",
                 "hapus_ai_api_key",
                 "ai_temperature",
+                "gemini_diagnostic_link",
             ),
             "description": (
                 "API key tetap dikelola dari halaman ini tetapi tidak pernah ditampilkan kembali. "

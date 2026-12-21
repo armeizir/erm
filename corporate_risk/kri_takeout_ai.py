@@ -56,16 +56,9 @@ def generate(config,payload,transport=None):
     body={"contents":[{"role":"user","parts":[{"text":prompt}]}],
           "generationConfig":{"temperature":0.2,"maxOutputTokens":4096,"responseMimeType":"application/json"}}
     if transport is not None:return validate(transport(body),payload)
+    from risk.services import gemini_reliability as reliability
     try:
-        key=config.runtime_ai_api_key
-        if not isinstance(key,str) or not key.strip():raise ValueError
-        req=request.Request(url,data=json.dumps(body).encode(),method="POST",headers={"x-goog-api-key":key.strip(),"Content-Type":"application/json"})
-        with request.build_opener(request.ProxyHandler({}),NoRedirect()).open(req,timeout=30) as resp:
-            raw=resp.read(131073)
-        if len(raw)>131072:raise ValueError
-        c=json.loads(raw)["candidates"][0]
-        if c.get("finishReason")!="STOP":raise ValueError
-        content="".join(p.get("text","") for p in c.get("content",{}).get("parts",[]) if not p.get("thought"))
-    except Exception:
-        raise ReviewError("Layanan Gemini gagal atau respons tidak lengkap. Gunakan analisis lokal.") from None
+        content=reliability.generate(config,body,module="kri_takeout")
+    except reliability.GeminiError as exc:
+        raise ReviewError(str(exc)+" Gunakan analisis lokal.") from None
     return validate(content,payload)
