@@ -192,7 +192,8 @@ def _render_structured(item,n,document):
         note=_p(section['note']) if section['note'] else None
         if note:story.append(note)
         if 'diagram' in item:
-            image=Image(BytesIO(png_bytes(item['diagram'])));_,hh=heading.wrap(usable,h);nh=note.wrap(usable,h)[1] if note else 0;available=h-140-hh-nh
+            from .diagram_preview_sync import checked_png
+            image=Image(BytesIO(checked_png(png_bytes(item['diagram']),item['diagram']['xml'])));_,hh=heading.wrap(usable,h);nh=note.wrap(usable,h)[1] if note else 0;available=h-140-hh-nh
             if available<120:raise ValidationError('Keterangan bagan terlalu panjang untuk halaman PDF.')
             scale=min(usable/image.imageWidth,available/image.imageHeight);image.drawWidth=image.imageWidth*scale;image.drawHeight=image.imageHeight*scale;image.hAlign='CENTER';story.append(image)
         for block in section['blocks']:
@@ -268,7 +269,8 @@ def export_docx(data,number):
         if 'diagram' in item:
             from PIL import Image as PILImage
             with PILImage.open(BytesIO(png_bytes(item['diagram']))) as im:width=min(25 if orientation=='landscape' else 17,(14 if orientation=='landscape' else 22)*im.width/im.height)
-            doc.add_picture(BytesIO(png_bytes(item['diagram'])),width=Cm(width))
+            from .diagram_preview_sync import checked_png
+            doc.add_picture(BytesIO(checked_png(png_bytes(item['diagram']),item['diagram']['xml'])),width=Cm(width))
         for block in section['blocks']:
             if block['type']=='text':doc.add_paragraph(block['text'])
             else:

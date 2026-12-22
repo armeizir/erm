@@ -264,7 +264,8 @@ def build_document_pdf(document):
             raise ValidationError('Bagan Draw.io Rev.06 belum lengkap. Simpan bagan beserta preview PNG sebelum mengunduh PDF.')
         if not diagram.preview_png:
             return [p('Bagan alir tersedia sebagai master Draw.io; preview belum dibuat.', 'SMTSmall')] if document.status in {'draft','review'} else []
-        image = Image(BytesIO(bytes(diagram.preview_png)))
+        from .diagram_preview_sync import checked_png
+        image = Image(BytesIO(checked_png(bytes(diagram.preview_png), diagram.xml)))
         wide = diagram.orientation == 'landscape' or (diagram.orientation == 'auto' and image.imageWidth > image.imageHeight)
         pw, ph = landscape(A4) if wide else A4
         heading = p('Lampiran 7 - Alur Proses Pengambilan Keputusan Direksi dengan Konsep 4 Eyes Principle'

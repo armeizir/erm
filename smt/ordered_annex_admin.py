@@ -218,11 +218,20 @@ def designer_view(self,request,object_id,number=1):
                     if f.size>MAX_XML or not f.name.lower().endswith(('.xml','.drawio')):raise ValidationError('Gunakan file Draw.io maksimal 1 MB.')
                     xml=f.read().decode('utf-8-sig')
                 xml=validate_xml(xml)
-                if 'preview_png' in request.FILES:new_diagram['png']=base64.b64encode(normalize_png(request.FILES['preview_png'],xml)).decode()
+                if request.POST.get('regenerate_preview')=='1':
+                    stored_xml = diagram['xml']
+                    normalize = lambda value: value.replace('\r\n', '\n').replace('\r', '\n')
+                    if normalize(xml) != normalize(stored_xml):
+                        raise ValidationError('Master benar-benar berbeda. Muat ulang editor sebelum regenerasi.')
+                    xml = stored_xml
+                require_embedded=request.POST.get('preview_protocol')=='xmlpng' or request.POST.get('regenerate_preview')=='1'
+                if require_embedded and 'preview_png' not in request.FILES:raise ValidationError('Preview baru wajib tersedia.')
+                if 'preview_png' in request.FILES:new_diagram['png']=base64.b64encode(normalize_png(request.FILES['preview_png'],xml,require_embedded=require_embedded)).decode()
                 elif xml!=diagram['xml']:raise ValidationError('XML yang berubah memerlukan preview PNG baru. Gunakan Save di editor Draw.io, atau impor XML bersama PNG-nya.')
                 new_diagram['xml']=xml
-            new_diagram['orientation']=request.POST.get('orientation',diagram['orientation'])
-            new['title']=request.POST.get('title',item['title']);new['sections'][0]['title']=new['title'];new['sections'][0]['note']=request.POST.get('note',item['sections'][0]['note'])
+            if request.POST.get('regenerate_preview')!='1':
+                new_diagram['orientation']=request.POST.get('orientation',diagram['orientation'])
+                new['title']=request.POST.get('title',item['title']);new['sections'][0]['title']=new['title'];new['sections'][0]['note']=request.POST.get('note',item['sections'][0]['note'])
             if new!=item:new_diagram['version']+=1
             confirmation={}
             changed=_persist(self,request,obj.pk,request.POST.get('state_sha',''),request.POST.get('document_stamp',''),data,f'Lampiran {shown} / Draw.io',confirmation=confirmation)

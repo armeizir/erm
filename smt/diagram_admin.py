@@ -63,7 +63,17 @@ class ProcessDesignerMixin:
                     include = request.POST.get('include_pdf', '1' if not last or last.include_pdf else '0')
                     if placement not in {'lampiran','prosedur'} or orientation not in {'auto','portrait','landscape'} or include not in {'0','1'}:
                         raise ValidationError('Pengaturan output tidak valid.')
-                    png = normalize_png(request.FILES['preview_png'], xml) if 'preview_png' in request.FILES else (bytes(last.preview_png) if last and last.xml == xml and last.preview_png else None)
+                    regenerate = request.POST.get('regenerate_preview') == '1'
+                    require_embedded = request.POST.get('preview_protocol') == 'xmlpng' or regenerate
+                    if regenerate:
+                        normalize = lambda value: value.replace('\r\n', '\n').replace('\r', '\n')
+                        if not last or normalize(xml) != normalize(last.xml):
+                            raise ValidationError('Master benar-benar berbeda. Muat ulang editor sebelum regenerasi.')
+                        xml = last.xml
+                        placement, orientation, include = last.placement, last.orientation, '1' if last.include_pdf else '0'
+                    if require_embedded and 'preview_png' not in request.FILES:
+                        raise ValidationError('Preview baru wajib tersedia.')
+                    png = normalize_png(request.FILES['preview_png'], xml, require_embedded=require_embedded) if 'preview_png' in request.FILES else (bytes(last.preview_png) if last and last.xml == xml and last.preview_png else None)
                     if last and last.xml == xml and (bytes(last.preview_png) if last.preview_png else None) == png and last.placement == placement and last.orientation == orientation and last.include_pdf == (include == '1'):
                         return JsonResponse({'ok':True, 'version':number})
                     ProcessDiagram.objects.create(document=current, version=number+1, xml=xml, created_by=request.user, preview_png=png, placement=placement, orientation=orientation, include_pdf=include == '1')

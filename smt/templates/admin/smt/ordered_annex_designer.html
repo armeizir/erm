@@ -17,5 +17,5 @@
 <h3>Preview diagram tersimpan</h3><img src="?preview=1" alt="Bagan Lampiran {{ number }}" style="max-width:100%;max-height:650px">
 
 
-{{ config|json_script:'pd-config' }}<script src="{% static 'smt/ordered_annex_designer_manager.js' %}" defer></script>
+{{ config|json_script:'pd-config' }}<script src="{% static 'smt/ordered_annex_designer_manager.js' %}?v=preview-sync-v1" defer></script>
 {% endblock %}

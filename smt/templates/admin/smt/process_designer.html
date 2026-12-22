@@ -28,5 +28,5 @@
 {% for item in versions %}<tr><td>{{ item.version }}</td><td>{{ item.created_at }}</td><td>{{ item.created_by|default:'—' }}</td><td><a href="?download={{ item.version }}">Unduh .drawio</a></td></tr>{% empty %}<tr><td colspan="4">Belum ada diagram.</td></tr>{% endfor %}
 </tbody></table>
 {{ config|json_script:'pd-config' }}
-<script src="{% static 'smt/process_designer.js' %}" defer></script>
+<script src="{% static 'smt/process_designer.js' %}?v=preview-sync-v1" defer></script>
 {% endblock %}
