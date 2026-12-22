@@ -38,6 +38,7 @@ class AttachmentInline(admin.TabularInline):
         return format_html('<a href="{}">Unduh</a>', reverse(f"risk_admin:smt_{model}_download", args=[obj.document_id, obj.pk]))
 
     def get_fields(self, request, obj=None):
+        # Never expose a private FileField in read-only admin rendering.
         if obj and not self.has_change_permission(request, obj):
             return ("nama", "jenis", "unduh")
         return self.fields
@@ -47,7 +48,11 @@ class AttachmentInline(admin.TabularInline):
         return request.user.has_perm(f"smt.view_{obj._meta.model_name}") or request.user.has_perm(f"smt.change_{obj._meta.model_name}") if obj else True
 
     def has_change_permission(self, request, obj=None):
-        if obj and obj.status in {"active", "retired"}:
+        from .electronic_approval import locked
+        if obj and (
+            obj.status in {"active", "retired"}
+            or (obj.pk and locked(obj))
+        ):
             return False
         return request.user.has_perm(f"smt.change_{obj._meta.model_name}") if obj else False
 
