@@ -106,12 +106,29 @@ class ElectronicApprovalTests(TestCase):
         self.assertEqual(self.client.post(old).status_code,403)
         ik=reverse('risk_admin:smt_instruksikerja_electronic',args=[self.doc.pk])
         self.assertEqual(self.client.get(ik).status_code,404)
-        self.client.post(self.path,{'stamp':self.doc.diperbarui_pada.isoformat(),
-            'decision':'sign','password':'wrong'})
-        self.assertFalse(ApprovalRound.objects.exists())
-        response=self.client.post(self.path,{'stamp':self.doc.diperbarui_pada.isoformat(),
-            'decision':'sign','password':'password'})
+        from urllib.parse import urlsplit, parse_qs
+        response = self.client.post(self.path, {'stamp':self.doc.diperbarui_pada.isoformat(),
+                                               'decision':'sign'})
         self.assertEqual(response.status_code,302)
+        self.assertFalse(ApprovalRound.objects.exists())
+        login_path = reverse('risk_admin:login')
+        target = parse_qs(urlsplit(response.url).query)['next'][0]
+        token = parse_qs(urlsplit(target).query)['reauth'][0]
+        response = self.client.post(login_path, {'username':self.a.username,
+                                              'password':'wrong','next':target})
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(ApprovalRound.objects.exists())
+        response = self.client.post(login_path, {'username':self.a.username,
+                                              'password':'password','next':target})
+        self.assertEqual(response.status_code,302, getattr(response, 'context', None))
+        response = self.client.get(target)
+        self.assertContains(response, 'Konfirmasi dan Proses')
+        self.assertFalse(ApprovalRound.objects.exists())
+        response = self.client.post(self.path, {'confirm_token':token})
+        self.assertEqual(response.status_code,302, getattr(response, 'context', None))
+        self.assertEqual(ApprovalRound.objects.count(),1)
+        self.assertEqual(self.client.post(self.path, {'confirm_token':token}).status_code,403)
+        self.assertEqual(ApprovalRound.objects.count(),1)
         change=reverse('risk_admin:smt_prosedurintegrasi_change',args=[self.doc.pk])
         response=self.client.get(change)
         self.assertEqual(response.status_code,200)

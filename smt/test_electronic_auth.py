@@ -1,89 +1,78 @@
+from datetime import date
 from types import SimpleNamespace
-from unittest.mock import patch, Mock
+from urllib.parse import urlsplit, parse_qs
 from django.contrib.auth import BACKEND_SESSION_KEY, get_user_model
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
-from .electronic_auth import verify_password, ldap_password, LDAP_BACKEND, LOCAL_BACKEND, DEV_BACKEND
+from .electronic_auth import (begin_login, confirmed_intent, mark_fresh_login,
+    LDAP_BACKEND, LOCAL_BACKEND, PROOF, key)
 
 
-@override_settings(AUTHENTICATION_BACKENDS=[LDAP_BACKEND, LOCAL_BACKEND, DEV_BACKEND])
+@override_settings(AUTHENTICATION_BACKENDS=[LDAP_BACKEND, LOCAL_BACKEND])
 class ElectronicAuthTests(TestCase):
     def setUp(self):
-        self.user = get_user_model().objects.create_superuser(
-            'smt_auth_test','smt_auth@example.test','local-password')
-        self.req = SimpleNamespace(user=self.user, session={BACKEND_SESSION_KEY: LDAP_BACKEND})
+        self.user=get_user_model().objects.create_superuser('smt_fresh','fresh@example.test','pw')
+        self.path='/admin/smt/prosedurintegrasi/1/electronic/'
+        self.login='/admin/login/'
+        self.request=SimpleNamespace(user=self.user,session={BACKEND_SESSION_KEY:LDAP_BACKEND},
+                                     method='POST',path=self.login,POST={})
+        values=dict(stamp='stamp',round_uid=None,decision='sign',note='',effective_date=date(2026,12,22))
+        redirect=begin_login(self.request,self.path,self.login,values)
+        self.target=parse_qs(urlsplit(redirect).query)['next'][0]
+        self.token=parse_qs(urlsplit(self.target).query)['reauth'][0]
+        self.request.POST={'next':self.target}
+        self.addCleanup(cache.delete,key(self.token))
+        self.addCleanup(cache.delete,key(self.token)+':used')
 
-    @patch('smt.electronic_auth.ldap_password', return_value=False)
-    def test_ldap_session_has_no_local_fallback(self, ldap_check):
-        self.assertFalse(verify_password(self.req, 'local-password'))
-        ldap_check.assert_called_once_with(self.user, 'local-password')
+    def login_success(self):
+        mark_fresh_login(None,self.request,self.user)
 
-    @patch('smt.electronic_auth.ldap_password', return_value=True)
-    def test_ldap_success(self, ldap_check):
-        self.assertTrue(verify_password(self.req, 'ad-password'))
-
-    @patch('smt.electronic_auth.ldap_password', side_effect=ValidationError('LDAP unavailable'))
-    def test_ldap_failure_closed(self, ldap_check):
+    def test_no_fresh_login_no_approval(self):
         with self.assertRaises(ValidationError):
-            verify_password(self.req, 'local-password')
+            confirmed_intent(self.request,self.path,self.token)
 
-    def test_local_backend(self):
-        self.req.session[BACKEND_SESSION_KEY] = LOCAL_BACKEND
-        self.assertTrue(verify_password(self.req, 'local-password'))
-        self.assertFalse(verify_password(self.req, 'wrong'))
-        self.user.is_superuser=False
-        self.assertFalse(verify_password(self.req, 'local-password'))
-
-    def test_missing_backend_or_inactive_user(self):
-        self.req.session.clear()
+    def test_exact_login_proof_and_consumption(self):
+        self.login_success()
+        self.assertEqual(self.request.session[PROOF],self.token)
+        values=confirmed_intent(self.request,self.path,self.token,consume=True)
+        self.assertEqual(values['decision'],'sign')
+        self.assertEqual(values['effective_date'],'2026-12-22')
         with self.assertRaises(ValidationError):
-            verify_password(self.req, 'local-password')
-        self.req.session[BACKEND_SESSION_KEY] = LDAP_BACKEND
-        self.user.is_active=False
+            confirmed_intent(self.request,self.path,self.token,consume=True)
+
+    def test_wrong_backend_no_proof(self):
+        self.request.session[BACKEND_SESSION_KEY]=LOCAL_BACKEND
+        self.login_success()
+        self.assertNotIn(PROOF,self.request.session)
+
+    def test_wrong_user_no_proof(self):
+        other=get_user_model().objects.create_superuser('smt_other','other@example.test','pw')
+        mark_fresh_login(None,self.request,other)
+        self.assertNotIn(PROOF,self.request.session)
+
+    def test_wrong_path_no_proof(self):
+        self.request.path='/different-login/'
+        self.login_success()
+        self.assertNotIn(PROOF,self.request.session)
+
+    def test_wrong_document_rejected(self):
+        self.login_success()
         with self.assertRaises(ValidationError):
-            verify_password(self.req, 'ad-password')
+            confirmed_intent(self.request,'/admin/smt/prosedurintegrasi/2/electronic/',self.token)
 
-    def ldap_mock(self):
-        conn = Mock()
-        conn.search_s.return_value = [('cn=test',{
-            'mail':[b'smt_auth@example.test'],
-            'sAMAccountName':[b'smt_auth_test']})]
-        config=dict(enabled=True, server='ldap://example.test', domain='EXAMPLE',
-                    base_dn='dc=example,dc=test',user_filter='(sAMAccountName={username})',
-                    email_domain='example.test')
-        return conn, config
+    def test_expired_intent(self):
+        self.login_success()
+        cache.delete(key(self.token))
+        with self.assertRaises(ValidationError):
+            confirmed_intent(self.request,self.path,self.token)
 
-    def test_ldap_tls_precedes_bind_and_no_account_write(self):
-        conn, config = self.ldap_mock()
-        old=self.user.password
-        count=get_user_model().objects.count()
-        with patch('risk.backends.PLNLDAPBackend._settings',return_value=config), \
-             patch('risk.backends._hold_off', return_value=False), \
-             patch('risk.backends._clear_attempts'), \
-             patch('ldap.initialize',return_value=conn):
-            self.assertTrue(ldap_password(self.user, 'ad-password'))
-        methods=[call[0] for call in conn.method_calls]
-        self.assertLess(methods.index('start_tls_s'),methods.index('simple_bind_s'))
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.password,old)
-        self.assertEqual(get_user_model().objects.count(),count)
+    def test_login_get_not_proof(self):
+        self.request.method='GET'
+        self.login_success()
+        self.assertNotIn(PROOF,self.request.session)
 
-    def test_ldap_tls_failure_never_binds(self):
-        import ldap
-        conn, config = self.ldap_mock()
-        conn.start_tls_s.side_effect=ldap.CONNECT_ERROR()
-        with patch('risk.backends.PLNLDAPBackend._settings',return_value=config), \
-             patch('risk.backends._hold_off',return_value=False), \
-             patch('ldap.initialize',return_value=conn):
-            with self.assertRaises(ValidationError):
-                ldap_password(self.user,'ad-password')
-        conn.simple_bind_s.assert_not_called()
-
-    def test_ldap_identity_mismatch(self):
-        conn, config=self.ldap_mock()
-        conn.search_s.return_value=[('cn=other',{'mail':[b'other@example.test'],
-                                                 'sAMAccountName':[b'smt_auth_test']})]
-        with patch('risk.backends.PLNLDAPBackend._settings',return_value=config), \
-             patch('risk.backends._hold_off',return_value=False), \
-             patch('ldap.initialize',return_value=conn):
-            self.assertFalse(ldap_password(self.user,'ad-password'))
+    def test_malformed_next_does_not_break_login(self):
+        self.request.POST={'next':'http://['}
+        self.login_success()
+        self.assertNotIn(PROOF,self.request.session)

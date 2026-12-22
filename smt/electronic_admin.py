@@ -1,13 +1,13 @@
 from django import forms
 from django.contrib import messages
-from django.core.cache import cache
+from django.contrib.auth import logout
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, OperationalError, transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
-from django.views.decorators.debug import sensitive_variables
-from .electronic_auth import verify_password, session_backend, LDAP_BACKEND
+
+from .electronic_auth import begin_login, confirmed_intent
 from .electronic_approval import (latest, OPEN, LABEL, pending, actor_row, eligible,
                                   allowed_url, start, act, roster_for)
 
@@ -17,32 +17,13 @@ class ApprovalForm(forms.Form):
     round_uid = forms.UUIDField(required=False, widget=forms.HiddenInput)
     decision = forms.ChoiceField(label='Keputusan', choices=[('sign','Setujui dan tanda tangani internal'),
                                           ('return','Kembalikan ke Draft')])
-    password = forms.CharField(label='Konfirmasi password akun', widget=forms.PasswordInput,
-                               max_length=256, strip=False)
     note = forms.CharField(label='Catatan pengembalian', required=False, max_length=2000,
                            widget=forms.Textarea(attrs={'rows':3}))
     effective_date = forms.DateField(label='Tanggal berlaku (Pengesah)', required=False,
                                      widget=forms.DateInput(attrs={'type':'date'}))
 
 
-@sensitive_variables('password')
-def reauthenticate(request, password):
-    key = f'smt:approval:reauth:{request.user.pk}'
-    try:
-        cache.add(key, 0, timeout=300)
-        count = cache.incr(key)
-    except Exception as exc:
-        raise ValidationError('Layanan validasi sementara tidak tersedia.') from exc
-    if count > 5:
-        raise ValidationError('Terlalu banyak percobaan. Tunggu sedikitnya lima menit.')
-    if not verify_password(request, password):
-        raise ValidationError('Konfirmasi password tidak sesuai.')
-    cache.delete(key)
-
-
-@sensitive_variables('values')
 def workflow_view(self, request, object_id):
-    request.sensitive_post_parameters = ("password",)
     from django.http import HttpResponseNotAllowed
     if request.method not in ('GET','POST'):
         return HttpResponseNotAllowed(['GET','POST'])
@@ -64,7 +45,16 @@ def workflow_view(self, request, object_id):
                'round_uid': round.uid if active else None,
                'decision': 'sign' if can_sign or can_start else 'return',
                'effective_date': obj.tanggal_berlaku}
-    form = ApprovalForm(request.POST if request.method == 'POST' else None, initial=initial)
+    token = request.POST.get('confirm_token','') if request.method == 'POST' else request.GET.get('reauth','')
+    confirmation = None
+    confirmation_error = ''
+    if token:
+        try:
+            confirmation = confirmed_intent(request, url, token)
+        except ValidationError as exc:
+            confirmation_error = '; '.join(exc.messages)
+    form_data = confirmation if confirmation else (request.POST if request.method == 'POST' and not token else None)
+    form = ApprovalForm(form_data, initial=initial)
     choices = []
     if can_start or can_sign:
         choices.append(('sign','Tanda tangani internal dan lanjutkan'))
@@ -74,9 +64,7 @@ def workflow_view(self, request, object_id):
     role = 'penyusun' if can_start else person['role'] if person else ''
     if role:
         form.fields['decision'].label = 'Keputusan ' + role.capitalize()
-    auth_label = 'LDAP / Active Directory' if session_backend(request) == LDAP_BACKEND else 'akun PRISMA'
-    form.fields['password'].label = f'Konfirmasi password {auth_label}'
-    submit_label = 'Tanda Tangani dan Ajukan' if can_start else 'Konfirmasi Keputusan'
+    submit_label = 'Login Ulang dan Ajukan' if can_start else 'Login Ulang dan Konfirmasi'
     if not (can_sign and person and person['role']=='pengesah'):
         form.fields['effective_date'].widget = forms.HiddenInput()
     if not can_return:
@@ -84,10 +72,20 @@ def workflow_view(self, request, object_id):
     if request.method == 'POST':
         if not choices:
             raise PermissionDenied
+        if token and not confirmation:
+            raise PermissionDenied
         if form.is_valid():
             try:
                 values = form.cleaned_data
-                reauthenticate(request, values['password'])
+                if not token:
+                    login_path = reverse(f'{self.admin_site.name}:login')
+                    destination = begin_login(request, url, login_path, values)
+                    logout(request)
+                    response = redirect(destination)
+                    response['Cache-Control'] = 'private, no-store'
+                    response['Referrer-Policy'] = 'no-referrer'
+                    return response
+                confirmed_intent(request, url, token, consume=True)
                 with transaction.atomic():
                     if can_start:
                         if values['round_uid'] or values['decision'] != 'sign':
@@ -104,7 +102,9 @@ def workflow_view(self, request, object_id):
                 return redirect(url)
             except ValidationError as exc:
                 form.add_error(None, '; '.join(exc.messages))
+                confirmation = None
             except (IntegrityError, OperationalError):
+                confirmation = None
                 form.add_error(None, 'Terjadi perubahan bersamaan atau database sibuk. Muat ulang; jangan kirim ulang otomatis.')
     events = list(round.events.all()) if round else []
     signed = {str(e.actor_id):e for e in events if e.action=='sign'}
@@ -130,6 +130,9 @@ def workflow_view(self, request, object_id):
         'round':round, 'phase':LABEL.get(round.state, round.state) if round else ('Dokumen historis (workflow lama)' if obj.status in ('active','retired') else 'Belum diajukan'),
         'rows': rows, 'events':events, 'stages':stages, 'roster_error':roster_error, 'submit_label':submit_label, 'rounds':rounds, 'can_action':bool(choices),
         'mail': round.mail.order_by('id') if round else [],
+        'confirm_token':token if confirmation else '', 'confirmation':confirmation,
+        'confirmation_error':confirmation_error,
     })
     response['Cache-Control'] = 'private, no-store'
+    response['Referrer-Policy'] = 'no-referrer'
     return response

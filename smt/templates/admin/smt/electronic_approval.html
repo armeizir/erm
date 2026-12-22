@@ -29,11 +29,25 @@
 {% if round.pdf_hash %}<p>SHA-256 PDF final: <code>{{ round.pdf_hash }}</code></p>{% endif %}
 <p>ID proses: {{ round.uid }} · SHA-256 isi: <code>{{ round.content_hash }}</code></p>
 {% endif %}
-{% if can_action %}
+{% if confirmation_error %}<p class="errornote">{{ confirmation_error }}</p>{% endif %}
+{% if can_action and confirmation %}
+<form method="post" action="">
+ {% csrf_token %}
+ <input type="hidden" name="confirm_token" value="{{ confirm_token }}">
+ <p>Login ulang berhasil. Periksa keputusan sebelum menyelesaikan persetujuan.</p>
+ <p><strong>Akun:</strong> {{ request.user.get_username }}</p>
+ <p><strong>Keputusan:</strong> {% if confirmation.decision == 'sign' %}Setujui / tanda tangani internal{% else %}Kembalikan ke Draft{% endif %}</p>
+ {% if confirmation.effective_date %}<p><strong>Tanggal berlaku:</strong> {{ confirmation.effective_date }}</p>{% endif %}
+ {% if confirmation.note %}<p><strong>Catatan:</strong> {{ confirmation.note }}</p>{% endif %}
+ {{ form.errors }}
+ <div class="submit-row"><input type="submit" value="Konfirmasi dan Proses" class="default"></div>
+</form>
+{% elif can_action %}
 <form method="post" autocomplete="off">
  {% csrf_token %}
  <p>Periksa PDF dan pastikan semua perubahan sudah disimpan sebelum mengajukan. Dokumen akan dikunci selama proses.</p>
  {{ form.as_p }}
+ <p>Anda akan keluar dari sesi saat ini dan diminta login ulang melalui halaman login PRISMA. Setelah login, konfirmasi keputusan sekali lagi dalam lima menit.</p>
  <div class="submit-row"><input type="submit" value="{{ submit_label }}" class="default"></div>
 </form>
 {% endif %}
