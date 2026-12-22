@@ -2,6 +2,7 @@
 {% load admin_urls %}
 {% block object-tools-items %}
   {% if original and original.pk %}
+    <li><a href="{% url opts|admin_urlname:'electronic' original.pk %}">Persetujuan Elektronik</a></li>
     <li><a href="{% url opts|admin_urlname:'process_designer' original.pk %}">Process Designer</a></li>
     <li><a href="{% url opts|admin_urlname:'ai_review' original.pk %}">Periksa Ejaan AI</a></li>
     <li><a href="{% url opts|admin_urlname:'pdf' original.pk %}" target="_blank" rel="noopener">Lihat PDF</a></li>
@@ -36,4 +37,16 @@
 <p><a class="button" href="{{ designer_url }}">Buka Process Designer / Import / Edit</a> <a href="{% url opts|admin_urlname:'pdf' original.pk %}" target="_blank" rel="noopener">Lihat PDF</a></p>
 <p>Simpan perubahan formulir PI/IK sebelum membuka editor.</p></div></fieldset>
 {% endif %}
+{% endblock %}
+
+{% block submit_buttons_bottom %}
+{% if original and original.pk %}
+<div class="module" style="padding:16px">
+<h2>Persetujuan Elektronik Internal SMT</h2>
+<p>Status: <strong>{{ electronic_phase }}</strong></p>
+<p><a class="button" href="{% url opts|admin_urlname:'electronic' original.pk %}">Buka workflow persetujuan</a></p>
+<p>Simpan seluruh perubahan sebelum mengajukan. Persetujuan memerlukan konfirmasi password akun.</p>
+</div>
+{% endif %}
+{{ block.super }}
 {% endblock %}

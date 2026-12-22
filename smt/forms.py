@@ -1,4 +1,5 @@
 from django import forms
+from django.contrib.auth import get_user_model
 from .models import Document
 from .richtext import RICH_FIELDS, clean_value, editor_html
 
@@ -22,6 +23,12 @@ class RichTextWidget(forms.Textarea):
 
 
 class DocumentForm(forms.ModelForm):
+    extra_preparers = forms.ModelMultipleChoiceField(
+        label='Penyusun tambahan', queryset=get_user_model().objects.none(), required=False,
+        help_text='Pilih beberapa pengguna (maksimal 8 tambahan). Penyusun utama tetap tercatat.')
+    extra_verifier_positions = forms.MultipleChoiceField(
+        label='Jabatan verifikator tambahan', required=False,
+        help_text='Pilih beberapa jabatan (maksimal 8 tambahan). Setiap jabatan harus diverifikasi oleh orang yang berbeda.')
     class Meta:
         model = Document
         fields = '__all__'

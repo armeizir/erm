@@ -113,13 +113,15 @@ class RevisionTests(TestCase):
         wrong=reverse("risk_admin:smt_instruksikerja_revision",args=[self.source.pk])
         self.assertEqual(self.client.post(wrong).status_code,404)
 
-    def test_activation_post_logs_both_versions(self):
+    def test_legacy_activation_post_cannot_bypass_electronic_workflow(self):
         target = self.prepared_draft()
         verify_revision(target.pk, self.user)
         response=self.client.post(self.url("activate",target),{"tanggal_berlaku":timezone.localdate().isoformat()})
-        self.assertEqual(response.status_code,302)
-        from django.contrib.admin.models import LogEntry
-        self.assertEqual(LogEntry.objects.filter(user=self.user,action_flag=2).count(),2)
+        self.assertEqual(response.status_code,403)
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.status, 'active')
+        target.refresh_from_db()
+        self.assertEqual(target.status, 'review')
 
     def test_csrf_required(self):
         from django.test import Client
@@ -171,17 +173,16 @@ class RevisionTests(TestCase):
         target = self.prepared_draft()
         response = self.client.post(self.url('activate', target),
             {'tanggal_berlaku': timezone.localdate().isoformat()})
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 403)
         self.source.refresh_from_db()
         self.assertEqual(self.source.status, 'active')
 
-    def test_position_holder_verifies_and_records_actual_actor(self):
+    def test_legacy_verification_post_cannot_bypass_electronic_workflow(self):
         target = self.prepared_draft()
         response = self.client.post(self.url('verify', target))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 403)
         target.refresh_from_db()
-        self.assertEqual(target.verifikator_user_id, self.user.pk)
-        self.assertEqual(target.verifikator_tanggal, timezone.localdate())
+        self.assertIsNone(target.verifikator_tanggal)
         self.assertIsNone(target.pengesah_tanggal)
 
     def test_expired_or_future_position_is_not_authorized(self):

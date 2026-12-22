@@ -54,6 +54,8 @@ class Document(models.Model):
     pengesah_nama = models.CharField("Nama Pengesah", max_length=200, blank=True, default="")
     pengesah_jabatan = models.CharField("Jabatan Pengesah", max_length=255, blank=True, default="")
     pengesah_tanggal = models.DateField("Tanggal Pengesah", null=True, blank=True)
+    approval_team = models.JSONField(blank=True, default=dict, editable=False)
+    approval_progress = models.JSONField(blank=True, default=dict, editable=False)
     dibuat_pada = models.DateTimeField(auto_now_add=True)
     diperbarui_pada = models.DateTimeField(auto_now=True)
 
@@ -75,7 +77,19 @@ class Document(models.Model):
         watched = ('judul', 'nomor', 'unit_pemilik_id', 'tujuan', 'ruang_lingkup',
                    'referensi', 'tanggung_jawab', 'langkah_kerja', 'catatan_revisi',
                    'penyusun_user_id',
-                   'verifikator_jabatan', 'pengesah_jabatan')
+                   'verifikator_jabatan', 'pengesah_jabatan', 'approval_team')
+        # Any ordinary draft edit invalidates multi-person verification; dedicated
+        # verification and activation are the only exceptions.
+        if (previous and previous.status in {'draft', 'review'}
+                and self.status in {'draft', 'review'}
+                and previous.approval_progress
+                and (update_fields is None or 'approval_progress' not in update_fields)):
+            self.approval_progress = {}
+            self.verifikator_tanggal = self.pengesah_tanggal = None
+            additions.update({'approval_progress', 'verifikator_tanggal', 'pengesah_tanggal'})
+            if self.status == 'review':
+                self.status = 'draft'
+                additions.add('status')
         if previous and previous.status in {'draft', 'review'} and any(
             getattr(previous, f) != getattr(self, f) for f in watched
             if update_fields is None or f in update_fields or f.removesuffix('_id') in update_fields
@@ -202,3 +216,6 @@ class ProcessDiagram(models.Model):
     class Meta:
         ordering = ['-version']
         constraints = [models.UniqueConstraint(fields=['document','version'], name='smt_unique_process_version')]
+
+# Explicit registration for Django migration discovery.
+from .electronic_models import ApprovalRound, ApprovalEvent, ApprovalMail

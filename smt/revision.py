@@ -36,7 +36,7 @@ def create_revision(source_id):
         raise ValidationError("Masih ada Draft/Dalam Review untuk nomor ini. Selesaikan revisi tersebut dahulu.")
     excluded = {"id", "revisi", "status", "tanggal_berlaku", "catatan_revisi",
                 "dibuat_pada", "diperbarui_pada", "revisi_sebelumnya"}
-    excluded.update(['penyusun_user', 'verifikator_user', 'pengesah_user'])
+    excluded.update(['penyusun_user', 'verifikator_user', 'pengesah_user', 'approval_team', 'approval_progress'])
     excluded.update(['penyusun_nama', 'penyusun_jabatan', 'penyusun_tanggal', 'verifikator_nama', 'verifikator_jabatan', 'verifikator_tanggal', 'pengesah_nama', 'pengesah_jabatan', 'pengesah_tanggal'])
     values = {f.attname: getattr(source, f.attname)
               for f in Document._meta.concrete_fields if f.name not in excluded}
@@ -61,10 +61,16 @@ def create_revision(source_id):
 
 
 @transaction.atomic
-def activate_revision(target_id, effective_date, actor=None):
+def activate_revision(target_id, effective_date, actor=None, *, electronic=False):
     target = Document.objects.select_for_update().get(pk=target_id)
+    from .electronic_approval import locked
+    if not electronic and locked(target):
+        raise ValidationError('Gunakan workflow persetujuan elektronik yang sedang berjalan.')
     if target.status not in {Document.Status.DRAFT, Document.Status.REVIEW}:
         raise ValidationError("Hanya Draft/Dalam Review yang dapat disahkan.")
+    from .multi_approval import extra_positions, all_verified
+    if extra_positions(target) and not all_verified(target):
+        raise ValidationError("Seluruh verifikator harus menyelesaikan verifikasi terlebih dahulu.")
     # Browser actions always supply the actor. Configured workflows cannot bypass this.
     if actor is not None or target.pengesah_jabatan or target.verifikator_jabatan:
         if target.status != 'review' or not target.verifikator_tanggal:
@@ -99,12 +105,18 @@ def activate_revision(target_id, effective_date, actor=None):
 
 
 @transaction.atomic
-def verify_revision(target_id, actor):
+def verify_revision(target_id, actor, *, electronic=False):
     target = Document.objects.select_for_update().get(pk=target_id)
+    from .electronic_approval import locked
+    if not electronic and locked(target):
+        raise ValidationError('Gunakan workflow persetujuan elektronik yang sedang berjalan.')
     if target.status != 'draft':
         raise ValidationError("Hanya Draft yang dapat diverifikasi.")
     if not target.penyusun_user_id or not target.verifikator_jabatan or not target.pengesah_jabatan:
         raise ValidationError("Pilih penyusun serta jabatan verifikator dan pengesah dahulu.")
+    from .multi_approval import extra_positions, verify_team
+    if extra_positions(target):
+        return verify_team(target, actor)
     from .approval_positions import record_action
     record_action(target, 'verifikator', actor)
     target.status = 'review'

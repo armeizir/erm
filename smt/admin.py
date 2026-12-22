@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.http import FileResponse, Http404, JsonResponse
 from django.contrib.auth import get_user_model
-from django.contrib.admin.widgets import AutocompleteSelect
+from django.contrib.admin.widgets import AutocompleteSelect, AutocompleteSelectMultiple
 from django.db.models import Q, TextField
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
@@ -13,6 +13,7 @@ from .models import Document, ProsedurIntegrasi, InstruksiKerja, Attachment
 from .forms import DocumentForm
 from .richtext import RICH_FIELDS, editor_html
 from .approval_positions import holds_position
+from .multi_approval import can_verify_actor, extra_preparers, extra_positions, approval_rows, build_team
 
 
 class AttachmentForm(forms.ModelForm):
@@ -85,12 +86,26 @@ class ApprovalUserSelect(AutocompleteSelect):
         return reverse(self.approval_view_name)
 
 
+class ApprovalUserSelectMultiple(AutocompleteSelectMultiple):
+    def __init__(self, field, admin_site, view_name, **kwargs):
+        self.approval_view_name = view_name
+        super().__init__(field, admin_site, **kwargs)
+
+    def get_url(self):
+        return reverse(self.approval_view_name)
+
+
 class PositionSelect(forms.Select):
     """Use Django admin Select2 without exposing a free-text position input."""
     class Media:
         css = {'screen': ('admin/css/vendor/select2/select2.css', 'admin/css/autocomplete.css')}
         js = ('admin/js/vendor/jquery/jquery.js', 'admin/js/vendor/select2/select2.full.js',
               'admin/js/jquery.init.js', 'smt/position_select.js')
+
+
+class PositionSelectMultiple(forms.SelectMultiple):
+    class Media(PositionSelect.Media):
+        pass
 
 
 from .ai_admin import AIReviewAdminMixin
@@ -156,6 +171,9 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
     def get_fieldsets(self, request, obj=None):
         fields = self.get_fields(request, obj)
         approval = ['penyusun_user', 'identitas_penyusun', 'penyusun_tanggal', 'verifikator_jabatan', 'identitas_verifikator', 'verifikator_tanggal', 'pengesah_jabatan', 'identitas_pengesah', 'pengesah_tanggal']
+        if not obj or self.has_change_permission(request, obj):
+            approval.insert(1, 'extra_preparers')
+            approval.insert(5, 'extra_verifier_positions')
         if obj and not self.has_change_permission(request, obj):
             approval += ["penyusun_nama", "verifikator_nama", "pengesah_nama"]
         return (
@@ -163,8 +181,8 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
             ("Lembar Pengesahan", {
                 "fields": approval,
                 "description": "Penyusun dipilih dari pengguna. Verifikator dan Pengesah dipilih dari jabatan yang berlaku; tanggal otomatis saat proses berhasil. "
-                    "Data ini tidak merupakan tanda tangan elektronik. Unggah lembar "
-                    "bertanda tangan pada Lampiran dokumen, jenis Lembar Pengesahan. "
+                    "Gunakan workflow Persetujuan Elektronik Internal untuk mencatat keputusan. "
+                    "Persetujuan internal bukan TTE bersertifikat. "
                     "Dokumen Berlaku/Tidak Berlaku hanya dapat dilihat; gunakan Buat Revisi Baru.",
             }),
         )
@@ -184,6 +202,13 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
         if not obj:
             return 'Pilih data lalu simpan untuk menampilkan nama dan jabatan.'
         from .approval_positions import approval_identity
+        if ((role == 'penyusun' and extra_preparers(obj)) or
+                (role == 'verifikator' and extra_positions(obj))):
+            from django.utils.html import format_html_join
+            return format_html_join(
+                '', '<div>{} — {} ({})</div>',
+                ((name, title, when.strftime('%d/%m/%Y') if when else 'belum diproses')
+                 for name, title, when in approval_rows(obj, role)))
         name, position = approval_identity(obj, role)
         text = name + ' — ' + position
         if role != 'penyusun' and not getattr(obj, role + '_tanggal') and obj.status in {'draft', 'review'}:
@@ -205,6 +230,7 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
     def get_form(self, request, obj=None, **kwargs):
         parent = super().get_form(request, obj, **kwargs)
         kind = self.kind
+        owner = self
         class KindForm(parent):
             def __init__(self, *args, **kw):
                 super().__init__(*args, **kw)
@@ -233,27 +259,62 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
                             choices=[('', '---------')] + [(v, v) for v in positions],
                             widget=PositionSelect(attrs={'class': 'smt-position-select', 'style': 'width: 38em'}),
                             help_text='Cari jabatan yang masih berlaku pada Riwayat Jabatan User.')
+                if 'extra_preparers' in self.fields:
+                    existing = [r['user_id'] for r in extra_preparers(self.instance)]
+                    field = self.fields['extra_preparers']
+                    field.queryset = get_user_model().objects.filter(Q(is_active=True) | Q(pk__in=existing))
+                    field.label_from_instance = lambda u: f'{u.get_full_name().strip() or u.get_username()} ({u.get_username()})'
+                    field.widget = ApprovalUserSelectMultiple(
+                        Document._meta.get_field('penyusun_user').remote_field, owner.admin_site,
+                        f'{owner.admin_site.name}:smt_{owner.model._meta.model_name}_approval_users',
+                        choices=field.choices)
+                    self.initial['extra_preparers'] = existing
+                if 'extra_verifier_positions' in self.fields:
+                    field = self.fields['extra_verifier_positions']
+                    field.choices = [(v, v) for v in positions]
+                    field.widget = PositionSelectMultiple(attrs={'class': 'smt-position-select', 'style': 'width: 38em'}, choices=field.choices)
+                    self.initial['extra_verifier_positions'] = extra_positions(self.instance)
                 if "status" in self.fields:
                     self.fields["status"].choices = [("draft", "Draft")]
                 if self.instance.revisi_sebelumnya_id:
                     for name in ("nomor", "revisi", "unit_pemilik", "prosedur_induk"):
                         if name in self.fields:
                             self.fields[name].disabled = True
+            def clean(self):
+                cleaned = super().clean()
+                needed = {'extra_preparers', 'extra_verifier_positions', 'penyusun_user', 'verifikator_jabatan'}
+                if needed <= cleaned.keys():
+                    self.instance.approval_team = build_team(
+                        self.instance, cleaned['penyusun_user'], cleaned['verifikator_jabatan'],
+                        cleaned['extra_preparers'], cleaned['extra_verifier_positions'])
+                return cleaned
         return KindForm
 
+    def approval_change_permission(self, request, obj=None):
+        # Workflow decisions need the underlying permission even when editing is locked.
+        return super().has_change_permission(request, obj)
+
     def has_change_permission(self, request, obj=None):
-        if obj and obj.status in {"active", "retired"}:
+        from .electronic_approval import locked
+        if obj and (obj.status in {"active", "retired"} or (obj.pk and locked(obj))):
             return False
         return super().has_change_permission(request, obj)
 
+    def electronic_view(self, request, object_id):
+        from .electronic_admin import workflow_view
+        return workflow_view(self, request, object_id)
+
     def has_delete_permission(self, request, obj=None):
-        if obj and obj.status in {"active", "retired"}:
+        if obj and (obj.status in {"active", "retired"} or (obj.pk and obj.electronic_rounds.exists())):
             return False
         return super().has_delete_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
         if change:
             current = Document.objects.select_for_update().get(pk=obj.pk)
+            from .electronic_approval import locked
+            if locked(current):
+                raise PermissionDenied("Dokumen terkunci selama persetujuan elektronik.")
             if current.status in {"active", "retired"}:
                 raise PermissionDenied("Versi sudah disahkan/diarsipkan; muat ulang halaman.")
         if obj.status not in {"draft", "review"}:
@@ -287,9 +348,11 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
         context = dict(extra_context or {})
         if obj:
             context["can_create_revision"] = self.can_revise(request, obj)
-            context["can_verify_revision"] = (obj.status == "draft" and holds_position(request.user, obj.verifikator_jabatan) and self.has_change_permission(request, obj))
-            context["can_activate_revision"] = (obj.status == "review" and holds_position(request.user, obj.pengesah_jabatan)
-                and self.has_change_permission(request, obj))
+            context["can_verify_revision"] = False
+            context["can_activate_revision"] = False
+            from .electronic_approval import latest, LABEL
+            approval = latest(obj)
+            context["electronic_phase"] = LABEL.get(approval.state, approval.state) if approval else ("Dokumen historis (workflow lama)" if obj.status in {"active", "retired"} else "Belum diajukan")
         return super().change_view(request, object_id, form_url, context)
 
     def revision_view(self, request, object_id):
@@ -320,63 +383,14 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
         return TemplateResponse(request, "admin/smt/revision_confirm.html", context)
 
     def verify_view(self, request, object_id):
-        from django.core.exceptions import ValidationError
-        from django.db import transaction
-        from django.template.response import TemplateResponse
         from django.shortcuts import redirect
-        from .revision import verify_revision
         obj = get_object_or_404(self.get_queryset(request), pk=object_id)
-        if not self.has_change_permission(request, obj) or not holds_position(request.user, obj.verifikator_jabatan):
-            raise PermissionDenied
-        form = forms.Form(request.POST if request.method == 'POST' else None)
-        if request.method == 'POST' and form.is_valid():
-            try:
-                with transaction.atomic():
-                    target = verify_revision(obj.pk, request.user)
-                    self.log_change(request, target, "Verifikasi selesai; tanggal proses otomatis.")
-                return redirect(f"{self.admin_site.name}:smt_{self.model._meta.model_name}_change", target.pk)
-            except ValidationError as exc:
-                form.add_error(None, '; '.join(exc.messages))
-        return TemplateResponse(request, 'admin/smt/verify_confirm.html', {
-            **self.admin_site.each_context(request), 'opts': self.model._meta,
-            'original': obj, 'title': 'Verifikasi Dokumen', 'form': form})
+        if request.method == 'POST' or not self.has_view_or_change_permission(request, obj):
+            raise PermissionDenied("Gunakan workflow persetujuan elektronik.")
+        return redirect(f"{self.admin_site.name}:smt_{self.model._meta.model_name}_electronic", obj.pk)
 
     def activate_view(self, request, object_id):
-        from django.core.exceptions import ValidationError
-        from django.db import transaction, IntegrityError
-        from django.template.response import TemplateResponse
-        from django.shortcuts import redirect
-        from django.contrib import messages
-        from .revision import activate_revision
-        obj = get_object_or_404(self.get_queryset(request), pk=object_id)
-        if not self.has_change_permission(request, obj):
-            raise PermissionDenied
-        if obj.status not in {"draft", "review"}:
-            raise PermissionDenied
-        source = obj.revisi_sebelumnya
-        if source and not super().has_change_permission(request, source):
-            raise PermissionDenied
-        class ActivationForm(forms.Form):
-            tanggal_berlaku = forms.DateField(label="Tanggal berlaku",
-                widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
-        form = ActivationForm(request.POST if request.method == "POST" else None,
-                              initial={"tanggal_berlaku": obj.tanggal_berlaku})
-        if request.method == "POST" and form.is_valid():
-            try:
-                with transaction.atomic():
-                    target, previous = activate_revision(obj.pk, form.cleaned_data["tanggal_berlaku"], actor=request.user)
-                    if previous:
-                        self.log_change(request, previous,
-                            f"Tidak Berlaku; digantikan ID {target.pk}, revisi {target.revisi}.")
-                    self.log_change(request, target, "Disahkan menjadi Berlaku melalui konfirmasi revisi.")
-                self.message_user(request, "Dokumen Berlaku; versi sebelumnya tersimpan sebagai arsip.", messages.SUCCESS)
-                return redirect(f"{self.admin_site.name}:smt_{self.model._meta.model_name}_change", target.pk)
-            except (ValidationError, IntegrityError) as exc:
-                form.add_error(None, "; ".join(exc.messages) if isinstance(exc, ValidationError)
-                               else "Revisi berubah bersamaan; muat ulang halaman.")
-        context = {**self.admin_site.each_context(request), "opts": self.model._meta,
-                   "original": obj, "title": "Sahkan Revisi", "mode": "activate", "form": form}
-        return TemplateResponse(request, "admin/smt/revision_confirm.html", context)
+        return self.verify_view(request, object_id)
 
     @admin.display(description="Riwayat revisi")
     def riwayat_revisi(self, obj):
@@ -420,7 +434,17 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
         from django.http import HttpResponse
         from django.utils.text import slugify
         from .pdf import build_document_pdf
-        response = HttpResponse(build_document_pdf(obj), content_type="application/pdf")
+        from .models import ApprovalRound
+        import hashlib
+        issued = ApprovalRound.objects.filter(document=obj, state='approved').order_by('-pk').first()
+        if issued:
+            data = bytes(issued.final_pdf or b'')
+            if not data or hashlib.sha256(data).hexdigest() != issued.pdf_hash:
+                from django.core.exceptions import SuspiciousOperation
+                raise SuspiciousOperation("PDF final tidak lolos validasi integritas.")
+        else:
+            data = build_document_pdf(obj)
+        response = HttpResponse(data, content_type="application/pdf")
         filename = f"{slugify(obj.nomor)}-rev-{slugify(obj.revisi)}.pdf"
         response["Content-Disposition"] = f'inline; filename="{filename}"'
         response["Cache-Control"] = "private, no-store"
@@ -429,6 +453,8 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
 
     def get_urls(self):
         return [
+            path("<int:object_id>/electronic-approval/", self.admin_site.admin_view(self.electronic_view),
+                 name=f"smt_{self.model._meta.model_name}_electronic"),
             path("<int:object_id>/process-designer/", self.admin_site.admin_view(self.process_designer),
                  name=f"smt_{self.model._meta.model_name}_process_designer"),
             path("<int:object_id>/ai-flow/", self.admin_site.admin_view(self.ai_flow_view),
