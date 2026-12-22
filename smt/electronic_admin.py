@@ -83,7 +83,7 @@ def workflow_view(self, request, object_id):
                     logout(request)
                     response = redirect(destination)
                     response['Cache-Control'] = 'private, no-store'
-                    response['Referrer-Policy'] = 'no-referrer'
+                    response['Referrer-Policy'] = 'same-origin'
                     return response
                 confirmed_intent(request, url, token, consume=True)
                 with transaction.atomic():
@@ -134,5 +134,5 @@ def workflow_view(self, request, object_id):
         'confirmation_error':confirmation_error,
     })
     response['Cache-Control'] = 'private, no-store'
-    response['Referrer-Policy'] = 'no-referrer'
+    response['Referrer-Policy'] = 'same-origin'
     return response

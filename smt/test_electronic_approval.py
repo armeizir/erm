@@ -134,6 +134,67 @@ class ElectronicApprovalTests(TestCase):
         self.assertEqual(response.status_code,200)
         self.assertNotContains(response,'name="_save"')
 
+
+    @override_settings(
+        AUTHENTICATION_BACKENDS=[
+            'risk.backends.SuperuserOnlyModelBackend'
+        ],
+        CSRF_USE_SESSIONS=False,
+        CSRF_TRUSTED_ORIGINS=[],
+        ALLOWED_HOSTS=['testserver'],
+    )
+    def test_https_csrf_referrer_policy(self):
+        from django.test import Client
+        from django.conf import settings
+
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(
+            self.a,
+            backend='risk.backends.SuperuserOnlyModelBackend'
+        )
+
+        response = client.get(self.path, secure=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response['Referrer-Policy'], 'same-origin'
+        )
+
+        token = client.cookies[
+            settings.CSRF_COOKIE_NAME
+        ].value
+
+        data = {
+            'stamp': self.doc.diperbarui_pada.isoformat(),
+            'decision': 'sign',
+            'csrfmiddlewaretoken': token,
+        }
+
+        # POST tanpa Origin/Referer harus tetap ditolak.
+        response = client.post(
+            self.path, data, secure=True
+        )
+        self.assertEqual(response.status_code, 403)
+
+        # Origin asing harus tetap ditolak.
+        response = client.post(
+            self.path, data, secure=True,
+            HTTP_ORIGIN='https://foreign.example'
+        )
+        self.assertEqual(response.status_code, 403)
+
+        # Referer internal yang valid harus diterima.
+        response = client.post(
+            self.path, data, secure=True,
+            HTTP_REFERER='https://testserver' + self.path
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response['Referrer-Policy'], 'same-origin'
+        )
+
+        # Login ulang belum menandatangani dokumen.
+        self.assertFalse(ApprovalRound.objects.exists())
+
     def test_outbox_delivers_once_and_stale_is_skipped(self):
         from django.core.mail import get_connection
         r=self.begin()
