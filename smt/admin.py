@@ -13,7 +13,7 @@ from .models import Document, ProsedurIntegrasi, InstruksiKerja, Attachment
 from .forms import DocumentForm
 from .richtext import RICH_FIELDS, editor_html
 from .approval_positions import holds_position
-from .multi_approval import can_verify_actor, extra_preparers, extra_positions, approval_rows, build_team
+from .multi_approval import can_verify_actor, extra_preparers, extra_positions, approval_rows, build_team, build_unified_team
 
 
 class AttachmentForm(forms.ModelForm):
@@ -177,8 +177,8 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
         fields = self.get_fields(request, obj)
         approval = ['penyusun_user', 'identitas_penyusun', 'penyusun_tanggal', 'verifikator_jabatan', 'identitas_verifikator', 'verifikator_tanggal', 'pengesah_jabatan', 'identitas_pengesah', 'pengesah_tanggal']
         if not obj or self.has_change_permission(request, obj):
-            approval.insert(1, 'extra_preparers')
-            approval.insert(5, 'extra_verifier_positions')
+            approval.insert(0, 'extra_preparers')
+            approval.insert(4, 'extra_verifier_positions')
         if obj and not self.has_change_permission(request, obj):
             approval += ["penyusun_nama", "verifikator_nama", "pengesah_nama"]
         return (
@@ -264,8 +264,11 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
                             choices=[('', '---------')] + [(v, v) for v in positions],
                             widget=PositionSelect(attrs={'class': 'smt-position-select', 'style': 'width: 38em'}),
                             help_text='Cari jabatan yang masih berlaku pada Riwayat Jabatan User.')
-                if 'extra_preparers' in self.fields:
+                if {'extra_preparers', 'penyusun_user'} <= self.fields.keys():
                     existing = [r['user_id'] for r in extra_preparers(self.instance)]
+                    if self.instance.penyusun_user_id:
+                        existing.insert(0, str(self.instance.penyusun_user_id))
+                    self.fields['penyusun_user'].label = 'Penyusun utama'
                     field = self.fields['extra_preparers']
                     field.queryset = get_user_model().objects.filter(Q(is_active=True) | Q(pk__in=existing))
                     field.label_from_instance = lambda u: f'{u.get_full_name().strip() or u.get_username()} ({u.get_username()})'
@@ -274,11 +277,12 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
                         f'{owner.admin_site.name}:smt_{owner.model._meta.model_name}_approval_users',
                         choices=field.choices)
                     self.initial['extra_preparers'] = existing
-                if 'extra_verifier_positions' in self.fields:
+                if {'extra_verifier_positions', 'verifikator_jabatan'} <= self.fields.keys():
                     field = self.fields['extra_verifier_positions']
                     field.choices = [(v, v) for v in positions]
                     field.widget = PositionSelectMultiple(attrs={'class': 'smt-position-select', 'style': 'width: 38em'}, choices=field.choices)
-                    self.initial['extra_verifier_positions'] = extra_positions(self.instance)
+                    self.fields['verifikator_jabatan'].label = 'Jabatan verifikator utama'
+                    self.initial['extra_verifier_positions'] = [v for v in [self.instance.verifikator_jabatan, *extra_positions(self.instance)] if v]
                 if "status" in self.fields:
                     self.fields["status"].choices = [("draft", "Draft")]
                 if self.instance.revisi_sebelumnya_id:
@@ -289,7 +293,7 @@ class DocumentAdmin(PiAlignmentMixin, ProcessDesignerMixin, AIFlowAdminMixin, AI
                 cleaned = super().clean()
                 needed = {'extra_preparers', 'extra_verifier_positions', 'penyusun_user', 'verifikator_jabatan'}
                 if needed <= cleaned.keys():
-                    self.instance.approval_team = build_team(
+                    self.instance.approval_team = build_unified_team(
                         self.instance, cleaned['penyusun_user'], cleaned['verifikator_jabatan'],
                         cleaned['extra_preparers'], cleaned['extra_verifier_positions'])
                 return cleaned

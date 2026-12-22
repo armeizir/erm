@@ -7,7 +7,7 @@ from masterdata.models import OrganizationUnit
 from risk.models import RiwayatJabatanUser
 from .models import Document
 from .multi_approval import (approval_rows, build_team, can_verify_actor,
-                             current_records)
+                             current_records, build_unified_team)
 from .revision import verify_revision, activate_revision, create_revision
 
 
@@ -93,7 +93,7 @@ class MultiApprovalTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="extra_preparers"')
         self.assertContains(response, 'name="extra_verifier_positions"')
-        self.assertContains(response, 'Penyusun tambahan')
+        self.assertContains(response, 'Daftar Penyusun')
         self.assertContains(response, 'VERIFY Y')
 
     def test_pdf_renders_all_roles(self):
@@ -103,3 +103,17 @@ class MultiApprovalTests(TestCase):
         result = build_document_pdf(target)
         raw = result.getvalue() if hasattr(result, 'getvalue') else result
         self.assertTrue(raw.startswith(b'%PDF'))
+
+    def test_unified_selection_preserves_existing_team(self):
+        result = build_unified_team(self.doc, self.author, 'VERIFY X',
+                                    [self.author, self.extra], ['VERIFY X', 'VERIFY Y'])
+        self.assertEqual(result, self.doc.approval_team)
+
+    def test_unified_primary_must_be_selected(self):
+        with self.assertRaises(ValidationError):
+            build_unified_team(self.doc, self.author, 'VERIFY X', [self.extra], ['VERIFY X'])
+        with self.assertRaises(ValidationError):
+            build_unified_team(self.doc, self.author, 'VERIFY X', [self.author], ['VERIFY Y'])
+
+    def test_unified_empty_draft(self):
+        self.assertEqual(build_unified_team(self.doc, None, '', [], []), {})

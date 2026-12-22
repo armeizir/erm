@@ -24,11 +24,11 @@ class RichTextWidget(forms.Textarea):
 
 class DocumentForm(forms.ModelForm):
     extra_preparers = forms.ModelMultipleChoiceField(
-        label='Penyusun tambahan', queryset=get_user_model().objects.none(), required=False,
-        help_text='Pilih beberapa pengguna (maksimal 8 tambahan). Penyusun utama tetap tercatat.')
+        label='Daftar Penyusun', queryset=get_user_model().objects.none(), required=False,
+        help_text='Pilih seluruh penyusun (maksimal 9), termasuk penyusun utama.')
     extra_verifier_positions = forms.MultipleChoiceField(
-        label='Jabatan verifikator tambahan', required=False,
-        help_text='Pilih beberapa jabatan (maksimal 8 tambahan). Setiap jabatan harus diverifikasi oleh orang yang berbeda.')
+        label='Daftar Jabatan Verifikator', required=False,
+        help_text='Pilih seluruh jabatan verifikator (maksimal 9), termasuk jabatan utama.')
     class Meta:
         model = Document
         fields = '__all__'

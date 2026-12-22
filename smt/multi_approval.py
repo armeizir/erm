@@ -147,3 +147,18 @@ def approval_rows(document, role):
                     names[holder.user_id] = name_of(holder.user)
             result.append(('; '.join(names.values()) or '-', title, None))
     return result
+
+
+def build_unified_team(document, primary, primary_position, preparers, verifier_positions):
+    """Translate complete UI selections into the existing additional-member storage."""
+    users = list(preparers)
+    titles = list(verifier_positions)
+    if len(users) > 9 or len(titles) > 9:
+        raise ValidationError('Maksimal 9 anggota per peran.')
+    if bool(primary) != bool(users) or (primary and not any(u.pk == primary.pk for u in users)):
+        raise ValidationError('Penyusun utama harus termasuk dalam daftar penyusun.')
+    if bool(primary_position) != bool(titles) or (primary_position and primary_position not in titles):
+        raise ValidationError('Verifikator utama harus termasuk dalam daftar jabatan verifikator.')
+    return build_team(document, primary, primary_position,
+                      [u for u in users if u.pk != primary.pk],
+                      [title for title in titles if title != primary_position])
