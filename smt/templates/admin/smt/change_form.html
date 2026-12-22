@@ -45,7 +45,7 @@
 <h2>Persetujuan Elektronik Internal SMT</h2>
 <p>Status: <strong>{{ electronic_phase }}</strong></p>
 <p><a class="button" href="{% url opts|admin_urlname:'electronic' original.pk %}">Buka workflow persetujuan</a></p>
-<p>Simpan seluruh perubahan sebelum mengajukan. Persetujuan memerlukan konfirmasi password akun.</p>
+<p>Simpan seluruh perubahan sebelum mengajukan. Persetujuan memerlukan login ulang melalui PRISMA dan konfirmasi keputusan.</p>
 </div>
 {% endif %}
 {{ block.super }}

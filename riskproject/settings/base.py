@@ -69,6 +69,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "riskproject.csrf.ApprovalResponseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -185,3 +186,11 @@ PRISMA_EXECUTIVE_MONTHLY_BRIEF_ENABLED = False
 # PRISMA_RISK_QUALITY_V1
 if not any(str(_app).split('.')[0] == 'risk_quality' for _app in INSTALLED_APPS):
     INSTALLED_APPS = [*INSTALLED_APPS, 'risk_quality.apps.RiskQualityConfig']
+
+CSRF_FAILURE_VIEW = "riskproject.csrf.failure"
+
+LOGGING = {
+    "version": 1, "disable_existing_loggers": False,
+    "filters": {"safe_csrf": {"()": "riskproject.csrf.SafeCSRFLogFilter"}},
+    "loggers": {"django.security.csrf": {"filters": ["safe_csrf"]}},
+}

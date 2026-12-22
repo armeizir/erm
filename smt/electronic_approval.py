@@ -119,13 +119,15 @@ def actor_row(round, actor):
 def queue(round, stage, people):
     document = round.document
     labels = dict(LABEL, approved='Dokumen disahkan', returned='Dokumen dikembalikan')
+    returned = round.events.filter(action='return').order_by('-pk').first() if stage == 'returned' else None
+    return_note = f'Catatan pengembalian: {returned.note}\n\n' if returned else ''
     for person in people:
         ApprovalMail.objects.get_or_create(round=round, recipient_id=person['user_id'], stage=stage,
             defaults={'email':person['email'], 'subject':f'PRISMA SMT - {labels[stage]}',
                       'body': f'Yth. {person["name"]},\n\n{labels[stage]}.\n'
                               f'Nomor: {document.nomor}\nRevisi: {document.revisi}\n'
                               f'Buka PRISMA (login diperlukan): {round.url}\n\n'
-                              'Notifikasi internal PRISMA. Jangan teruskan email ini.'})
+                              f'{return_note}Notifikasi internal PRISMA. Jangan teruskan email ini.'})
 
 
 def advance(round, state):

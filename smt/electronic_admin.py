@@ -61,10 +61,12 @@ def workflow_view(self, request, object_id):
     if can_return:
         choices.append(('return','Kembalikan ke Draft'))
     form.fields['decision'].choices = choices
+    form.fields['decision'].widget = forms.HiddenInput()
     role = 'penyusun' if can_start else person['role'] if person else ''
     if role:
         form.fields['decision'].label = 'Keputusan ' + role.capitalize()
-    submit_label = 'Login Ulang dan Ajukan' if can_start else 'Login Ulang dan Konfirmasi'
+    submit_label = {'penyusun': 'Tanda Tangani Internal', 'verifikator': 'Verifikasi',
+                    'pengesah': 'Pengesahan'}.get(role, 'Ajukan') + ' — Login Ulang'
     if not (can_sign and person and person['role']=='pengesah'):
         form.fields['effective_date'].widget = forms.HiddenInput()
     if not can_return:
@@ -72,9 +74,7 @@ def workflow_view(self, request, object_id):
     if request.method == 'POST':
         if not choices:
             raise PermissionDenied
-        if token and not confirmation:
-            raise PermissionDenied
-        if form.is_valid():
+        if (not token or confirmation) and form.is_valid():
             try:
                 values = form.cleaned_data
                 if not token:
@@ -126,13 +126,15 @@ def workflow_view(self, request, object_id):
     rounds = obj.electronic_rounds.defer('final_pdf').prefetch_related('events').order_by('-pk')
     response = TemplateResponse(request, 'admin/smt/electronic_approval.html', {
         **self.admin_site.each_context(request), 'opts':self.model._meta, 'original':obj,
-        'title':'Persetujuan Elektronik Internal SMT', 'form':form,
+        'title':'Persetujuan Elektronik Internal SMT', 'form':form, 'workflow_url':url,
+        'waiting': pending(round) if active else [],
+        'can_approve': bool(can_start or can_sign), 'can_return': can_return,
         'round':round, 'phase':LABEL.get(round.state, round.state) if round else ('Dokumen historis (workflow lama)' if obj.status in ('active','retired') else 'Belum diajukan'),
         'rows': rows, 'events':events, 'stages':stages, 'roster_error':roster_error, 'submit_label':submit_label, 'rounds':rounds, 'can_action':bool(choices),
         'mail': round.mail.order_by('id') if round else [],
         'confirm_token':token if confirmation else '', 'confirmation':confirmation,
         'confirmation_error':confirmation_error,
-    })
+    }, status=403 if request.method == 'POST' and confirmation_error else 200)
     response['Cache-Control'] = 'private, no-store'
     response['Referrer-Policy'] = 'same-origin'
     return response

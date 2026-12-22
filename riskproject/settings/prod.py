@@ -72,12 +72,15 @@ CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {"safe_csrf": {"()": "riskproject.csrf.SafeCSRFLogFilter"}},
     "handlers": {
         "console_error": {
             "class": "logging.StreamHandler",
         },
     },
     "loggers": {
+        "django.security.csrf": {"filters": ["safe_csrf"], "handlers": ["console_error"], "level": "WARNING", "propagate": False},
+        "prisma.csrf": {"handlers": ["console_error"], "level": "WARNING", "propagate": False},
         "django.request": {
             "handlers": ["console_error"],
             "level": "ERROR",

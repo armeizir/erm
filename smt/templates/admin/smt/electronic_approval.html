@@ -1,5 +1,6 @@
 {% extends "admin/base_site.html" %}
-{% load admin_urls %}
+{% load admin_urls static %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'smt/approval_navigation.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div id="content-main">
 <p><a href="{% url opts|admin_urlname:'change' original.pk %}">Kembali ke dokumen</a> · <a href="{% url opts|admin_urlname:'pdf' original.pk %}" target="_blank" rel="noopener">Periksa PDF</a></p>
@@ -15,6 +16,7 @@
 {% endfor %}
 </div>
 {% endif %}
+<p><strong>Menunggu:</strong> {% for person in waiting %}{{ person.name }} ({{ person.role }}){% if not forloop.last %}, {% endif %}{% empty %}Belum ada / tahap selesai{% endfor %}</p>
 {% if roster_error %}<p class="errornote">{{ roster_error }}</p>{% endif %}
 <p>Persetujuan internal berbasis akun dan audit trail; bukan tanda tangan elektronik bersertifikat.</p>
 {% if rows %}
@@ -29,9 +31,9 @@
 {% if round.pdf_hash %}<p>SHA-256 PDF final: <code>{{ round.pdf_hash }}</code></p>{% endif %}
 <p>ID proses: {{ round.uid }} · SHA-256 isi: <code>{{ round.content_hash }}</code></p>
 {% endif %}
-{% if confirmation_error %}<p class="errornote">{{ confirmation_error }}</p>{% endif %}
+{% if confirmation_error %}<p class="errornote">{{ confirmation_error }} <a href="{{ workflow_url }}">Mulai ulang dengan formulir baru</a></p>{% endif %}
 {% if can_action and confirmation %}
-<form method="post" action="">
+<form method="post" action="{{ workflow_url }}">
  {% csrf_token %}
  <input type="hidden" name="confirm_token" value="{{ confirm_token }}">
  <p>Login ulang berhasil. Periksa keputusan sebelum menyelesaikan persetujuan.</p>
@@ -43,12 +45,15 @@
  <div class="submit-row"><input type="submit" value="Konfirmasi dan Proses" class="default"></div>
 </form>
 {% elif can_action %}
-<form method="post" autocomplete="off">
+<form method="post" action="{{ workflow_url }}" autocomplete="off">
  {% csrf_token %}
  <p>Periksa PDF dan pastikan semua perubahan sudah disimpan sebelum mengajukan. Dokumen akan dikunci selama proses.</p>
  {{ form.as_p }}
  <p>Anda akan keluar dari sesi saat ini dan diminta login ulang melalui halaman login PRISMA. Setelah login, konfirmasi keputusan sekali lagi dalam lima menit.</p>
- <div class="submit-row"><input type="submit" value="{{ submit_label }}" class="default"></div>
+ <div class="submit-row">
+ {% if can_approve %}<input type="submit" value="{{ submit_label }}" class="default">{% endif %}
+ {% if can_return %}<button type="submit" name="decision" value="return">Kembalikan ke Draft — Login Ulang</button>{% endif %}
+ </div>
 </form>
 {% endif %}
 {% if round %}

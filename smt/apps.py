@@ -7,4 +7,4 @@ class SMTConfig(AppConfig):
 
     def ready(self):
         # Register login-proof receiver in every web worker before login requests.
-        from . import electronic_auth  # noqa: F401
+        from . import electronic_auth, checks  # noqa: F401
