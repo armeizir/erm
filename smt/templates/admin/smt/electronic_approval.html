@@ -6,13 +6,25 @@
 <h2>{{ original.nomor }} — Rev. {{ original.revisi }}</h2>
 <p>{{ original.judul }}</p>
 <p><strong>Status: {{ phase }}</strong></p>
+{% if original.status == 'draft' or original.status == 'review' or round %}
+<div style="display:flex; flex-wrap:wrap; gap:12px; margin:16px 0;">
+{% for stage in stages %}
+<div style="flex:1; min-width:140px; padding:16px; border:1px solid var(--hairline-color); border-radius:6px; {% if stage.status == 'Tahap aktif' %}border-left:5px solid var(--primary);{% endif %}">
+<strong>{{ stage.label }}</strong><p style="margin:6px 0 0;">{{ stage.status }}</p>
+</div>
+{% endfor %}
+</div>
+{% endif %}
+{% if roster_error %}<p class="errornote">{{ roster_error }}</p>{% endif %}
 <p>Persetujuan internal berbasis akun dan audit trail; bukan tanda tangan elektronik bersertifikat.</p>
-{% if round %}
+{% if rows %}
 <table>
 <thead><tr><th>Peran</th><th>Nama / Jabatan</th><th>Tanggal persetujuan internal</th></tr></thead>
 <tbody>{% for row in rows %}<tr><td>{{ row.role|capfirst }}</td><td>{{ row.name }} — {{ row.position }}</td>
 <td>{% if row.signed %}{{ row.signed.created_at|date:"d/m/Y H:i:s" }}{% else %}Belum diproses{% endif %}</td></tr>{% endfor %}</tbody>
 </table>
+{% endif %}
+{% if round %}
 {% if round.state == 'returned' %}<p>Proses dikembalikan; persetujuan sebelumnya tidak berlaku untuk pengajuan berikutnya.</p>{% endif %}
 {% if round.pdf_hash %}<p>SHA-256 PDF final: <code>{{ round.pdf_hash }}</code></p>{% endif %}
 <p>ID proses: {{ round.uid }} · SHA-256 isi: <code>{{ round.content_hash }}</code></p>
@@ -22,7 +34,7 @@
  {% csrf_token %}
  <p>Periksa PDF dan pastikan semua perubahan sudah disimpan sebelum mengajukan. Dokumen akan dikunci selama proses.</p>
  {{ form.as_p }}
- <div class="submit-row"><input type="submit" value="Konfirmasi keputusan" class="default"></div>
+ <div class="submit-row"><input type="submit" value="{{ submit_label }}" class="default"></div>
 </form>
 {% endif %}
 {% if round %}

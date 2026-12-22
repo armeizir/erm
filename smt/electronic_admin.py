@@ -6,23 +6,26 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
+from django.views.decorators.debug import sensitive_variables
+from .electronic_auth import verify_password, session_backend, LDAP_BACKEND
 from .electronic_approval import (latest, OPEN, LABEL, pending, actor_row, eligible,
-                                  allowed_url, start, act)
+                                  allowed_url, start, act, roster_for)
 
 
 class ApprovalForm(forms.Form):
     stamp = forms.CharField(widget=forms.HiddenInput)
     round_uid = forms.UUIDField(required=False, widget=forms.HiddenInput)
-    decision = forms.ChoiceField(choices=[('sign','Setujui dan tanda tangani internal'),
+    decision = forms.ChoiceField(label='Keputusan', choices=[('sign','Setujui dan tanda tangani internal'),
                                           ('return','Kembalikan ke Draft')])
     password = forms.CharField(label='Konfirmasi password akun', widget=forms.PasswordInput,
-                               max_length=256)
+                               max_length=256, strip=False)
     note = forms.CharField(label='Catatan pengembalian', required=False, max_length=2000,
                            widget=forms.Textarea(attrs={'rows':3}))
     effective_date = forms.DateField(label='Tanggal berlaku (Pengesah)', required=False,
                                      widget=forms.DateInput(attrs={'type':'date'}))
 
 
+@sensitive_variables('password')
 def reauthenticate(request, password):
     key = f'smt:approval:reauth:{request.user.pk}'
     try:
@@ -32,12 +35,14 @@ def reauthenticate(request, password):
         raise ValidationError('Layanan validasi sementara tidak tersedia.') from exc
     if count > 5:
         raise ValidationError('Terlalu banyak percobaan. Tunggu sedikitnya lima menit.')
-    if not request.user.check_password(password):
+    if not verify_password(request, password):
         raise ValidationError('Konfirmasi password tidak sesuai.')
     cache.delete(key)
 
 
+@sensitive_variables('values')
 def workflow_view(self, request, object_id):
+    request.sensitive_post_parameters = ("password",)
     from django.http import HttpResponseNotAllowed
     if request.method not in ('GET','POST'):
         return HttpResponseNotAllowed(['GET','POST'])
@@ -66,6 +71,12 @@ def workflow_view(self, request, object_id):
     if can_return:
         choices.append(('return','Kembalikan ke Draft'))
     form.fields['decision'].choices = choices
+    role = 'penyusun' if can_start else person['role'] if person else ''
+    if role:
+        form.fields['decision'].label = 'Keputusan ' + role.capitalize()
+    auth_label = 'LDAP / Active Directory' if session_backend(request) == LDAP_BACKEND else 'akun PRISMA'
+    form.fields['password'].label = f'Konfirmasi password {auth_label}'
+    submit_label = 'Tanda Tangani dan Ajukan' if can_start else 'Konfirmasi Keputusan'
     if not (can_sign and person and person['role']=='pengesah'):
         form.fields['effective_date'].widget = forms.HiddenInput()
     if not can_return:
@@ -98,12 +109,26 @@ def workflow_view(self, request, object_id):
     events = list(round.events.all()) if round else []
     signed = {str(e.actor_id):e for e in events if e.action=='sign'}
     rows = [dict(row, signed=signed.get(row['user_id'])) for row in round.roster] if round else []
+    roster_error = ''
+    if not active and obj.status in ('draft', 'review'):
+        try:
+            rows = [dict(row, signed=None) for row in roster_for(obj)]
+        except ValidationError as exc:
+            roster_error = '; '.join(exc.messages)
+            rows = []
+    state = round.state if active or (round and round.state == 'approved') else (
+        'preparing' if obj.status in ('draft','review') else 'legacy')
+    states = ['preparing','verifying','approving']
+    stages = [dict(label=label, status=('Selesai' if state == 'approved' or
+                     (state in states and states.index(state) > i) else
+                     'Tahap aktif' if state == key else 'Menunggu'))
+              for i,(key,label) in enumerate(zip(states,['Penyusun','Verifikator','Pengesah']))]
     rounds = obj.electronic_rounds.defer('final_pdf').prefetch_related('events').order_by('-pk')
     response = TemplateResponse(request, 'admin/smt/electronic_approval.html', {
         **self.admin_site.each_context(request), 'opts':self.model._meta, 'original':obj,
         'title':'Persetujuan Elektronik Internal SMT', 'form':form,
         'round':round, 'phase':LABEL.get(round.state, round.state) if round else ('Dokumen historis (workflow lama)' if obj.status in ('active','retired') else 'Belum diajukan'),
-        'rows': rows, 'events':events, 'rounds':rounds, 'can_action':bool(choices),
+        'rows': rows, 'events':events, 'stages':stages, 'roster_error':roster_error, 'submit_label':submit_label, 'rounds':rounds, 'can_action':bool(choices),
         'mail': round.mail.order_by('id') if round else [],
     })
     response['Cache-Control'] = 'private, no-store'

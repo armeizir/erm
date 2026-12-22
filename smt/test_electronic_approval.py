@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from masterdata.models import OrganizationUnit
@@ -97,8 +97,9 @@ class ElectronicApprovalTests(TestCase):
             self.begin()
         self.assertFalse(ApprovalRound.objects.exists())
 
+    @override_settings(AUTHENTICATION_BACKENDS=['risk.backends.SuperuserOnlyModelBackend'])
     def test_password_required_wrong_kind_and_legacy_post(self):
-        self.client.force_login(self.a)
+        self.client.force_login(self.a, backend='risk.backends.SuperuserOnlyModelBackend')
         response=self.client.get(self.path)
         self.assertEqual(response.status_code,200)
         old=reverse('risk_admin:smt_prosedurintegrasi_verify',args=[self.doc.pk])
