@@ -290,13 +290,34 @@ def build_document_pdf(document):
     for role, key in (('PENYUSUN', 'penyusun'), ('VERIFIKASI', 'verifikator'), ('DISAHKAN OLEH', 'pengesah')):
         from .multi_approval import approval_rows
         rows = [[p('NAMA DAN JABATAN', 'SMTCenter'), p('TANDA TANGAN', 'SMTCenter')]]
-        for name, position, signed_date in (printable_rows(document, key) if electronic else approval_rows(document, key)):
+        from .approval_qr import approval_cell
+        role_people = [
+            person for person in electronic.roster
+            if person['role'] == key
+        ] if electronic and electronic.state != 'returned' else []
+        role_events = {
+            str(event.actor_id): event
+            for event in electronic.events.filter(
+                action='sign', role=key
+            )
+        } if role_people else {}
+        for row_index, (name, position, signed_date) in enumerate(
+            printable_rows(document, key) if electronic
+            else approval_rows(document, key)
+        ):
             date_label = signed_date.strftime('%d/%m/%Y') if signed_date else '-'
             identity = [p(position), p(name), p('Tanggal: ' + date_label, 'SMTSmall')]
             if key != 'penyusun' and not signed_date and document.status in {'draft', 'review'}:
                 identity.append(p('Belum diverifikasi' if key == 'verifikator' else 'Belum disahkan', 'SMTSmall'))
-            rows.append([identity, [p('Persetujuan internal tercatat' if signed_date else 'Belum diproses', 'SMTSmall')]
-                         if electronic else [Spacer(1, 2.3*cm)]])
+            if electronic:
+                event = (
+                    role_events.get(str(role_people[row_index]['user_id']))
+                    if row_index < len(role_people) else None
+                )
+                signature = approval_cell(electronic, event, p)
+            else:
+                signature = [Spacer(1, 2.3*cm)]
+            rows.append([identity, signature])
         story += [p(role, 'SMTPageTitle'),
                   table(rows, [usable*.6, usable*.4]),
                   Spacer(1, .4*cm)]

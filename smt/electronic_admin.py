@@ -30,6 +30,77 @@ def workflow_view(self, request, object_id):
     obj = get_object_or_404(self.get_queryset(request), pk=object_id)
     if not self.has_view_or_change_permission(request, obj):
         raise PermissionDenied
+    if request.method == 'GET' and (
+        'approval_round' in request.GET
+        or 'approval_event' in request.GET
+    ):
+        from django.http import Http404, HttpResponse
+        from django.utils.html import format_html
+        from django.utils import timezone
+        from uuid import UUID
+
+        try:
+            uid = UUID(request.GET.get('approval_round', ''))
+            event_id = int(request.GET.get('approval_event', ''))
+        except (ValueError, TypeError):
+            raise Http404("Bukti persetujuan tidak ditemukan.")
+
+        if not 0 < event_id < 2**63:
+            raise Http404("Bukti persetujuan tidak ditemukan.")
+
+        evidence_round = get_object_or_404(
+            obj.electronic_rounds.defer('final_pdf'),
+            uid=uid
+        )
+        evidence = get_object_or_404(
+            evidence_round.events,
+            pk=event_id,
+            action='sign'
+        )
+
+        current = latest(obj)
+        if evidence_round.state == 'returned':
+            status = 'Persetujuan dibatalkan - dokumen dikembalikan'
+        elif not current or current.pk != evidence_round.pk:
+            status = 'Bukti persetujuan historis'
+        elif obj.status == 'retired':
+            status = 'Persetujuan historis - dokumen tidak berlaku'
+        elif evidence_round.state == 'approved':
+            status = 'Persetujuan tercatat - dokumen disahkan'
+        else:
+            status = 'Persetujuan tercatat - proses belum selesai'
+
+        body = format_html(
+            '<!doctype html><html lang="id"><head>'
+            '<meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>Verifikasi PRISMA</title></head>'
+            '<body style="font-family:Arial;max-width:640px;margin:32px auto;padding:20px">'
+            '<h2>PRISMA - Verifikasi Persetujuan Internal</h2>'
+            '<p><strong>{}</strong></p>'
+            '<hr><p>Nomor dokumen: {}</p>'
+            '<p>Revisi: {}</p><p>Judul: {}</p>'
+            '<p>Nama: {}</p><p>Jabatan: {}</p>'
+            '<p>Peran: {}</p><p>Waktu: {}</p>'
+            '<p>ID proses: {}</p><p>ID persetujuan: {}</p>'
+            '<p>SHA-256 isi: {}</p><hr>'
+            '<p>Persetujuan elektronik internal. Bukan TTE bersertifikat.</p>'
+            '</body></html>',
+            status, obj.nomor, obj.revisi, obj.judul,
+            evidence.name, evidence.position,
+            evidence.role.upper(),
+            timezone.localtime(evidence.created_at).strftime(
+                '%d/%m/%Y %H:%M:%S %Z'
+            ),
+            evidence_round.uid, evidence.pk,
+            evidence_round.content_hash,
+        )
+        response = HttpResponse(body)
+        response['Cache-Control'] = 'private, no-store'
+        response['Referrer-Policy'] = 'same-origin'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
     round = latest(obj)
     active = round and round.state in OPEN
     person = actor_row(round, request.user) if active else None
