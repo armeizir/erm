@@ -1,7 +1,8 @@
 """Outbox worker. SMTP happens outside transaction; unknown outcomes never auto-retry."""
 from django.db import transaction
 from django.utils import timezone
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMultiAlternatives as EmailMessage
+from .email_notification import html_body
 from .models import ApprovalMail, ApprovalRound
 from .electronic_approval import OPEN, eligible, pending
 
@@ -37,8 +38,10 @@ def deliver(pk, connection_factory=None):
         return False
     state = 'failed'
     try:
-        if EmailMessage(subject=row.subject, body=row.body, from_email=sender,
-                        to=[row.email], connection=connection).send(fail_silently=False) == 1:
+        message = EmailMessage(subject=row.subject, body=row.body, from_email=sender,
+                               to=[row.email], connection=connection)
+        message.attach_alternative(html_body(row.body, row.stage, row.round.url), 'text/html')
+        if message.send(fail_silently=False) == 1:
             state = 'sent'
     except Exception:
         # The remote server may have accepted the message before connection failed.
