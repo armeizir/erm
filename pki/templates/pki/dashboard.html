@@ -1,0 +1,330 @@
+{% load tz %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRISMA Certificate Management</title>
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    background:#f3f6fa;
+    color:#243247;
+    font-family:Arial,sans-serif;
+    font-size:14px;
+}
+header{
+    background:#17365d;
+    color:white;
+    padding:24px 32px;
+}
+header h1{margin:0 0 8px;font-size:24px}
+header p{margin:0;color:#dbeafe}
+main{max-width:1440px;margin:auto;padding:24px}
+nav{
+    display:flex;gap:18px;
+    flex-wrap:wrap;margin-bottom:20px;
+}
+a{color:#176b87;text-decoration:none}
+a:hover{text-decoration:underline}
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:16px;margin-bottom:20px;
+}
+.card,.panel{
+    background:white;
+    border:1px solid #dce3eb;
+    border-radius:9px;
+    padding:20px;
+}
+.card strong{
+    display:block;
+    font-size:32px;
+    margin-top:12px;
+}
+.panel{margin-bottom:20px}
+.panel h2{
+    margin:0 0 18px;
+    font-size:18px;color:#17365d;
+}
+.green{color:#15803d}
+.amber{color:#b45309}
+.red{color:#b91c1c}
+.muted{color:#64748b}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{
+    text-align:left;
+    padding:12px 10px;
+    border-bottom:1px solid #e2e8f0;
+}
+th{background:#eef3f8;color:#17365d}
+.fingerprint{
+    font-family:monospace;
+    font-size:11px;
+    overflow-wrap:anywhere;
+}
+.status{
+    font-weight:bold;
+    text-transform:uppercase;
+    font-size:12px;
+}
+.notice{
+    padding:14px;
+    background:#fff7ed;
+    border:1px solid #fed7aa;
+    border-radius:7px;
+    margin-bottom:20px;
+}
+footer{
+    text-align:center;
+    color:#64748b;
+    padding:20px;
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>PRISMA Certificate Management</h1>
+<p>PT PLN Batam | Internal PKI | LOCAL LAB</p>
+</header>
+
+<main>
+
+
+<nav>
+<a href="{% url 'pki:dashboard' %}">Dashboard</a>
+{% if can_registry %}
+<a href="{% url 'admin:pki_certificateauthority_changelist' %}">
+Certificate Authority
+</a>
+<a href="{% url 'admin:pki_usercertificate_changelist' %}">
+User Certificates
+</a>
+<a href="{% url 'admin:pki_certificaterequest_changelist' %}">
+Certificate Requests
+</a>
+{% endif %}
+{% if can_audit %}
+<a href="{% url 'admin:pki_certificateauditlog_changelist' %}">
+Audit Logs
+</a>
+<a href="{% url 'admin:pki_certificaterevocation_changelist' %}">
+Certificate Revocation
+</a>
+{% endif %}
+{% if can_policy %}
+<a href="{% url 'admin:pki_pkipolicy_changelist' %}">
+PKI Policy
+</a>
+{% endif %}
+</nav>
+
+<section class="panel">
+<h2>PKI Access Profile</h2>
+<p>{{ request.user.get_username }}</p>
+{% for role in roles %}
+<p>{{ role }}</p>
+{% endfor %}
+</section>
+
+{% if can_verify %}
+<section class="panel">
+<h2>Document Verification</h2>
+<p>Verification engine belum diaktifkan.</p>
+</section>
+{% endif %}
+
+
+<div class="notice">
+<strong>Lingkungan Pengujian LOCAL.</strong>
+Status registry bukan hasil pemeriksaan CRL/OCSP.
+Sertifikat LAB tidak digunakan untuk dokumen resmi.
+</div>
+
+{% if can_certificates %}
+<div class="grid">
+<div class="card">
+Total Sertifikat
+<strong>{{ total }}</strong>
+</div>
+
+<div class="card">
+Sertifikat Aktif
+<strong class="green">{{ counts.active }}</strong>
+</div>
+
+<div class="card">
+Segera Kedaluwarsa
+<strong class="amber">{{ counts.expiring }}</strong>
+<small>Dalam {{ warning_days }} hari</small>
+</div>
+
+<div class="card">
+Kedaluwarsa
+<strong class="red">{{ counts.expired }}</strong>
+</div>
+
+<div class="card">
+Dicabut
+<strong class="red">{{ counts.revoked }}</strong>
+</div>
+
+<div class="card">
+Status Lain
+<strong>{{ counts.other }}</strong>
+</div>
+</div>
+
+{% endif %}
+{% if can_registry %}
+<section class="panel">
+<h2>Certificate Authority</h2>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Certificate Authority</th>
+<th>Jenis</th>
+<th>Algoritma</th>
+<th>Berlaku Sampai</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+{% for ca in authorities %}
+<tr>
+<td>{{ ca.name }}</td>
+<td>{{ ca.get_kind_display }}</td>
+<td>{{ ca.algorithm }} {{ ca.key_size }}</td>
+<td>{{ ca.not_after|timezone:"Asia/Jakarta"|date:"d M Y H:i" }} WIB</td>
+<td class="status {% if ca.status == 'active' %}green{% else %}red{% endif %}">
+{{ ca.status }}
+</td>
+</tr>
+{% empty %}
+<tr><td colspan="5">Belum ada Certificate Authority.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+
+{% if can_certificates %}
+<section class="panel">
+<h2>User Certificate Registry</h2>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Pengguna</th>
+<th>Identitas Sertifikat</th>
+<th>Algoritma</th>
+<th>Berlaku Sampai</th>
+<th>Sisa Hari</th>
+<th>Status</th>
+<th>Fingerprint SHA-256</th>
+</tr>
+</thead>
+<tbody>
+{% for cert in certificates %}
+<tr>
+<td>{{ cert.user.get_username }}</td>
+<td>{{ cert.subject_name }}</td>
+<td>{{ cert.algorithm }} {{ cert.key_size }}</td>
+<td>{{ cert.not_after|timezone:"Asia/Jakarta"|date:"d M Y H:i" }} WIB</td>
+<td>{{ cert.days_remaining }}</td>
+<td class="status {% if cert.status == 'active' %}green{% else %}red{% endif %}">
+{{ cert.status }}
+</td>
+<td class="fingerprint">
+{{ cert.fingerprint_sha256 }}
+</td>
+</tr>
+{% empty %}
+<tr><td colspan="7">Belum ada sertifikat pengguna.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+
+{% if can_policy %}
+<section class="panel">
+<h2>PKI Policy</h2>
+
+{% if policy %}
+<div class="grid">
+<div>
+<strong>Certificate Issuance</strong>
+<p>{{ policy.issuance_enabled|yesno:"Enabled,Disabled" }}</p>
+</div>
+
+<div>
+<strong>Digital Signing</strong>
+<p>{{ policy.signing_enabled|yesno:"Enabled,Disabled" }}</p>
+</div>
+
+<div>
+<strong>User RSA Key Size</strong>
+<p>{{ policy.user_key_size }} bit</p>
+</div>
+
+<div>
+<strong>Certificate Validity</strong>
+<p>{{ policy.validity_days }} hari</p>
+</div>
+</div>
+{% else %}
+<p>Kebijakan belum tersedia.</p>
+{% endif %}
+</section>
+{% endif %}
+
+{% if can_audit %}
+<section class="panel">
+<h2>Recent PKI Audit Logs</h2>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Waktu</th>
+<th>Aktivitas</th>
+<th>Referensi</th>
+<th>Actor</th>
+</tr>
+</thead>
+<tbody>
+{% for log in audits %}
+<tr>
+<td>{{ log.created_at|timezone:"Asia/Jakarta"|date:"d M Y H:i:s" }} WIB</td>
+<td>{{ log.action }}</td>
+<td>{{ log.object_reference }}</td>
+<td>{{ log.actor|default:"LAB import service" }}</td>
+</tr>
+{% empty %}
+<tr><td colspan="4">Belum ada aktivitas.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% endif %}
+
+</main>
+
+<footer>
+PRISMA PKI V1.8.2E.3B |
+{{ generated_at|timezone:"Asia/Jakarta"|date:"d M Y H:i:s" }} WIB
+</footer>
+
+</body>
+</html>

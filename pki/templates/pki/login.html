@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+<title>PRISMA PKI - Secure Login</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #eef3f8;
+    color: #18334d;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+.panel {
+    width: 100%;
+    max-width: 430px;
+    background: white;
+    padding: 36px;
+    border-radius: 14px;
+    box-shadow: 0 12px 40px #18334d15;
+}
+.brand {
+    font-size: 28px;
+    font-weight: bold;
+    color: #075985;
+    letter-spacing: 2px;
+}
+h1 { font-size: 20px; margin-top: 12px; }
+.subtitle {
+    font-size: 13px;
+    color: #64748b;
+    line-height: 1.6;
+}
+label {
+    display: block;
+    font-size: 14px;
+    margin: 18px 0 7px;
+}
+input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 15px;
+}
+button {
+    width: 100%;
+    padding: 13px;
+    margin-top: 24px;
+    background: #0369a1;
+    color: white;
+    border: 0;
+    border-radius: 6px;
+    font-size: 15px;
+    cursor: pointer;
+}
+.errorlist {
+    color: #b91c1c;
+    font-size: 13px;
+    padding-left: 20px;
+}
+.footer {
+    margin-top: 25px;
+    padding-top: 18px;
+    border-top: 1px solid #e2e8f0;
+    font-size: 11px;
+    color: #64748b;
+    line-height: 1.7;
+}
+</style>
+</head>
+<body>
+<main class="panel">
+    <div class="brand">PRISMA</div>
+    <h1>Certificate Management</h1>
+
+    <p class="subtitle">
+        Secure PKI Authentication<br>
+        PLN Batam — Laboratory Environment
+    </p>
+
+    <form method="post" action="{% url 'pki:login' %}">
+        {% csrf_token %}
+
+        {{ form.non_field_errors }}
+
+        <label for="{{ form.username.id_for_label }}">
+            Username
+        </label>
+        {{ form.username }}
+        {{ form.username.errors }}
+
+        <label for="{{ form.password.id_for_label }}">
+            Password
+        </label>
+        {{ form.password }}
+        {{ form.password.errors }}
+
+        <button type="submit">Masuk ke PRISMA PKI</button>
+    </form>
+
+    <div class="footer">
+        PRISMA Public Key Infrastructure<br>
+        V1.8.2E.3D.1 — Secure Authentication<br>
+        Certificate issuance and signing disabled.
+    </div>
+</main>
+</body>
+</html>
