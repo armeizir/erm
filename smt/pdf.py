@@ -120,7 +120,7 @@ def build_document_pdf(document):
         image.drawOn(canvas, width - 6.2*cm, height - 3.1*cm)
 
         names = ['smk3.png', 'smp.png', 'iso45001.jpg', 'iso14001.jpeg',
-                 'iso9001.png', 'iso37001.png']
+                 'iso9001.png', 'iso37001.png', 'iso37301.png']
         cell_width = usable / len(names)
         for index, name in enumerate(names):
             image = Image(finders.find(f'smt/cover/{name}'))
@@ -144,7 +144,8 @@ def build_document_pdf(document):
                                         fontSize=8.5, leading=13, alignment=TA_CENTER)
         text('SMK3 (PP No. 50 Tahun 2012 & ISO 45001:2018); '
              'SMP (PERKAPOLRI No. 24 Tahun 2007);\n'
-             'SML (ISO 14001:2015); SMM (ISO 9001:2015); SMAP (ISO 37001:2016)',
+             'SML (ISO 14001:2015); SMM (ISO 9001:2015); SMAP (ISO 37001:2016);\n'
+             'SMK (ISO 37301:2021)',
              10.2*cm, standard_style)
         kind_style = ParagraphStyle('CoverKind', fontName='Helvetica-Bold',
                                     fontSize=72, leading=80,
