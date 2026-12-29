@@ -1,0 +1,204 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+.br{font-size:13px;line-height:1.5}
+.br-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.br-filter label{display:block;margin-bottom:4px}
+.br-filter select{max-width:330px}
+.br-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0}
+.br-card{border:1px solid var(--hairline-color);border-radius:8px;padding:14px}
+.br-card span{display:block;color:var(--body-quiet-color)}
+.br-card strong{font-size:28px}
+.br-table{overflow:auto;max-height:75vh;border:1px solid var(--hairline-color)}
+.br-table table{width:100%;min-width:1100px;table-layout:fixed}
+.br-table th{position:sticky;top:0;background:#285b6b;color:white;z-index:2}
+.br-table td,.br-table th{padding:10px;vertical-align:top;overflow-wrap:anywhere}
+.br-before{background:#fff0ef;color:#873737}
+.br-after{background:#e7f3ea;color:#205e36}
+.br-actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
+.br-result{border:1px solid #78ae92;padding:14px;border-radius:8px;margin:16px 0}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="br">
+
+<p><a href="{{ progress_url }}">Kembali ke Dashboard Progres KRI</a></p>
+
+<strong>{{ profile.judul }}</strong>
+
+<h2>Filter Rekomendasi</h2>
+<form method="get" action="{{ path }}" class="br-filter">
+
+<div>
+<label>Profil Risiko</label>
+<select name="profile">
+{% for p in profile_choices %}
+<option value="{{ p.pk }}"
+{% if p.pk == selected_profile_id %}selected{% endif %}>
+{{ p.judul }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Risiko</label>
+<select name="risk">
+<option value="">Semua risiko</option>
+{% for pk,label in risks %}
+<option value="{{ pk }}" {% if pk == risk_filter %}selected{% endif %}>
+{{ label }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>BPO</label>
+<select name="bpo">
+<option value="">Semua BPO</option>
+{% for b in bpos %}
+<option value="{{ b }}" {% if b == bpo_filter %}selected{% endif %}>
+{{ b }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Jenis rekomendasi</label>
+<select name="field">
+<option value="">Semua jenis</option>
+{% for key,label in fields %}
+<option value="{{ key }}" {% if key == field_filter %}selected{% endif %}>
+{{ label }}</option>
+{% endfor %}
+</select>
+</div>
+
+<button class="button" type="submit">Tampilkan</button>
+</form>
+
+<div class="br-grid">
+<div class="br-card"><span>Total rekomendasi</span><strong>{{ total }}</strong></div>
+<div class="br-card"><span>KRI terdampak</span><strong>{{ affected }}</strong></div>
+{% for label,count in counts %}
+<div class="br-card"><span>{{ label }}</span><strong>{{ count }}</strong></div>
+{% endfor %}
+</div>
+
+<p>Simulasi tidak menyimpan perubahan ke database.
+KRI terkunci atau dikeluarkan: {{ skipped }}.</p>
+
+{% if simulation %}
+<div class="br-result">
+<h2>Hasil Simulasi</h2>
+<div class="br-grid">
+<div class="br-card"><span>Rekomendasi terpilih</span><strong>{{ simulation.selected }}</strong></div>
+<div class="br-card"><span>KRI terpilih</span><strong>{{ simulation.rows }}</strong></div>
+<div class="br-card"><span>Blocker sebelum</span><strong>{{ simulation.before }}</strong></div>
+<div class="br-card"><span>Blocker sesudah</span><strong>{{ simulation.after }}</strong></div>
+<div class="br-card"><span>Pengurangan blocker</span><strong>{{ simulation.reduction }}</strong></div>
+<div class="br-card"><span>Blocker baru</span><strong>{{ simulation.new_blockers }}</strong></div>
+</div>
+<p>Simulasi dihitung pada KRI yang dipilih, bukan keputusan final MRK.</p>
+
+{% if approval_token %}
+<div style="border-top:1px solid #aabcc3;margin-top:18px;padding-top:14px">
+<h2>Konfirmasi Penerapan Rekomendasi</h2>
+
+<form method="post" action="{{ apply_url }}">
+{% csrf_token %}
+<input type="hidden" name="approval_token" value="{{ approval_token }}">
+
+<label for="reason"><strong>Alasan perubahan</strong></label>
+<p><textarea id="reason" name="reason" maxlength="1000" rows="3"
+required style="width:95%"></textarea></p>
+
+<p>
+<label>
+<input type="checkbox" name="confirm" value="yes" required>
+Saya telah meninjau rekomendasi terpilih dan menyetujui perubahan draft KRI.
+</label>
+</p>
+
+<button type="submit" class="button" style="background:#18744b;color:white">
+Terapkan rekomendasi terpilih
+</button>
+
+<p>Persetujuan berlaku selama 15 menit setelah simulasi.
+Perubahan dicatat pada riwayat revisi setiap KRI.
+Tindakan ini bukan pengesahan BA atau verifikasi final KRI.</p>
+</form>
+</div>
+{% endif %}
+
+
+<details>
+<summary>Rincian hasil simulasi</summary>
+<table>
+<thead><tr><th>KRI</th><th>Sebelum</th><th>Sesudah</th><th>Teratasi</th><th>Blocker baru</th></tr></thead>
+<tbody>
+{% for r in results %}
+<tr>
+<td>{{ r.code }}</td><td>{{ r.before }}</td><td>{{ r.after }}</td>
+<td>{{ r.resolved|join:", " }}</td>
+<td>{{ r.new|join:", " }}</td>
+</tr>
+{% endfor %}
+</tbody></table>
+</details>
+</div>
+{% endif %}
+
+<h2>Daftar Rekomendasi</h2>
+
+<form method="post" action="{{ current_url }}">
+{% csrf_token %}
+<div class="br-actions">
+<button type="submit" name="action" value="simulate_selected" class="button">Simulasikan pilihan</button>
+<button type="submit" name="action" value="simulate_all" class="button">Simulasikan seluruh hasil filter</button>
+</div>
+
+<div class="br-table">
+<table>
+<colgroup>
+<col style="width:4%"><col style="width:14%"><col style="width:24%">
+<col style="width:12%"><col style="width:13%"><col style="width:17%">
+<col style="width:16%">
+</colgroup>
+<thead>
+<tr>
+<th>Pilih</th><th>Kode / BPO</th>
+<th>Indikator</th><th>Jenis</th>
+<th>Data Asli</th><th>Rekomendasi</th><th>Dasar Rekomendasi</th>
+</tr>
+</thead>
+<tbody>
+{% for i in items %}
+<tr>
+<td><input type="checkbox"
+name="selected" value="{{ i.key }}"
+aria-label="{{ i.row.code }} {{ i.kind }}"
+{% if i.selected %}checked{% endif %}></td>
+<td><a href="{{ i.detail_url }}">{{ i.row.code }}</a>
+<p>{{ i.bpo }}</p></td>
+<td>{{ i.row.indicator }}</td>
+<td>{{ i.kind }}</td>
+<td class="br-before">{{ i.before|default:"Belum diisi" }}</td>
+<td class="br-after">{{ i.after }}</td>
+<td>{{ i.basis }}</td>
+</tr>
+{% empty %}
+<tr><td colspan="7">Tidak ada rekomendasi sesuai filter.</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+
+<div class="br-actions">
+<button type="submit" name="action" value="simulate_selected" class="button">Simulasikan pilihan</button>
+</div>
+</form>
+
+</div>
+{% endblock %}

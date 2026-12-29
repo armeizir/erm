@@ -3651,10 +3651,14 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
         from . import kri_assistant_views as assistant
         from . import kri_takeout_views as takeout
         from . import kri_progress_views as progress
+        from . import kri_batch_review as batch_review
+        from . import kri_batch_apply as batch_apply
 
         prefix = "corporate_risk_corporatekridraft_kri_ba_"
         protect = self.admin_site.admin_view
         return [
+            path("batch-review/apply/", protect(lambda request: batch_apply.apply(self, request)), name="corporate_risk_corporatekridraft_batch_apply"),
+            path("batch-review/", protect(lambda request: batch_review.dashboard(self, request)), name="corporate_risk_corporatekridraft_batch_review"),
             path("progress/", protect(lambda request: progress.dashboard(self, request)), name="corporate_risk_corporatekridraft_progress"),
             path("takeout/", protect(lambda request: takeout.queue(self, request)), name="corporate_risk_corporatekridraft_takeout"),
             path("takeout/<int:pk>/", protect(lambda request, pk: takeout.detail(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_detail"),

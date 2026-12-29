@@ -211,6 +211,9 @@ def dashboard(admin, request):
         "takeout_url": ps.profile_url(
             kqr.route(admin, "takeout"), request
         ),
+        "batch_review_url": ps.profile_url(
+            kqr.route(admin, "batch_review"), request
+        ) if request.user.is_superuser or wf.mrk(request.user) else "",
         "available": available,
     }
 
