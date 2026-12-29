@@ -102,7 +102,16 @@ def rows_for(admin,request):
 def snapshot_row(r, unit, method):
     n=r.source_notes or {}
     approval,valid=take.approval(r)
-    return dict(**({"weight_approval_id":approval.pk,"weight_source":take.source(r)} if valid else {}),kri_id=r.pk,code=r.code,indicator=r.indicator,category=r.category,domain=r.domain,
+    provenance = {}
+    if valid:
+        provenance = {
+            "weight_approval_id": approval.pk,
+            "weight_source": take.source(r),
+            "weight_approval_signature": approval.signature,
+            "weight_approval_mode": approval.mode,
+            "weight_approval_actor": approval.actor_name,
+        }
+    return dict(**provenance,kri_id=r.pk,code=r.code,indicator=r.indicator,category=r.category,domain=r.domain,
                 revision=r.revision,unit=unit,method=method,green=r.green,yellow=r.yellow,red=r.red,
                 frequency=r.frequency,pic=r.pic,evidence=r.evidence,weight_pct=take.effective(r),
                 weight_exact=take.exact(r),proposed_takeout=take.blocked(r),
@@ -159,11 +168,30 @@ def create(admin,request):
                       signatories=signers,
                       rows=[snapshot_row(r,request.POST["unit_"+str(r.pk)].strip(),
                                          request.POST.get("method_"+str(r.pk),"").strip()) for r in chosen])
-            doc=generate(snap)
-            raw=json.dumps(snap,ensure_ascii=False,sort_keys=True,separators=(",",":"),default=str).encode()
             try:
                 with transaction.atomic():
-                    locked=list(admin.model.objects.select_for_update().filter(pk__in=[r.pk for r in chosen]).select_related("risk__summary"))
+                    from django.db.models import Q
+
+                    group_filter = Q(pk__in=[])
+                    for r in chosen:
+                        group_filter |= Q(
+                            risk_id=r.risk_id,
+                            proposer=r.proposer,
+                            domain=r.domain,
+                        )
+
+                    group_rows = list(
+                        admin.model.objects.select_for_update()
+                        .filter(group_filter)
+                        .select_related("risk__summary")
+                        .order_by("pk")
+                    )
+
+                    locked_by_id = {r.pk: r for r in group_rows}
+                    locked = [
+                        locked_by_id[r.pk] for r in chosen
+                        if r.pk in locked_by_id
+                    ]
                     if len(locked)!=len(chosen) or any(row_token(r)!=expected[str(r.pk)] for r in locked):
                         raise StaleKRI
                     if any(ba_error(r,request.POST.get("unit_"+str(r.pk),""),request.POST.get("method_"+str(r.pk),"")) for r in locked):
@@ -171,6 +199,25 @@ def create(admin,request):
                     # Revalidate current master identities before archiving.
                     if resolve_signers(d,chosen[0].proposer)!=signers:
                         raise StaleKRI
+                    # Freeze the final reviewed data while group rows are locked.
+                    snap["rows"] = [
+                        snapshot_row(
+                            r,
+                            request.POST["unit_"+str(r.pk)].strip(),
+                            request.POST.get("method_"+str(r.pk),"").strip(),
+                        )
+                        for r in locked
+                    ]
+
+                    doc = generate(snap)
+                    raw = json.dumps(
+                        snap,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        default=str,
+                    ).encode()
+
                     agreement=KRIAgreement.objects.create(number=d["number"],meeting_date=d["meeting_date"],risk=risk,
                         **{k+"_user_id":s["user_id"] for k,s in signers.items()},
                         proposer=chosen[0].proposer,snapshot=snap,snapshot_sha256=digest(raw),

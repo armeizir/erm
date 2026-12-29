@@ -51,6 +51,56 @@ def status(row):
         return "Data berubah — perlu dikembalikan"
     return w.get_state_display() if w else "Draft"
 
+
+def ba_weight_error(row):
+    """Require an official, current weight approval before new BA."""
+
+    from decimal import Decimal, InvalidOperation
+
+    group = take.group_rows(row)
+
+    if not group:
+        return "Kelompok pembobotan tidak ditemukan."
+
+    if any(take.unresolved(r) for r in group):
+        return "Selesaikan seluruh keputusan Take Out sebelum BA."
+
+    retained = [r for r in group if not take.excluded(r)]
+
+    approval, valid = take.approval(row, group)
+
+    if approval is None:
+        return "Bobot kelompok belum disetujui MRK."
+
+    if not valid:
+        return "Persetujuan bobot tidak lagi valid; review ulang."
+
+    weights = approval.weights
+
+    if not isinstance(weights, dict) or not retained:
+        return "Data persetujuan bobot tidak valid."
+
+    if set(weights) != {str(r.pk) for r in retained}:
+        return "Cakupan bobot tidak sesuai indikator yang dipertahankan."
+
+    try:
+        values = [Decimal(str(v)) for v in weights.values()]
+
+        if not all(
+            v.is_finite() and 0 <= v <= 100
+            for v in values
+        ):
+            return "Terdapat bobot resmi tidak valid."
+
+        if sum(values) != Decimal("100"):
+            return "Total bobot resmi kelompok harus tepat 100%."
+
+    except (InvalidOperation, ValueError, TypeError):
+        return "Format bobot resmi tidak valid."
+
+    return ""
+
+
 def ba_error(row,unit=None,method=None):
     if str(row.risk.summary.tahun)!="2027":return ""
     if row.agreement_items.exists():return "KRI sudah terikat BA."
@@ -59,6 +109,17 @@ def ba_error(row,unit=None,method=None):
     w=wf_for(row)
     if not w or w.state!="verified" or w.subject_hash!=subject(row):
         return "KRI harus diverifikasi MRK pada revisi yang sama sebelum BA."
+
+    # Apply the strengthened gate to the current profile.
+    # Previously issued agreements and archived profiles remain unchanged.
+    from . import kri_profile_scope as ps
+    latest = ps.selected_profile()
+
+    if latest and row.risk.summary_id == latest.pk:
+        weight_error = ba_weight_error(row)
+        if weight_error:
+            return weight_error
+
     n=row.source_notes or {}
     if unit is not None and str(unit).strip()!=str(n.get("target_unit") or "").strip():
         return "Satuan BA harus sama dengan Draft yang sudah diverifikasi."
