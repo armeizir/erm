@@ -3651,6 +3651,7 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
         from . import kri_assistant_views as assistant
         from . import kri_takeout_views as takeout
         from . import kri_weight_scenarios as weight_scenarios
+        from . import kri_bpo_workspace as bpo_workspace
         from . import kri_progress_views as progress
         from . import kri_batch_review as batch_review
         from . import kri_batch_apply as batch_apply
@@ -3670,6 +3671,7 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
             path("quality/<int:pk>/", protect(lambda request, pk: kqr.detail(self, request, pk)), name="corporate_risk_corporatekridraft_kqr_detail"),
             path("quality/<int:pk>/lab/", protect(lambda request, pk: lab.lab(self, request, pk)), name="corporate_risk_corporatekridraft_lab"),
             path("workflow/", protect(lambda request: wf.queue(self, request)), name="corporate_risk_corporatekridraft_workflow"),
+            path("workflow/<int:pk>/edit/", protect(lambda request, pk: bpo_workspace.edit(self, request, pk)), name="corporate_risk_corporatekridraft_bpo_edit"),
             path("workflow/<int:pk>/", protect(lambda request, pk: wf.detail(self, request, pk)), name="corporate_risk_corporatekridraft_workflow_detail"),
             path("monitor/", protect(lambda request: mon.dashboard(self, request)), name="corporate_risk_corporatekridraft_monitor"),
             path("monitor/<int:pk>/", protect(lambda request, pk: mon.detail(self, request, pk)), name="corporate_risk_corporatekridraft_monitor_detail"),

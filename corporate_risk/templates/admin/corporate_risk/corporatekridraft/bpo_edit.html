@@ -1,0 +1,59 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+
+<p><a href="{{ back }}">Kembali ke detail workflow</a></p>
+
+<h2>{{ row.code }} — {{ row.indicator }}</h2>
+
+<p>Unit BPO: <strong>{{ row.proposer }}</strong> ·
+Risiko #{{ row.risk.no_risiko }}</p>
+
+<p>Perubahan hanya berlaku pada draft. Kode, risiko,
+unit pemilik, domain dan revisi sumber tidak dapat diubah.</p>
+
+<form method="post">
+{% csrf_token %}
+
+<fieldset class="module aligned" style="padding:18px">
+{{ form.as_p }}
+</fieldset>
+
+<p>
+<button class="button" type="submit"
+name="action" value="review">Periksa Kualitas</button>
+
+<button class="button" type="submit"
+name="action" value="save">Simpan Revisi Draft</button>
+</p>
+
+</form>
+
+{% if quality %}
+{% include "admin/corporate_risk/corporatekridraft/quality_checks.html" %}
+{% endif %}
+
+<h2>Riwayat Revisi</h2>
+
+{% for h in history %}
+<details style="margin:10px 0">
+<summary>{{ h.at }} — {{ h.actor }} — Revisi {{ h.revision }}</summary>
+<p>Alasan: {{ h.reason }}</p>
+<table style="width:100%">
+<thead><tr><th>Field</th><th>Sebelum</th><th>Sesudah</th></tr></thead>
+<tbody>
+{% for c in h.changes %}
+<tr>
+<td>{{ c.field }}</td>
+<td>{{ c.before|default_if_none:"—" }}</td>
+<td>{{ c.after|default_if_none:"—" }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+{% empty %}
+<p>Belum ada riwayat revisi.</p>
+{% endfor %}
+
+{% endblock %}

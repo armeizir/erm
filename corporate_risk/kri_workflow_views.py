@@ -22,21 +22,107 @@ def scope(user):
     allowed=[p for p in proposers if service.member(user,p,service.SUBMIT)]
     return qs.filter(proposer__in=allowed)
 
+
 def queue(admin,request):
-    if request.method!="GET":return HttpResponseNotAllowed(["GET"])
     from django.core.paginator import Paginator
     from . import kri_profile_scope as ps
-    qs=ps.filter_request(scope(request.user),request).order_by("risk__no_risiko","proposer","code")
-    q=request.GET.get("q","").strip()[:100]
+    from . import kri_bpo_workspace as bpo
+
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+
+    qs = ps.filter_request(scope(request.user), request)
+
+    if request.method == "POST":
+        if request.POST.get("action") != "batch_submit":
+            raise PermissionDenied
+
+        try:
+            count = bpo.submit_batch(
+                request.user,
+                qs,
+                request.POST.getlist("items"),
+                request.POST.get("reason"),
+                request.POST.get("confirm") == "yes",
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        except DatabaseError:
+            messages.error(
+                request,
+                "Database sibuk. Seluruh pengajuan dibatalkan."
+            )
+        else:
+            messages.success(
+                request,
+                f"{count} KRI berhasil diajukan kepada MRK."
+            )
+
+        return redirect(
+            ps.profile_url(kqr.route(admin, "workflow"), request)
+        )
+
+    qs = qs.order_by("risk__no_risiko", "proposer", "code")
+
+    q = request.GET.get("q", "").strip()[:100]
+
     if q:
         from django.db.models import Q
-        qs=qs.filter(Q(code__icontains=q)|Q(indicator__icontains=q)|Q(proposer__icontains=q))
-    page=Paginator(qs,50).get_page(request.GET.get("page"))
-    rows=[dict(row=r,state=service.status(r),url=kqr.route(admin,"workflow_detail",r.pk)) for r in page]
-    return render(request,kqr.BASE+"workflow.html",context(admin,request,title="Workflow Verifikasi KRI 2027",
-                  rows=rows,page=page,q=q,**ps.profile_context(request)))
+        qs = qs.filter(
+            Q(code__icontains=q)
+            | Q(indicator__icontains=q)
+            | Q(proposer__icontains=q)
+        )
+
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+
+    rows = []
+
+    for r in page:
+        w = service.wf_for(r)
+
+        editable = service.can_edit(r)
+
+        blocks = service.blocking(r) if editable else []
+
+        can_submit = bool(
+            bpo.current_profile(r)
+            and "submit" in dict(service.actions(request.user, r, w))
+            and not blocks
+        )
+
+        rows.append({
+            "row": r,
+            "state": service.status(r),
+            "url": kqr.route(admin, "workflow_detail", r.pk),
+            "edit_url": (
+                kqr.route(admin, "bpo_edit", r.pk)
+                if bpo.may_edit(request.user, r)
+                else ""
+            ),
+            "blocks": blocks,
+            "can_submit": can_submit,
+            "token": service.token(r, w) if can_submit else "",
+        })
+
+    return render(
+        request,
+        kqr.BASE + "workflow.html",
+        context(
+            admin,
+            request,
+            title="BPO & MRK Review Workspace",
+            rows=rows,
+            page=page,
+            q=q,
+            ready_count=sum(x["can_submit"] for x in rows),
+            **ps.profile_context(request)
+        )
+    )
+
 
 def detail(admin,request,pk):
+    from . import kri_bpo_workspace as bpo
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])
     r=get_object_or_404(scope(request.user),pk=pk)
     if request.method=="POST":
@@ -52,4 +138,10 @@ def detail(admin,request,pk):
     return render(request,kqr.BASE+"workflow_detail.html",context(admin,request,title="Workflow KRI — "+r.code,
         row=r,state=service.status(r),quality=quality,actions=service.actions(request.user,r,w),
         token=service.token(r,w),events=w.events.select_related("actor")[:100] if w else [],
-        review_url=kqr.route(admin,"kqr_detail",pk),editable=service.can_edit(r)))
+        review_url=kqr.route(admin,"kqr_detail",pk),
+        editable=service.can_edit(r),
+        bpo_edit_url=(
+            kqr.route(admin,"bpo_edit",pk)
+            if bpo.may_edit(request.user,r)
+            else ""
+        )))

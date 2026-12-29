@@ -1,27 +1,149 @@
-{% extends "admin/base_site.html" %}{% load admin_urls %}
+{% extends "admin/base_site.html" %}
+
 {% block content %}
-<p><a class="button" href="../progress/{% if selected_profile_id %}?profile={{ selected_profile_id }}{% endif %}">Dashboard Progres KRI</a></p>
+<style>
+.bpo-table{overflow:auto;margin:18px 0}
+.bpo-table table{width:100%;min-width:760px}
+.bpo-table th{background:#285b6b;color:white}
+.bpo-table td,.bpo-table th{padding:10px;vertical-align:top}
+.bpo-small{font-size:12px;color:var(--body-quiet-color)}
+.bpo-block{color:#a34525;font-weight:600}
+.bpo-ready{color:#21804b;font-weight:600}
+.bpo-panel{border:1px solid var(--hairline-color);padding:16px;border-radius:8px;margin:16px 0}
+</style>
 
-{% if matrix_allowed %}<p><a href="{{ matrix_url }}">Matriks Draft KRI</a></p>{% endif %}
-<p><a class="button" href="{% url opts|admin_urlname:'takeout' %}">Review Keputusan Take Out</a> · <a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> · <a class="button" href="{{ monitor_url }}">KRI Realization &amp; Monitoring</a></p>
-<p>Daftar KRI sesuai kewenangan unit. Status review terpisah dari status operasional Draft. Belum mengaktifkan RAS/EWS.</p>
+{% if matrix_allowed %}
+<p><a href="{{ matrix_url }}">Matriks KRI</a> ·
+<a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> ·
+<a href="{{ monitor_url }}">Monitoring</a></p>
+{% endif %}
 
-<form method="get" style="margin:12px 0;padding:12px;border:1px solid var(--hairline-color,#ddd);border-radius:6px;">
-<label for="profile-selector"><strong>Versi Profil Risiko</strong></label>
-<select id="profile-selector" name="profile">
-{% for profile in profile_choices %}
-<option value="{{ profile.pk }}" {% if profile.pk == selected_profile_id %}selected{% endif %}>{{ profile.judul }}</option>
+<form method="get" style="margin:18px 0">
+<label>Versi Profil Risiko</label>
+<select name="profile">
+{% for p in profile_choices %}
+<option value="{{ p.pk }}" {% if p.pk == selected_profile_id %}selected{% endif %}>
+{{ p.judul }}
+</option>
 {% endfor %}
 </select>
-<button type="submit" class="button">Terapkan</button>
+
+<input type="search" name="q" value="{{ q }}"
+placeholder="Cari kode, indikator atau BPO">
+
+<button class="button">Tampilkan</button>
 </form>
-<form method="get">
-{% if selected_profile_id %}
-<input type="hidden" name="profile" value="{{ selected_profile_id }}">
+
+<div class="bpo-panel">
+<strong>{{ page.paginator.count }} KRI dalam cakupan akses</strong> ·
+{{ ready_count }} dapat diajukan oleh akun ini pada halaman ini.
+<p>Lengkapi draft terlebih dahulu. Hanya indikator tanpa pemeriksaan
+wajib yang belum terpenuhi dapat dipilih untuk pengajuan batch.</p>
+</div>
+
+<form method="post">
+{% csrf_token %}
+
+<div class="bpo-table">
+<table>
+<thead>
+<tr>
+<th>Pilih</th>
+<th>KRI / BPO</th>
+<th>Indikator</th>
+<th>Status Workflow</th>
+<th>Kelengkapan</th>
+<th>Tindakan</th>
+</tr>
+</thead>
+
+<tbody>
+{% for x in rows %}
+<tr>
+
+<td>
+{% if x.can_submit %}
+<input type="checkbox" name="items"
+value="{{ x.row.pk }}:{{ x.token }}"
+aria-label="Pilih {{ x.row.code }}">
+{% else %}
+—
 {% endif %}
-<input type="search" name="q" value="{{ q }}" placeholder="Cari kode, indikator, BPO"><button class="button">Cari</button></form>
-<table style="width:100%;margin:16px 0"><thead><tr><th>Kode</th><th>Risiko</th><th>BPO</th><th>Indikator</th><th>Status verifikasi</th></tr></thead><tbody>
-{% for x in rows %}<tr><td><a href="{{ x.url }}">{{ x.row.code }}</a></td><td>#{{ x.row.risk.no_risiko }}</td><td>{{ x.row.proposer }}</td><td>{{ x.row.indicator|truncatechars:170 }}</td><td>{{ x.state }}</td></tr>{% empty %}<tr><td colspan="5">Tidak ada KRI dalam lingkup akses.</td></tr>{% endfor %}
-</tbody></table>
-<p>{% if page.has_previous %}<a href="?profile={{ selected_profile_id|default_if_none:'' }}&amp;q={{ q|urlencode }}&page={{ page.previous_page_number }}">Sebelumnya</a> · {% endif %}Halaman {{ page.number }} dari {{ page.paginator.num_pages }}{% if page.has_next %} · <a href="?profile={{ selected_profile_id|default_if_none:'' }}&amp;q={{ q|urlencode }}&page={{ page.next_page_number }}">Berikutnya</a>{% endif %}</p>
+</td>
+
+<td>
+<strong>{{ x.row.code }}</strong>
+<div class="bpo-small">{{ x.row.proposer }} · Risiko #{{ x.row.risk.no_risiko }}</div>
+</td>
+
+<td>{{ x.row.indicator }}</td>
+
+<td>{{ x.state }}</td>
+
+<td>
+{% if x.blocks %}
+<span class="bpo-block">{{ x.blocks|length }} temuan wajib</span>
+<ul>
+{% for b in x.blocks|slice:":4" %}
+<li>{{ b }}</li>
+{% endfor %}
+</ul>
+{% elif x.can_submit %}
+<span class="bpo-ready">Siap diajukan</span>
+{% else %}
+<span class="bpo-small">Lihat detail workflow</span>
+{% endif %}
+</td>
+
+<td>
+<a href="{{ x.url }}">Detail / review</a>
+{% if x.edit_url %}
+<p><a href="{{ x.edit_url }}">Lengkapi / revisi</a></p>
+{% endif %}
+</td>
+
+</tr>
+{% empty %}
+<tr><td colspan="6">Tidak ada KRI dalam cakupan akses.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+{% if ready_count %}
+<fieldset class="bpo-panel">
+<legend><strong>Pengajuan Batch kepada MRK</strong></legend>
+
+<label for="reason">Catatan pengajuan</label>
+
+<p><textarea id="reason" name="reason" rows="3"
+maxlength="1500" required style="width:90%"></textarea></p>
+
+<p><label>
+<input type="checkbox" name="confirm" value="yes" required>
+Saya telah memeriksa seluruh indikator yang dipilih dan mengajukannya kepada MRK.
+</label></p>
+
+<button type="submit" class="button"
+name="action" value="batch_submit">Ajukan KRI Terpilih</button>
+
+<p class="bpo-small">Jika salah satu indikator gagal validasi,
+seluruh pengajuan batch dibatalkan.</p>
+</fieldset>
+{% endif %}
+
+</form>
+
+<p>
+{% if page.has_previous %}
+<a href="?profile={{ selected_profile_id }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Sebelumnya</a> ·
+{% endif %}
+
+Halaman {{ page.number }} dari {{ page.paginator.num_pages }}
+
+{% if page.has_next %}
+· <a href="?profile={{ selected_profile_id }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Berikutnya</a>
+{% endif %}
+</p>
+
 {% endblock %}
