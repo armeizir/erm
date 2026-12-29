@@ -115,6 +115,8 @@ def source_data(rule,today):
             data["detail"]="Realisasi periode terakhir belum terverifikasi MRK; data lama tidak digunakan.";return data
         if (today-b).days>rule.max_age_days:
             data["detail"]="Realisasi telah melewati umur maksimum.";return data
+        # Revalidate period, status, and evidence before EWS consumes data.
+        mon.validate_realization_integrity(setup, r, today=today)
         level=mapped_level(c,r.value)
         if level!={"Aman":"normal","Hati-hati":"watch","Bahaya":"critical"}.get(r.status):
             data["detail"]="Status realisasi tidak cocok dengan ambang BA.";return data

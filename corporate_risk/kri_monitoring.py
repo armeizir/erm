@@ -10,6 +10,55 @@ from .kri_monitoring_core import frequency,period,validate_threshold,value_statu
 from .kri_monitoring_models import KRIMonitorSetup as Setup,KRIRealization as Real
 from .kri_agreement_models import KRIAgreementEvidence
 
+
+def ba_monitor_weight_error(row, item):
+    """Validate approval provenance before activating current KRI."""
+    from decimal import Decimal, InvalidOperation
+    from . import kri_profile_scope as ps
+
+    latest = ps.selected_profile()
+
+    current = bool(
+        latest and row.risk.summary_id == latest.pk
+    )
+    traceable = "weight_approval_signature" in item
+
+    # Preserve compatibility with historical BA.
+    if not current and not traceable:
+        return ""
+
+    error = wf.ba_weight_error(row)
+    if error:
+        return error
+
+    approval, valid = take.approval(row)
+
+    if not approval or not valid:
+        return "Persetujuan bobot MRK tidak valid."
+
+    if (
+        item.get("weight_approval_id") != approval.pk
+        or item.get("weight_approval_signature") != approval.signature
+    ):
+        return "Versi persetujuan bobot dalam BA tidak sesuai."
+
+    try:
+        archived = Decimal(str(item.get("weight_pct")))
+        approved = Decimal(str(approval.weights.get(str(row.pk))))
+
+        if (
+            not archived.is_finite()
+            or not approved.is_finite()
+            or archived != approved
+        ):
+            return "Bobot BA berbeda dari bobot persetujuan MRK."
+
+    except (InvalidOperation, TypeError, ValueError, AttributeError):
+        return "Bobot BA tidak valid."
+
+    return ""
+
+
 def gate(row):
     if take.blocked(row):return None,None,take.label(row)
     w=wf.wf_for(row)
@@ -28,14 +77,107 @@ def gate(row):
         "green":row.green,"yellow":row.yellow,"red":row.red,"frequency":row.frequency}
     if len(data)!=1 or a.risk_id!=row.risk_id or a.proposer!=row.proposer or any(data[0].get(k)!=v for k,v in expected.items()):
         return None,None,"Snapshot BA tidak cocok dengan KRI terkini."
+    weight_error = ba_monitor_weight_error(row, data[0])
+    if weight_error:
+        return None, None, weight_error
     if not frequency(row.frequency):return None,None,"Frekuensi berbasis kejadian/khusus belum didukung."
     return a,ev,""
+
+
+def validate_realization_integrity(setup, real, today=None):
+    """Revalidate submitted values and evidence before MRK verification."""
+
+    try:
+        start, end = period(
+            real.period_start, setup.config["frequency"]
+        )
+
+        if (
+            start != real.period_start
+            or end != real.period_end
+            or start < setup.start_date
+            or end >= (today or timezone.localdate())
+            or real.deadline != end + timedelta(days=setup.grace_days)
+        ):
+            raise ValidationError("Periode atau deadline realisasi tidak valid.")
+
+        _, status = value_status(setup.config, real.value)
+
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValidationError(str(exc))
+
+    if status != real.status:
+        raise ValidationError(
+            "Status realisasi berbeda dari hasil perhitungan threshold BA."
+        )
+
+    ref = str(real.evidence_ref or "").strip()
+    note = str(real.note or "").strip()
+
+    if not ref or len(ref) > 500:
+        raise ValidationError("Referensi bukti wajib dan harus valid.")
+
+    if len(note) > 1500:
+        raise ValidationError("Catatan maksimal 1500 karakter.")
+
+    if status == "Bahaya" and not note:
+        raise ValidationError("Catatan tindakan untuk status Bahaya wajib.")
+
+    validate_realization_pdf(
+        bytes(real.evidence_pdf or b""),
+        real.evidence_hash,
+    )
+
+
+def validate_realization_pdf(data, expected_hash=None):
+    if expected_hash is not None:
+        actual_hash = hashlib.sha256(data).hexdigest() if data else ""
+
+        if actual_hash != expected_hash:
+            raise ValidationError("Checksum bukti realisasi tidak cocok.")
+
+    if not data:
+        return
+
+    if len(data) > 2 * 1024 * 1024:
+        raise ValidationError("PDF maksimal 2 MB.")
+
+    if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-2048:]:
+        raise ValidationError("Format PDF tidak valid.")
+
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(BytesIO(data))
+
+        if reader.is_encrypted or len(reader.pages) < 1:
+            raise ValueError("PDF kosong atau terenkripsi.")
+
+    except Exception as exc:
+        raise ValidationError(
+            "Bukti PDF tidak dapat dibaca."
+        ) from exc
+
 
 def current(row,setup):
     a,ev,error=gate(row)
     if error:return error
     if setup.agreement_id!=a.pk or setup.evidence_hash!=ev.sha256 or setup.subject_hash!=wf.subject(row):
         return "Konfigurasi monitoring tidak lagi sesuai revisi atau bukti BA. Hentikan input; minta review MRK."
+
+    expected = {
+        "rules": [row.green, row.yellow, row.red],
+        "unit": str((row.source_notes or {}).get("target_unit") or ""),
+        "frequency": frequency(row.frequency),
+    }
+
+    if not isinstance(setup.config, dict) or any(
+        setup.config.get(key) != value
+        for key, value in expected.items()
+    ):
+        return "Konfigurasi monitoring tidak sesuai threshold atau metadata BA."
+
     return ""
 
 def locked_row(pk):return kqr.scoped().select_for_update().get(pk=pk)
@@ -80,7 +222,8 @@ def submit(user,pk,data,pdf=b""):
     ref=data["evidence_ref"].strip();note=data.get("note","").strip()
     if not ref or len(ref)>500:raise ValidationError("Referensi bukti wajib.")
     if status=="Bahaya" and not note:raise ValidationError("Catatan tindakan/penyebab wajib untuk Bahaya.")
-    if len(pdf)>2*1024*1024 or (pdf and not pdf.startswith(b"%PDF-")):raise ValidationError("Bukti PDF maksimal 2 MB.")
+    if len(note)>1500:raise ValidationError("Catatan maksimal 1500 karakter.")
+    validate_realization_pdf(pdf)
     return Real.objects.create(setup=setup,period_start=start,period_end=end,deadline=end+timedelta(days=setup.grace_days),attempt=(latest.attempt+1 if latest else 1),
         value=value,status=status,state="submitted",evidence_ref=ref,evidence_pdf=pdf,evidence_hash=hashlib.sha256(pdf).hexdigest() if pdf else "",note=note,submitted_by=user)
 
@@ -94,6 +237,9 @@ def review(user,pk,real_id,action,note,confirmed):
     if real.state!="submitted" or real.submitted_by_id==user.pk:raise PermissionDenied
     if action not in ("verify","return") or not note.strip() or len(note)>1500:raise ValidationError("Catatan keputusan wajib.")
     if action=="verify" and not confirmed:raise ValidationError("Konfirmasi bukti dan nilai realisasi wajib.")
+    if action == "verify":
+        validate_realization_integrity(setup, real)
+
     real.state="verified" if action=="verify" else "returned"
     real.reviewed_by=user;real.reviewed_at=timezone.now();real.review_note=note.strip()
     real.save(update_fields=["state","reviewed_by","reviewed_at","review_note"])

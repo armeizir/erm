@@ -69,7 +69,16 @@ def dashboard(admin,request):
             latest=service.latest_attempts(s)
             report=due_summary(s.start_date,s.config["frequency"],s.grace_days,today,{k:v.state for k,v in latest.items()})
             item.update(report);stats["overdue"]+=report["overdue"];stats["pending"]+=report["pending"]
-            verified=next((v for v in latest.values() if v.state=="verified"),None)
+            from .kri_ews_core import latest_closed
+            closed = latest_closed(
+                s.config, s.start_date, today
+            )
+            candidate = latest.get(closed[0]) if closed else None
+            verified = (
+                candidate if candidate and candidate.state == "verified"
+                and candidate.status in ("Aman", "Hati-hati", "Bahaya")
+                else None
+            )
             item["latest"]=verified
             if verified:stats[{"Aman":"aman","Hati-hati":"warning","Bahaya":"danger"}[verified.status]]+=1
         elif not err:stats["ready"]+=1

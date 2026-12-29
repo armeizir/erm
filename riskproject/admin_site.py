@@ -286,7 +286,25 @@ class RiskAdminSite(AdminSite):
         ]
 
     def _sidebar_sections(self, request):
-        allowed_urls = self._allowed_menu_urls(request)
+        allowed_urls = set(self._allowed_menu_urls(request))
+
+        # PRISMA_KRI_MENU_V2
+        kri_root = "/admin/corporate_risk/corporatekridraft/"
+
+        if kri_root + "workflow/" in allowed_urls:
+            allowed_urls.update({
+                kri_root + "progress/",
+                kri_root + "weight-scenarios/",
+                kri_root + "monitor/",
+            })
+
+        if (
+            request.user.is_active
+            and request.user.is_staff
+            and request.user.is_superuser
+            and kri_root in allowed_urls
+        ):
+            allowed_urls.add(kri_root + "ba/")
 
         def item(label, url):
             return {"label": label, "url": url}
@@ -327,10 +345,14 @@ class RiskAdminSite(AdminSite):
                         # PRISMA_KRI_MENU_V1
                         "title": "Key Risk Indicator (KRI)",
                         "items": [
+                            item("Dashboard Progres KRI", "/admin/corporate_risk/corporatekridraft/progress/"),
                             item("Matriks KRI Korporat", "/admin/corporate_risk/corporatekridraft/"),
                             item("KRI Quality & Readiness", "/admin/corporate_risk/corporatekridraft/quality/"),
                             item("Workflow Verifikasi KRI", "/admin/corporate_risk/corporatekridraft/workflow/"),
                             item("Review Keputusan Take Out", "/admin/corporate_risk/corporatekridraft/takeout/"),
+                            item("Review Pembobotan KRI", "/admin/corporate_risk/corporatekridraft/weight-scenarios/"),
+                            item("BA Kesepakatan KRI", "/admin/corporate_risk/corporatekridraft/ba/"),
+                            item("Realisasi & Monitoring KRI", "/admin/corporate_risk/corporatekridraft/monitor/"),
                             item("Pengaturan EWS Korporat", "/admin/risk/ewsrule/"),
                             item("Peringatan dan Tindak Lanjut EWS", "/admin/risk/ewsalert/"),
                         ],
