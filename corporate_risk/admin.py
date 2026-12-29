@@ -3650,10 +3650,12 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
         from . import kri_ews_views as kew
         from . import kri_assistant_views as assistant
         from . import kri_takeout_views as takeout
+        from . import kri_progress_views as progress
 
         prefix = "corporate_risk_corporatekridraft_kri_ba_"
         protect = self.admin_site.admin_view
         return [
+            path("progress/", protect(lambda request: progress.dashboard(self, request)), name="corporate_risk_corporatekridraft_progress"),
             path("takeout/", protect(lambda request: takeout.queue(self, request)), name="corporate_risk_corporatekridraft_takeout"),
             path("takeout/<int:pk>/", protect(lambda request, pk: takeout.detail(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_detail"),
             path("takeout/<int:pk>/weights/", protect(lambda request, pk: takeout.weights(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_weights"),

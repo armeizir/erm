@@ -1,0 +1,178 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+.kp{font-size:13px;line-height:1.5}
+.kp h2{margin-top:24px;color:var(--body-fg)}
+.kp-head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center}
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:18px 0}
+.kp-card{border:1px solid var(--hairline-color,#d5dfe3);border-radius:8px;padding:15px;background:var(--body-bg)}
+.kp-card span{display:block;color:var(--body-quiet-color)}
+.kp-card strong{font-size:28px;line-height:1.5;color:var(--body-fg)}
+.kp-bar{height:9px;background:#dbe5ea;border-radius:8px;overflow:hidden;margin-top:6px}
+.kp-bar i{display:block;height:100%;background:#25825b}
+.kp-table{overflow-x:auto;border:1px solid var(--hairline-color);border-radius:6px}
+.kp-table table{width:100%;min-width:850px}
+.kp-table th{background:#285b6b;color:white}
+.kp-table td,.kp-table th{padding:10px;font-size:12px;vertical-align:middle}
+.kp-num{text-align:right;font-variant-numeric:tabular-nums}
+.kp-warn{color:#a66b08;font-weight:600}
+.kp-danger{color:#ac3737;font-weight:600}
+.kp-good{color:#21804b;font-weight:600}
+.kp-states{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.kp-state{padding:7px 11px;border:1px solid var(--hairline-color);border-radius:14px}
+.kp-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.kp-nav a{padding:9px 14px;color:white;background:#285b6b;border-radius:4px}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="kp">
+
+<div class="kp-head">
+<div>
+<h1>Dashboard Progres Review KRI</h1>
+<strong>{{ profile.judul }}</strong>
+</div>
+
+<form method="get" action="{{ path }}">
+<label for="profile">Versi Profil Risiko</label>
+<select id="profile" name="profile">
+{% for p in profile_choices %}
+<option value="{{ p.pk }}"
+{% if p.pk == selected_profile_id %}selected{% endif %}>
+{{ p.judul }}
+</option>
+{% endfor %}
+</select>
+<button type="submit" class="button">Tampilkan</button>
+</form>
+</div>
+
+<div class="kp-nav">
+<a href="{{ workflow_url }}">Workflow Verifikasi</a>
+<a href="{{ quality_url }}">Quality Review</a>
+<a href="{{ takeout_url }}">Review Take Out</a>
+</div>
+
+<div class="kp-grid">
+<div class="kp-card"><span>Total KRI</span><strong>{{ stats.total }}</strong></div>
+<div class="kp-card"><span>Risiko Korporat</span><strong>{{ risk_count }}</strong></div>
+<div class="kp-card"><span>Unit BPO</span><strong>{{ bpo_count }}</strong></div>
+<div class="kp-card"><span>Draft</span><strong>{{ stats.draft }}</strong></div>
+<div class="kp-card"><span>Verifikasi MRK Valid</span><strong>{{ stats.verified }}</strong></div>
+<div class="kp-card"><span>Quality Blocker</span><strong class="kp-danger">{{ stats.blocked }}</strong></div>
+<div class="kp-card"><span>Take Out Pending</span><strong class="kp-warn">{{ stats.takeout_pending }}</strong></div>
+<div class="kp-card"><span>KRI dengan Bukti BA</span><strong>{{ stats.evidence }}</strong></div>
+</div>
+
+<h2>Progres Verifikasi MRK</h2>
+<strong>
+{% if stats.active %}{{ stats.progress }}%{% else %}—{% endif %}
+</strong>
+<span> · {{ stats.verified }} dari {{ stats.active }} KRI aktif</span>
+
+<div class="kp-bar">
+<i style="width:{{ stats.progress|default_if_none:0|floatformat:'1u' }}%"></i>
+</div>
+
+<p>
+Take Out disetujui: {{ stats.excluded }}.
+Indikator tersebut dikeluarkan dari denominator progres.
+Bukti BA historis tidak otomatis dianggap verifikasi workflow.
+</p>
+
+<div class="kp-states">
+{% for state,count in state_counts %}
+<span class="kp-state">{{ state }}: <strong>{{ count }}</strong></span>
+{% endfor %}
+</div>
+
+<h2>Progres per Risiko Korporat</h2>
+<div class="kp-table">
+<table>
+<thead><tr>
+<th>Risiko</th><th>Total</th><th>Draft</th>
+<th>Quality Blocker</th><th>Take Out Pending</th>
+<th>Verifikasi</th><th>Bukti BA</th><th>Progres</th>
+</tr></thead>
+<tbody>
+{% for r in risk_groups %}
+<tr>
+<td><a href="{{ r.url }}#worklist">{{ r.label }}</a></td>
+<td class="kp-num">{{ r.total }}</td>
+<td class="kp-num">{{ r.draft }}</td>
+<td class="kp-num kp-danger">{{ r.blocked }}</td>
+<td class="kp-num kp-warn">{{ r.takeout_pending }}</td>
+<td class="kp-num kp-good">{{ r.verified }}</td>
+<td class="kp-num">{{ r.evidence }}</td>
+<td>{% if r.active %}{{ r.progress }}%{% else %}—{% endif %}
+<div class="kp-bar"><i style="width:{{ r.progress|default_if_none:0|floatformat:'1u' }}%"></i></div></td>
+</tr>
+{% empty %}<tr><td colspan="8">Tidak ada KRI dalam cakupan akses.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<h2>Progres per Unit BPO</h2>
+<div class="kp-table">
+<table>
+<thead><tr>
+<th>Unit BPO</th><th>Total</th><th>Draft</th>
+<th>Quality Blocker</th><th>Take Out Pending</th>
+<th>Verifikasi</th><th>Bukti BA</th><th>Progres</th>
+</tr></thead>
+<tbody>
+{% for r in bpo_groups %}
+<tr>
+<td><a href="{{ r.url }}#worklist">{{ r.label }}</a></td>
+<td class="kp-num">{{ r.total }}</td>
+<td class="kp-num">{{ r.draft }}</td>
+<td class="kp-num kp-danger">{{ r.blocked }}</td>
+<td class="kp-num kp-warn">{{ r.takeout_pending }}</td>
+<td class="kp-num kp-good">{{ r.verified }}</td>
+<td class="kp-num">{{ r.evidence }}</td>
+<td>{% if r.active %}{{ r.progress }}%{% else %}—{% endif %}
+<div class="kp-bar"><i style="width:{{ r.progress|default_if_none:0|floatformat:'1u' }}%"></i></div></td>
+</tr>
+{% empty %}<tr><td colspan="8">Tidak ada BPO dalam cakupan akses.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+{% if has_selection %}
+<h2 id="worklist">Daftar Tindak Lanjut KRI</h2>
+<p><a href="{{ clear_url }}">Kembali ke seluruh kelompok</a></p>
+<div class="kp-table">
+<table>
+<thead><tr>
+<th>Kode</th><th>Indikator</th><th>BPO</th>
+<th>Status</th><th>Kualitas</th><th>Aksi</th>
+</tr></thead>
+<tbody>
+{% for i in worklist %}
+<tr>
+<td>{{ i.row.code }}</td>
+<td>{{ i.row.indicator }}</td>
+<td>{{ i.bpo }}</td>
+<td>{{ i.state }}</td>
+<td>
+{% if i.quality == "block" %}<span class="kp-danger">Perlu dilengkapi</span>
+{% elif i.quality == "review" %}<span class="kp-warn">Perlu review</span>
+{% elif i.quality == "ready" %}<span class="kp-good">Siap review</span>
+{% else %}—{% endif %}
+</td>
+<td><a href="{{ i.workflow_url }}">Buka workflow</a></td>
+</tr>
+{% empty %}<tr><td colspan="6">Tidak ada indikator pada kelompok ini.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}
+
+</div>
+{% endblock %}
