@@ -138,6 +138,11 @@ def edit(admin,request,pk):
         messages.warning(request,"KRI sedang diajukan, diverifikasi, atau terikat BA. Kembalikan melalui workflow sebelum revisi.")
         return redirect(route(admin,"kqr_detail",pk))
     form=EditForm(row,request.POST if request.method=="POST" else None)
+    from .kri_recommendation_preview import recommendations,prefill
+    suggestions=recommendations(row,form,META)
+    recommend_loaded=bool(request.method=="GET" and request.GET.get("recommend")=="1")
+    if recommend_loaded:
+        prefill(form,suggestions)
     quality=None
     if request.method=="POST" and form.is_valid():
         d=form.cleaned_data
@@ -165,4 +170,5 @@ def edit(admin,request,pk):
                 return redirect(route(admin,"kqr_detail",pk))
         else:return HttpResponseBadRequest("Aksi tidak valid.")
     return render(request,BASE+"manual.html",ctx(admin,request,title="Revisi Draft KRI — "+row.code,
-                  editing=True,form=form,quality=quality))
+                  editing=True,form=form,quality=quality,
+                  suggestions=suggestions,recommend_loaded=recommend_loaded))

@@ -25,7 +25,8 @@ def scope(user):
 def queue(admin,request):
     if request.method!="GET":return HttpResponseNotAllowed(["GET"])
     from django.core.paginator import Paginator
-    qs=scope(request.user).order_by("risk__no_risiko","proposer","code")
+    from . import kri_profile_scope as ps
+    qs=ps.filter_request(scope(request.user),request).order_by("risk__no_risiko","proposer","code")
     q=request.GET.get("q","").strip()[:100]
     if q:
         from django.db.models import Q
@@ -33,7 +34,7 @@ def queue(admin,request):
     page=Paginator(qs,50).get_page(request.GET.get("page"))
     rows=[dict(row=r,state=service.status(r),url=kqr.route(admin,"workflow_detail",r.pk)) for r in page]
     return render(request,kqr.BASE+"workflow.html",context(admin,request,title="Workflow Verifikasi KRI 2027",
-                  rows=rows,page=page,q=q))
+                  rows=rows,page=page,q=q,**ps.profile_context(request)))
 
 def detail(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])

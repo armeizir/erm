@@ -9,7 +9,21 @@
 <p><a class="button" href="{{ takeout_url }}">Review Keputusan Take Out KRI</a> · {{ excluded_count }} indikator disetujui keluar (riwayat, di luar cakupan aktif).</p>
 <p>{% if matrix_allowed %}<a href="{{ back }}">Kembali ke Matriks Draft KRI</a>{% endif %}{% if workflow_url %} · <a href="{{ workflow_url }}">Workflow Verifikasi</a>{% endif %}</p>
 <p>Pemeriksaan awal kelengkapan dan kesiapan KRI. Bukan pengesahan MRK, BA, RAS, atau EWS.</p>
+
+<form method="get" style="margin:12px 0;padding:12px;border:1px solid var(--hairline-color,#ddd);border-radius:6px;">
+<label for="profile-selector"><strong>Versi Profil Risiko</strong></label>
+<select id="profile-selector" name="profile">
+{% for profile in profile_choices %}
+<option value="{{ profile.pk }}" {% if profile.pk == selected_profile_id %}selected{% endif %}>{{ profile.judul }}</option>
+{% endfor %}
+</select>
+<button type="submit" class="button">Terapkan</button>
+</form>
 <form method="get" class="filters">
+{% if selected_profile_id %}
+<input type="hidden" name="profile" value="{{ selected_profile_id }}">
+{% endif %}
+
 <div><label for="proposer">BID / UB</label><select id="proposer" name="proposer"><option value="">Semua</option>{% for p in choices.proposer %}<option value="{{ p }}" {% if p == filters.proposer %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></div>
 <div><label for="risk">Risiko</label><select id="risk" name="risk"><option value="">Semua</option>{% for pk,no in choices.risk %}<option value="{{ pk }}" {% if pk == filters.risk %}selected{% endif %}>#{{ no }}</option>{% endfor %}</select></div>
 <div><label for="domain">Domain</label><select id="domain" name="domain"><option value="">Semua</option>{% for d in choices.domain %}<option value="{{ d }}" {% if d == filters.domain %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>

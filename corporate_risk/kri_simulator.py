@@ -26,7 +26,19 @@ def parse_rule(raw,unit):
     if not u:raise SimError("Konfirmasi satuan (mis. %, hari, kali).")
     pattern=re.escape(u)
     if u=="%":pattern=r"(?:%|persen|percentage)"
-    s=re.sub(rf"(?<=\d)\s*(?:{pattern})(?=\s*(?:$|-|s\.d\.|sampai))","",s,flags=re.I)
+    s=re.sub(rf"(?<=\d)\s*(?:{pattern})(?=\s*(?:$|-|s\.d\.|sampai|dan\b))","",s,flags=re.I)
+
+    dual=re.fullmatch(
+        rf"(>=|>)\s*({NUM})\s+dan\s+(<=|<)\s*({NUM})",
+        s,flags=re.I
+    )
+    if dual:
+        left,a,right,b=dual.groups()
+        a,b=parse_number(a),parse_number(b)
+        if a>=b:
+            raise SimError("Rentang kosong atau terbalik.")
+        return (a,left==">=",b,right=="<=")
+
     m=re.fullmatch(rf"(<=|>=|<|>|=)?\s*({NUM})",s)
     if m:
         op,x=m.groups();v=parse_number(x)

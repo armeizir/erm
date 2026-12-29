@@ -4,6 +4,36 @@
 .manual-kri{max-width:1180px}.manual-kri fieldset{border:1px solid var(--hairline-color,#d1d5db);border-radius:6px;margin:0 0 18px;padding:14px 18px}.manual-kri legend{font-size:15px;font-weight:600;color:var(--body-fg)}.kri-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px}.kri-grid .wide{grid-column:1/-1}.kri-grid label{display:block;font-weight:600;margin-bottom:5px}.kri-grid input:not([type=checkbox]),.kri-grid select,.kri-grid textarea{box-sizing:border-box;width:100%;max-width:100%;height:auto}.kri-grid textarea{resize:vertical}.kri-grid .help{font-size:12px;margin-top:4px}.threshold{padding:10px;border-radius:4px;color:#17272c}.threshold label{color:#17272c}.green{background:#e3f3e5}.yellow{background:#fff1bf}.red{background:#fbe1e1}.manual-kri .submit-row{display:flex;align-items:center;gap:14px;justify-content:flex-start}.manual-kri .submit-row input{float:none}.manual-kri .confirm{margin:14px 0}@media(max-width:850px){.kri-grid{grid-template-columns:1fr}}
 </style>{% endblock %}
 {% block content %}
+{% if editing and suggestions %}
+<div style="border:1px solid var(--hairline-color,#ddd);padding:16px;margin:16px 0;border-radius:6px;">
+<h2>Rekomendasi PRISMA</h2>
+{% if recommend_loaded %}
+<p><strong>Rekomendasi telah diisi pada form. Belum disimpan.</strong></p>
+{% else %}
+<p>Periksa rekomendasi sebelum memasukkannya ke form revisi.</p>
+{% endif %}
+<table style="width:100%;">
+<tr>
+<th>Komponen</th><th>Nilai asli</th><th>Usulan</th>
+</tr>
+{% for item in suggestions %}
+<tr>
+<td>{{ item.label }}</td>
+<td>{{ item.before|default:"Belum diisi" }}</td>
+<td>{{ item.after }}</td>
+</tr>
+{% endfor %}
+</table>
+<p>
+{% if recommend_loaded %}
+<a href="?" class="button">Kembalikan nilai awal</a>
+{% else %}
+<a href="?recommend=1" class="button">Gunakan Rekomendasi</a>
+{% endif %}
+</p>
+</div>
+{% endif %}
+
 <div class="manual-kri">
 <p><a href="{{ back }}">Kembali ke Matriks Draft KRI</a></p>
 {% if editing %}<p>Revisi draft; identitas KRI dan sumber asli tidak diubah. KRI terikat BA tidak dapat direvisi.</p>{% else %}<p>Usulan KRI 2027. Data baru tidak mengubah indikator yang sudah diimpor dan belum mengaktifkan EWS/RAS.</p>{% endif %}

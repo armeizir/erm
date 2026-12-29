@@ -21,6 +21,19 @@ def interval(v):
     s=str(v or "").strip().replace("≥",">=").replace("≤","<=").replace("–","-").replace("—","-").replace("−","-")
     # Only percent suffix or no suffix. Other textual units need human review.
     num=r"[+-]?\d+(?:[.,]\d+)?"
+
+    # Explicit two-sided interval: lower AND upper.
+    dual=re.fullmatch(
+        rf"(>=|>)\s*({num})\s*(%)?\s+dan\s+(<=|<)\s*({num})\s*(%)?",
+        s,re.I
+    )
+    if dual:
+        lop,a,u,hop,b,w=dual.groups()
+        a,b=number(a),number(b)
+        if a is None or b is None or a>=b or u!=w:
+            return None
+        return (a,lop==">=",b,hop=="<=",u)
+
     m=re.fullmatch(rf"(<=|>=|<|>|=)?\s*({num})\s*(%)?",s)
     if m:
         op,x,suffix=m.groups();x=number(x)
@@ -70,6 +83,17 @@ def severity_checks(row,peers=()):
     from .kri_inline_advice import threshold_check,enrich
     raw=[getattr(row,k,None) for k in ("green","yellow","red")]
     threshold_state,threshold_hint=threshold_check(row)
+    if threshold_state == "block":
+        from .kri_threshold_proposals import propose
+        candidate = propose(row.green, row.yellow, row.red)
+        if candidate and "Usulan untuk dibahas:" not in threshold_hint:
+            threshold_hint += (
+                " Rekomendasi batas yang tidak tumpang tindih: "
+                "Hijau " + candidate["green"] +
+                "; Kuning " + candidate["yellow"] +
+                "; Merah " + candidate["red"] +
+                ". Perlu konfirmasi BPO/MRK."
+            )
     add("threshold","Ambang",threshold_state,threshold_hint)
     target=interval(n.get("target"))
     green=interval(raw[0])
@@ -90,6 +114,18 @@ def severity_checks(row,peers=()):
     state="Perlu dilengkapi" if any(c["state"]=="block" for c in checks) else "Perlu review" if any(c["state"]=="review" for c in checks) else "Siap review MRK"
     passed=sum(c["state"]=="pass" for c in checks)
     enrich(row,checks)
+    from .kri_metadata_proposals import propose as propose_metadata
+    candidates = propose_metadata(
+        row.indicator, row.green, row.yellow, row.red
+    )
+    for check in checks:
+        candidate = candidates.get(check["key"])
+        if candidate and check["state"] != "pass":
+            check["hint"] += (
+                " Usulan metadata: " + candidate["value"] +
+                ". " + candidate["basis"] +
+                " Perlu konfirmasi BPO/MRK."
+            )
     return dict(checks=checks,state=state,passed=passed,total=len(checks),score=round(passed*100/len(checks)))
 
 def groups(rows):

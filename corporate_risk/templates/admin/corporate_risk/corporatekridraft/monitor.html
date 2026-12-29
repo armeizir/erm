@@ -5,7 +5,21 @@
 {% block content %}<div class="mon">
 <p><a href="{{ workflow_url }}">Workflow Verifikasi KRI</a></p>
 <p>Data aktual hanya untuk KRI terverifikasi, BA dengan bukti yang cocok, dan domain threshold valid. EWS terpisah dari status realisasi; hanya aturan teraktivasi MRK dan sumber terverifikasi yang dievaluasi. Email KRI terkunci.</p>
-<form method="get"><label for="unit">BID/UB </label><select id="unit" name="unit"><option value="">Semua</option>{% for u in units %}<option value="{{ u }}" {% if u == unit %}selected{% endif %}>{{ u }}</option>{% endfor %}</select> <input type="search" name="q" value="{{ q }}" placeholder="Cari indikator/kode"><button class="button">Filter</button></form>
+
+<form method="get" style="margin:12px 0;padding:12px;border:1px solid var(--hairline-color,#ddd);border-radius:6px;">
+<label for="profile-selector"><strong>Versi Profil Risiko</strong></label>
+<select id="profile-selector" name="profile">
+{% for profile in profile_choices %}
+<option value="{{ profile.pk }}" {% if profile.pk == selected_profile_id %}selected{% endif %}>{{ profile.judul }}</option>
+{% endfor %}
+</select>
+<button type="submit" class="button">Terapkan</button>
+</form>
+<form method="get">
+{% if selected_profile_id %}
+<input type="hidden" name="profile" value="{{ selected_profile_id }}">
+{% endif %}
+<label for="unit">BID/UB </label><select id="unit" name="unit"><option value="">Semua</option>{% for u in units %}<option value="{{ u }}" {% if u == unit %}selected{% endif %}>{{ u }}</option>{% endfor %}</select> <input type="search" name="q" value="{{ q }}" placeholder="Cari indikator/kode"><button class="button">Filter</button></form>
 <div class="grid">
 <div class="tile"><span class="num">{{ stats.total }}</span>KRI dalam cakupan<br>{{ excluded_count }} take out disetujui (riwayat)</div>
 <div class="tile"><span class="num">{{ stats.configured }}</span>Monitoring valid</div>

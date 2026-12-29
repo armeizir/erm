@@ -1,5 +1,15 @@
 {% extends "admin/base_site.html" %}{% load admin_urls %}
 {% block content %}
+<form method="get" style="margin:12px 0;padding:12px;border:1px solid var(--hairline-color,#ddd);border-radius:6px;">
+<label for="profile-selector"><strong>Versi Profil Risiko</strong></label>
+<select id="profile-selector" name="profile">
+{% for profile in profile_choices %}
+<option value="{{ profile.pk }}" {% if profile.pk == selected_profile_id %}selected{% endif %}>{{ profile.judul }}</option>
+{% endfor %}
+</select>
+<button type="submit" class="button">Terapkan</button>
+</form>
+
 <p>{% if matrix_allowed %}<a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> · <a href="{{ back }}">Matriks KRI</a>{% endif %}</p>
 <p>Keputusan MRK terpisah dari pemeriksaan kelengkapan. Indikator yang disetujui keluar tetap tersedia sebagai riwayat.</p>
 <table style="width:100%"><thead><tr><th>Kode / Risiko</th><th>BID/UB</th><th>Indikator</th><th>Alasan BPO (sumber)</th><th>Status keputusan</th><th>Aksi</th></tr></thead><tbody>

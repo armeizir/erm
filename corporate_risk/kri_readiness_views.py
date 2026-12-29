@@ -35,7 +35,8 @@ def workflow_map(rows):
 
 def dashboard(admin,request):
     from .kri_workflow_views import scope as role_scope
-    allowed_rows=role_scope(request.user)
+    from . import kri_profile_scope as ps
+    allowed_rows=ps.filter_request(role_scope(request.user),request)
     if request.method!="GET":return HttpResponseNotAllowed(["GET"])
     request.current_app=admin.admin_site.name
     rows=list(allowed_rows.prefetch_related("agreement_items","takeout_events").order_by("risk__no_risiko","proposer","domain","code")[:2001])
@@ -63,6 +64,8 @@ def dashboard(admin,request):
     path=kqr.route(admin,"kqr")
     def link(fragment="",**params):
         query={k:v for k,v in params.items() if v}
+        profile=ps.request_profile(request)
+        if profile:query['profile']=str(profile.pk)
         return path+("?" +urlencode(query) if query else "")+fragment
     for s in report["states"]:
         s["url"]=link("#worklist",**base,state=s["label"])
@@ -94,7 +97,7 @@ def dashboard(admin,request):
         try:workflow_url=kqr.route(admin,"workflow")
         except NoReverseMatch:pass
     return render(request,kqr.BASE+"quality.html",kqr.ctx(admin,request,title="KRI Quality & Readiness Dashboard — 2027",
-        matrix_allowed=admin.has_view_permission(request),takeout_url=kqr.route(admin,"takeout"),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
-        issue_label=issue_labels.get(f["issue"],""),reset_url=path,scope_url=link(**base),export_url=link(**f,export="xlsx"),
-        workflow_available=available,workflow_url=workflow_url,workflow_counts=sorted(Counter(i["workflow"] for i in active_scope).items()),
-        sim=sim,sim_group=sim_group,sim_error=sim_error,sim_mode="Bobot merata" if mode=="equal" else "Proporsional terhadap sumber"))
+        matrix_allowed=admin.has_view_permission(request),takeout_url=ps.profile_url(kqr.route(admin,"takeout"),request),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
+        issue_label=issue_labels.get(f["issue"],""),reset_url=link(),scope_url=link(**base),export_url=link(**f,export="xlsx"),
+        workflow_available=available,workflow_url=ps.profile_url(workflow_url,request),workflow_counts=sorted(Counter(i["workflow"] for i in active_scope).items()),
+        **ps.profile_context(request),sim=sim,sim_group=sim_group,sim_error=sim_error,sim_mode="Bobot merata" if mode=="equal" else "Proporsional terhadap sumber"))

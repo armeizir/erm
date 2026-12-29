@@ -3572,7 +3572,8 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
     list_per_page = 200
     list_select_related = ("risk__summary",)
     list_display = ("code", "domain", "category", "frequency", "pic", "status", "review_notes")
-    list_filter = ("domain", "proposer", "risk", "frequency", "risk__summary__tahun")
+    from .kri_profile_scope import KRIProfileFilter
+    list_filter = (KRIProfileFilter, "domain", "proposer", "risk", "frequency", "risk__summary__tahun")
     search_fields = ("code", "indicator", "pic")
     readonly_fields = tuple(f.name for f in CorporateKRIDraft._meta.fields)
     # PRISMA_KRI_EXPORT_V1

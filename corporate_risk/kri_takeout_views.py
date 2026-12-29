@@ -17,8 +17,9 @@ def context(admin,request,**kw):
 
 def queue(admin,request):
     if request.method!="GET":return HttpResponseNotAllowed(["GET"])
-    rows=[r for r in scope(request.user).order_by("proposer","code") if st.proposed(r)]
-    return render(request,kqr.BASE+"takeout_queue.html",context(admin,request,title="Review Keputusan Take Out KRI 2027",rows=rows))
+    from . import kri_profile_scope as ps
+    rows=[r for r in ps.filter_request(scope(request.user),request).order_by("proposer","code") if st.proposed(r)]
+    return render(request,kqr.BASE+"takeout_queue.html",context(admin,request,title="Review Keputusan Take Out KRI 2027",rows=rows,**ps.profile_context(request)))
 
 def detail(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])

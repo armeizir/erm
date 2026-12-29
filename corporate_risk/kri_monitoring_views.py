@@ -40,7 +40,8 @@ def render_private(request,name,ctx):
 
 def dashboard(admin,request):
     if request.method!="GET":return HttpResponseNotAllowed(["GET"])
-    scoped=wviews.scope(request.user)
+    from . import kri_profile_scope as ps
+    scoped=ps.filter_request(wviews.scope(request.user),request)
     units=sorted(set(scoped.values_list("proposer",flat=True)))
     unit=request.GET.get("unit","")
     if unit and unit not in units:raise PermissionDenied
@@ -74,7 +75,7 @@ def dashboard(admin,request):
         elif not err:stats["ready"]+=1
         items.append(item)
     return render_private(request,"monitor.html",context(admin,request,title="KRI Realization & Monitoring Dashboard 2027",items=items,stats=stats,
-        units=units,unit=unit,q=q,today=today,demo=demo_rows(),excluded_count=excluded_count))
+        units=units,unit=unit,q=q,today=today,demo=demo_rows(),excluded_count=excluded_count,**ps.profile_context(request)))
 
 def detail(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])

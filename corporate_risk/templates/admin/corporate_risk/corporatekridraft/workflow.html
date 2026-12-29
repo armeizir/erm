@@ -3,9 +3,23 @@
 {% if matrix_allowed %}<p><a href="{{ matrix_url }}">Matriks Draft KRI</a></p>{% endif %}
 <p><a class="button" href="{% url opts|admin_urlname:'takeout' %}">Review Keputusan Take Out</a> · <a href="{{ quality_url }}">KRI Quality &amp; Readiness</a> · <a class="button" href="{{ monitor_url }}">KRI Realization &amp; Monitoring</a></p>
 <p>Daftar KRI sesuai kewenangan unit. Status review terpisah dari status operasional Draft. Belum mengaktifkan RAS/EWS.</p>
-<form method="get"><input type="search" name="q" value="{{ q }}" placeholder="Cari kode, indikator, BPO"><button class="button">Cari</button></form>
+
+<form method="get" style="margin:12px 0;padding:12px;border:1px solid var(--hairline-color,#ddd);border-radius:6px;">
+<label for="profile-selector"><strong>Versi Profil Risiko</strong></label>
+<select id="profile-selector" name="profile">
+{% for profile in profile_choices %}
+<option value="{{ profile.pk }}" {% if profile.pk == selected_profile_id %}selected{% endif %}>{{ profile.judul }}</option>
+{% endfor %}
+</select>
+<button type="submit" class="button">Terapkan</button>
+</form>
+<form method="get">
+{% if selected_profile_id %}
+<input type="hidden" name="profile" value="{{ selected_profile_id }}">
+{% endif %}
+<input type="search" name="q" value="{{ q }}" placeholder="Cari kode, indikator, BPO"><button class="button">Cari</button></form>
 <table style="width:100%;margin:16px 0"><thead><tr><th>Kode</th><th>Risiko</th><th>BPO</th><th>Indikator</th><th>Status verifikasi</th></tr></thead><tbody>
 {% for x in rows %}<tr><td><a href="{{ x.url }}">{{ x.row.code }}</a></td><td>#{{ x.row.risk.no_risiko }}</td><td>{{ x.row.proposer }}</td><td>{{ x.row.indicator|truncatechars:170 }}</td><td>{{ x.state }}</td></tr>{% empty %}<tr><td colspan="5">Tidak ada KRI dalam lingkup akses.</td></tr>{% endfor %}
 </tbody></table>
-<p>{% if page.has_previous %}<a href="?q={{ q|urlencode }}&page={{ page.previous_page_number }}">Sebelumnya</a> · {% endif %}Halaman {{ page.number }} dari {{ page.paginator.num_pages }}{% if page.has_next %} · <a href="?q={{ q|urlencode }}&page={{ page.next_page_number }}">Berikutnya</a>{% endif %}</p>
+<p>{% if page.has_previous %}<a href="?profile={{ selected_profile_id|default_if_none:'' }}&amp;q={{ q|urlencode }}&page={{ page.previous_page_number }}">Sebelumnya</a> · {% endif %}Halaman {{ page.number }} dari {{ page.paginator.num_pages }}{% if page.has_next %} · <a href="?profile={{ selected_profile_id|default_if_none:'' }}&amp;q={{ q|urlencode }}&page={{ page.next_page_number }}">Berikutnya</a>{% endif %}</p>
 {% endblock %}
