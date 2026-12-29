@@ -4,17 +4,25 @@
 {{ block.super }}
 <style>
 .ws{font-size:13px;line-height:1.5}
-.ws-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:18px 0}
+.ws-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:18px 0}
 .ws-card{padding:14px;border:1px solid var(--hairline-color);border-radius:8px}
 .ws-card span{display:block;color:var(--body-quiet-color)}
-.ws-card strong{font-size:28px}
-.ws-table{overflow-x:auto;border:1px solid var(--hairline-color);border-radius:6px}
-.ws-table table{width:100%;min-width:1200px}
+.ws-card strong{font-size:27px}
+.ws-table{overflow-x:auto;border:1px solid var(--hairline-color);border-radius:6px;margin-bottom:20px}
+.ws-table table{width:100%;min-width:740px}
 .ws-table th{background:#285b6b;color:white}
-.ws-table td,.ws-table th{padding:10px;vertical-align:top}
+.ws-table th,.ws-table td{padding:12px 10px;vertical-align:top}
+.ws-risk{min-width:200px;max-width:350px}
 .ws-good{color:#21804b;font-weight:600}
+.ws-warn{color:#a16b12;font-weight:600}
 .ws-bad{color:#a34525;font-weight:600}
+.ws-muted{color:var(--body-quiet-color);font-size:12px}
+.ws-actions a{display:block;margin-bottom:8px}
+.ws-section{margin:24px 0}
 .ws-after{background:#e5f1e9;color:#235b39}
+.ws-note{padding:12px;border-left:4px solid #39788c;background:var(--darkened-bg);margin:15px 0}
+.ws-status{font-weight:600}
+.ws-details table{min-width:1100px}
 </style>
 {% endblock %}
 
@@ -23,148 +31,260 @@
 
 <p><a href="{{ progress_url }}">Kembali ke Dashboard Progres KRI</a></p>
 
-<strong>{{ profile.judul }}</strong>
-
-<form method="get" action="{{ path }}" style="margin:15px 0">
+<form method="get" action="{{ path }}">
 <label for="profile">Versi Profil Risiko</label>
 <select name="profile" id="profile">
 {% for p in profile_choices %}
 <option value="{{ p.pk }}" {% if p.pk == selected_profile_id %}selected{% endif %}>
-{{ p.judul }}</option>
+{{ p.judul }}
+</option>
 {% endfor %}
 </select>
 <button class="button">Tampilkan</button>
 </form>
 
 <div class="ws-grid">
-<div class="ws-card"><span>Total KRI</span><strong>{{ total }}</strong></div>
-<div class="ws-card"><span>Kelompok Bobot</span><strong>{{ group_count }}</strong></div>
-<div class="ws-card"><span>KRI aktif saat ini</span><strong>{{ retained }}</strong></div>
-<div class="ws-card"><span>Take Out belum diputuskan</span><strong>{{ pending }}</strong></div>
-<div class="ws-card"><span>KRI aktif dalam simulasi</span><strong>{{ hypothetical }}</strong></div>
+<div class="ws-card">
+<span>Total KRI Terdaftar</span>
+<strong>{{ total }}</strong>
 </div>
 
-<div class="ws-grid">
+<div class="ws-card">
+<span>KRI Dipertahankan dalam Register</span>
+<strong>{{ retained }}</strong>
+</div>
+
+<div class="ws-card">
+<span>Usulan Take Out</span>
+<strong class="ws-warn">{{ pending }}</strong>
+</div>
+
 <div class="ws-card">
 <span>Kelompok Disetujui MRK</span>
-<strong class="ws-good">{{ approved_groups }}</strong>
+<strong class="ws-good">{{ approved_groups }}/{{ group_count }}</strong>
 </div>
+
 <div class="ws-card">
 <span>Kelompok Menunggu Take Out</span>
-<strong class="ws-bad">{{ pending_groups }}</strong>
+<strong class="ws-warn">{{ pending_groups }}</strong>
 </div>
+
 <div class="ws-card">
-<span>Kelompok Perlu Review Bobot</span>
+<span>Kelompok Perlu Review</span>
 <strong>{{ review_groups }}</strong>
 </div>
 </div>
 
-<p>Bobot efektif dapat bersumber dari bobot BPO apabila belum ada persetujuan MRK yang valid.</p>
+<div class="ws-note">
+Bobot sumber berasal dari usulan BPO. Bobot resmi hanya berlaku
+setelah memperoleh persetujuan MRK yang valid.
+KRI yang dipertahankan dalam register belum otomatis aktif untuk monitoring.
+</div>
 
-<p><strong>Skenario simulasi bukan keputusan Take Out atau persetujuan bobot.</strong></p>
-<p>Bobot sumber merupakan jumlah nilai valid. Jika ada bobot kosong atau tidak valid, jumlah tersebut belum dapat dianggap lengkap.</p>
+<h2>Review Pembobotan per Risiko dan BPO</h2>
 
-<h2>Perbandingan Skenario Pembobotan</h2>
-
-<div class="ws-table"><table>
+<div class="ws-table">
+<table>
 <thead>
 <tr>
 <th>Risiko / BPO</th>
-<th>KRI Aktif</th>
+<th>Jumlah KRI</th>
 <th>Take Out Pending</th>
-<th>Bobot Sumber (%)</th>
-<th>Bobot Efektif (%)</th>
-<th>Persetujuan MRK</th>
-<th>Merata Saat Ini</th>
-<th>Proporsional Saat Ini</th>
-<th>KRI Setelah Simulasi</th>
-<th>Merata Setelah Simulasi</th>
-<th>Proporsional Setelah Simulasi</th>
-<th>Aksi</th>
+<th>Bobot Sumber</th>
+<th>Status MRK</th>
+<th>Tindakan</th>
 </tr>
 </thead>
+
 <tbody>
 {% for r in reports %}
 <tr>
-<td><strong>{{ r.label }}</strong><p>{{ r.bpo }} · {{ r.domain }}</p></td>
+<td class="ws-risk">
+<strong>{{ r.label }}</strong>
+<div class="ws-muted">{{ r.bpo }} · {{ r.domain }}</div>
+</td>
+
 <td>{{ r.retained }}</td>
-<td>{{ r.pending }}</td>
+
 <td>
-{{ r.source.total }}
-{% if r.source.invalid %}<p class="ws-bad">{{ r.source.invalid }} tidak valid/kosong</p>{% endif %}
+{% if r.pending %}
+<span class="ws-warn">{{ r.pending }}</span>
+{% else %}
+0
+{% endif %}
 </td>
+
 <td>
-{{ r.effective.total }}
-{% if r.effective.invalid %}<p class="ws-bad">{{ r.effective.invalid }} tidak valid/kosong</p>{% endif %}
+<strong>{{ r.source.total }}%</strong>
+
+{% if r.source.invalid %}
+<div class="ws-bad">{{ r.source.invalid }} bobot kosong/tidak valid</div>
+{% elif not r.source.balanced %}
+<div class="ws-warn">Perlu normalisasi</div>
+{% else %}
+<div class="ws-muted">Total lengkap</div>
+{% endif %}
 </td>
+
 <td>
 {% if r.governance.official_valid %}
-<strong class="ws-good">{{ r.governance.label }}</strong>
+<span class="ws-good">{{ r.governance.label }}</span>
 {% else %}
-<strong class="ws-bad">{{ r.governance.label }}</strong>
+<span class="ws-warn">{{ r.governance.label }}</span>
 {% endif %}
 
 {% if r.governance.approval %}
-<p>{{ r.governance.approval.actor_name }}</p>
-<p>{{ r.governance.approval.created_at|date:"d/m/Y H:i" }}</p>
-<p>Metode: {{ r.governance.approval.mode }}</p>
+<div class="ws-muted">
+{{ r.governance.approval.actor_name }} ·
+{{ r.governance.approval.created_at|date:"d/m/Y H:i" }}
+</div>
 {% endif %}
 
 {% if r.governance.locked_reason %}
-<p class="ws-bad">{{ r.governance.locked_reason }}</p>
+<div class="ws-muted">{{ r.governance.locked_reason }}</div>
 {% endif %}
 </td>
 
-<td>
-{% if r.equal_before.valid %}
-<span class="ws-good">100%</span>
-<p>{{ r.equal_before.minimum }}–{{ r.equal_before.maximum }}%</p>
-{% else %}{{ r.equal_before.error }}{% endif %}
+<td class="ws-actions">
+<a href="{{ r.detail_url }}#detail">Rincian &amp; simulasi</a>
+<a href="{{ r.approval_url }}">Review bobot</a>
 </td>
-<td>
-{% if r.prop_before.valid %}
-<span class="ws-good">100%</span>
-<p>{{ r.prop_before.minimum }}–{{ r.prop_before.maximum }}%</p>
-{% else %}<span class="ws-bad">{{ r.prop_before.error }}</span>{% endif %}
-</td>
-<td class="ws-after">{{ r.hypothetical }}</td>
-<td class="ws-after">
-{% if r.equal_after.valid %}
-<strong>100%</strong>
-<p>{{ r.equal_after.minimum }}–{{ r.equal_after.maximum }}%</p>
-{% else %}{{ r.equal_after.error }}{% endif %}
-</td>
-<td class="ws-after">
-{% if r.prop_after.valid %}
-<strong>100%</strong>
-<p>{{ r.prop_after.minimum }}–{{ r.prop_after.maximum }}%</p>
-{% else %}{{ r.prop_after.error }}{% endif %}
-</td>
-<td>
-<p><a href="{{ r.detail_url }}#detail">Rincian</a></p>
-<p><a href="{{ r.approval_url }}">Review bobot</a></p>
-</td>
+
 </tr>
+
 {% empty %}
-<tr><td colspan="12">Tidak ada kelompok dalam cakupan akses.</td></tr>
+<tr><td colspan="6">Tidak ada kelompok dalam cakupan akses.</td></tr>
 {% endfor %}
 </tbody>
-</table></div>
+</table>
+</div>
 
-{% if selected %}
-<h2 id="detail">Rincian Pembobotan per Indikator</h2>
-<p><a href="{{ clear_url }}">Kembali ke seluruh kelompok</a></p>
+{% if selected_report %}
+<section id="detail" class="ws-section">
 
-<div class="ws-table"><table>
+<h2>Rincian dan Simulasi Pembobotan</h2>
+
+<h3>{{ selected_report.label }}</h3>
+
+<p>{{ selected_report.bpo }} · {{ selected_report.domain }}</p>
+
+<p>
+<a href="{{ clear_url }}">Tutup rincian</a> ·
+<a href="{{ selected_report.approval_url }}">Review dan persetujuan bobot</a>
+</p>
+
+<div class="ws-grid">
+
+<div class="ws-card">
+<span>KRI dipertahankan saat ini</span>
+<strong>{{ selected_report.retained }}</strong>
+</div>
+
+<div class="ws-card">
+<span>KRI jika seluruh Take Out disetujui</span>
+<strong>{{ selected_report.hypothetical }}</strong>
+</div>
+
+<div class="ws-card">
+<span>Bobot sumber</span>
+<strong>{{ selected_report.source.total }}%</strong>
+{% if selected_report.source.invalid %}
+<div class="ws-bad">Bobot belum lengkap</div>
+{% endif %}
+</div>
+
+<div class="ws-card">
+<span>Bobot efektif</span>
+<strong>{{ selected_report.effective.total }}%</strong>
+{% if selected_report.effective.invalid %}
+<div class="ws-bad">Bobot belum lengkap</div>
+{% endif %}
+</div>
+
+</div>
+
+<div class="ws-note">
+Simulasi tidak mengubah keputusan Take Out atau persetujuan MRK.
+Kolom setelah Take Out hanya merupakan skenario apabila seluruh usulan
+dalam kelompok disetujui.
+</div>
+
+<div class="ws-table">
+<table>
 <thead>
 <tr>
-<th>Kode</th><th>Indikator</th><th>Status</th>
-<th>Bobot Sumber (%)</th><th>Bobot Efektif (%)</th>
-<th>Merata Saat Ini (%)</th><th>Proporsional Saat Ini (%)</th>
-<th>Merata Setelah Simulasi (%)</th>
-<th>Proporsional Setelah Simulasi (%)</th>
+<th>Metode</th>
+<th>Kondisi Saat Ini</th>
+<th>Jika Take Out Disetujui</th>
 </tr>
 </thead>
+<tbody>
+
+<tr>
+<td>Bobot Merata</td>
+
+<td>
+{% if selected_report.equal_before.valid %}
+<strong class="ws-good">100%</strong>
+<p>{{ selected_report.equal_before.minimum }}–{{ selected_report.equal_before.maximum }}% per KRI</p>
+{% else %}
+{{ selected_report.equal_before.error }}
+{% endif %}
+</td>
+
+<td class="ws-after">
+{% if selected_report.equal_after.valid %}
+<strong>100%</strong>
+<p>{{ selected_report.equal_after.minimum }}–{{ selected_report.equal_after.maximum }}% per KRI</p>
+{% else %}
+{{ selected_report.equal_after.error }}
+{% endif %}
+</td>
+</tr>
+
+<tr>
+<td>Bobot Proporsional</td>
+
+<td>
+{% if selected_report.prop_before.valid %}
+<strong class="ws-good">100%</strong>
+<p>{{ selected_report.prop_before.minimum }}–{{ selected_report.prop_before.maximum }}% per KRI</p>
+{% else %}
+<span class="ws-bad">{{ selected_report.prop_before.error }}</span>
+{% endif %}
+</td>
+
+<td class="ws-after">
+{% if selected_report.prop_after.valid %}
+<strong>100%</strong>
+<p>{{ selected_report.prop_after.minimum }}–{{ selected_report.prop_after.maximum }}% per KRI</p>
+{% else %}
+{{ selected_report.prop_after.error }}
+{% endif %}
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h3>Simulasi per Indikator (%)</h3>
+
+<div class="ws-table ws-details">
+<table>
+<thead>
+<tr>
+<th>Kode KRI</th>
+<th>Indikator</th>
+<th>Status</th>
+<th>Bobot Sumber</th>
+<th>Bobot Efektif</th>
+<th>Merata Saat Ini</th>
+<th>Proporsional Saat Ini</th>
+<th>Merata Setelah Take Out</th>
+<th>Proporsional Setelah Take Out</th>
+</tr>
+</thead>
+
 <tbody>
 {% for d in details %}
 <tr>
@@ -180,7 +300,11 @@
 </tr>
 {% endfor %}
 </tbody>
-</table></div>
+
+</table>
+</div>
+
+</section>
 {% endif %}
 
 </div>

@@ -178,6 +178,7 @@ def dashboard(admin, request):
     details = []
     selected = request.GET.get("group", "")
     found = False
+    selected_report = None
 
     for group in groups.values():
         anchor = group[0]
@@ -228,6 +229,7 @@ def dashboard(admin, request):
 
         if selected == str(anchor.pk):
             found = True
+            selected_report = report
 
             for r in group:
                 pk = str(r.pk)
@@ -253,12 +255,13 @@ def dashboard(admin, request):
     context = {
         **admin.admin_site.each_context(request),
         **ps.profile_context(request),
-        "title": "KRI Weight Scenario Dashboard",
+        "title": "Dashboard Review Pembobotan KRI",
         "profile": profile,
         "path": path,
         "reports": reports,
         "details": details,
         "selected": selected,
+        "selected_report": selected_report,
         "clear_url": link(),
         "group_count": len(reports),
         "approved_groups": sum(
