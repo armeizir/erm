@@ -3568,12 +3568,24 @@ from .models import CorporateKRIDraft
 @admin.register(CorporateKRIDraft, site=risk_admin_site)
 class CorporateKRIDraftAdmin(admin.ModelAdmin):
     change_list_template = "admin/corporate_risk/corporatekridraft/matrix.html"
-    ordering = ("-domain", "code")
-    list_per_page = 200
+    ordering = ("risk__no_risiko", "risk_id", "-domain", "code")
+    list_per_page = 50
     list_select_related = ("risk__summary",)
     list_display = ("code", "domain", "category", "frequency", "pic", "status", "review_notes")
-    from .kri_profile_scope import KRIProfileFilter
-    list_filter = (KRIProfileFilter, "domain", "proposer", "risk", "frequency", "risk__summary__tahun")
+    from .kri_matrix_ui import (
+        MatrixProfileFilter, MatrixRiskFilter,
+        MatrixBPOFilter, MatrixFrequencyFilter,
+        MatrixPageSizeFilter,
+    )
+    list_filter = (
+        MatrixProfileFilter, MatrixRiskFilter,
+        MatrixBPOFilter, "domain",
+        MatrixFrequencyFilter, MatrixPageSizeFilter,
+    )
+
+    def get_changelist(self, request, **kwargs):
+        from .kri_matrix_ui import MatrixChangeList
+        return MatrixChangeList
     search_fields = ("code", "indicator", "pic")
     readonly_fields = tuple(f.name for f in CorporateKRIDraft._meta.fields)
     # PRISMA_KRI_EXPORT_V1
@@ -3586,10 +3598,11 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
 
         mode = request.GET.get("kri_export")
         params = request.GET.copy()
-        for key in ("kri_export", "p", "all"):
+        for key in ("kri_export", "p", "all", "page_size"):
             params.pop(key, None)
         if mode is None:
             context = dict(extra_context or {})
+            context["kri_ba_query"] = params.urlencode()
             for kind in ("print", "pdf", "excel"):
                 query = params.copy()
                 query["kri_export"] = kind
