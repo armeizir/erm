@@ -48,8 +48,43 @@
 {% for c in candidates %}<tr><td>{{ c.code }}</td><td>{{ c.indicator }}</td><td>{{ c.source_notes.target_unit }} / {{ c.source_notes.measurement_method }}</td><td>{{ c.green }}</td><td>{{ c.yellow }}</td><td>{{ c.red }}</td><td>{{ c.pic }} / {{ c.frequency }}</td><td>{{ c.evidence }}</td></tr>{% endfor %}</tbody></table></div>
 {% if actions %}<form method="post" style="margin:20px 0">{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
 <fieldset class="module aligned"><h2>Keputusan / klarifikasi</h2><div class="form-row"><label for="action">Keputusan</label><select id="action" name="action" required>{% for a,b in actions %}<option value="{{ a }}">{{ b }}</option>{% endfor %}</select></div>
-<div class="form-row"><label for="replacement">Indikator pengganti (jika relevan)</label><select name="replacement" id="replacement"><option value="">Tidak ada</option>{% for c in candidates %}<option value="{{ c.pk }}">{{ c.code }} — {{ c.indicator|truncatechars:100 }}</option>{% endfor %}</select></div>
+
+<div class="form-row">
+<fieldset style="padding:12px;border:1px solid var(--hairline-color)">
+<legend>Indikator Pengganti</legend>
+
+<p>Pilih satu atau beberapa indikator pengganti yang relevan.</p>
+
+{% if replacement_min %}
+<p><strong>Persetujuan memerlukan minimal {{ replacement_min }} pengganti.</strong></p>
+{% endif %}
+
+<div style="max-height:360px;overflow:auto">
+{% for c in candidates %}
+<div style="padding:9px;border-bottom:1px solid var(--hairline-color)">
+<label>
+<input type="checkbox" name="replacement" value="{{ c.pk }}">
+<strong>{{ c.code }}</strong> — {{ c.indicator }}
+</label>
+<p>Baris sumber: {{ c.source_notes.source_row|default:"—" }}</p>
+</div>
+{% empty %}
+<p>Tidak ada kandidat pengganti.</p>
+{% endfor %}
+</div>
+
+<p>Nomor baris sumber bukan otomatis nomor referensi pembahasan BPO.</p>
+</fieldset>
+</div>
 <div class="form-row"><label for="reason">Catatan dan alasan keputusan</label><textarea name="reason" id="reason" rows="4" maxlength="1500" required style="width:70%"></textarea></div></fieldset>
 <p>Keputusan akhir tidak dapat dibalik pada versi ini. Pastikan referensi dan alasan benar. Pengesahan ini bukan BA atau aktivasi EWS.</p><input type="submit" value="Simpan keputusan / klarifikasi"></form>{% else %}<p>Tidak ada aksi untuk peran atau status ini.</p>{% endif %}
-<h2>Riwayat keputusan</h2><table style="width:100%"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Pengganti</th><th>Catatan</th></tr></thead><tbody>{% for e in events %}<tr><td>{{ e.created_at|date:"d/m/Y H:i" }}</td><td>{{ e.actor_name }}</td><td>{{ e.action }}</td><td>{{ e.snapshot.replacement.code|default:"—" }}</td><td>{{ e.reason|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="5">Belum ada keputusan.</td></tr>{% endfor %}</tbody></table>
+<h2>Riwayat keputusan</h2><table style="width:100%"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Pengganti</th><th>Catatan</th></tr></thead><tbody>{% for e in events %}<tr><td>{{ e.created_at|date:"d/m/Y H:i" }}</td><td>{{ e.actor_name }}</td><td>{{ e.action }}</td><td>
+{% if e.snapshot.replacements %}
+{% for r in e.snapshot.replacements %}
+<p>{{ r.code }} — {{ r.indicator }}</p>
+{% endfor %}
+{% else %}
+{{ e.snapshot.replacement.code|default:"—" }}
+{% endif %}
+</td><td>{{ e.reason|linebreaksbr }}</td></tr>{% empty %}<tr><td colspan="5">Belum ada keputusan.</td></tr>{% endfor %}</tbody></table>
 {% endblock %}

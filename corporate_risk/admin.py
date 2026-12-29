@@ -3650,6 +3650,7 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
         from . import kri_ews_views as kew
         from . import kri_assistant_views as assistant
         from . import kri_takeout_views as takeout
+        from . import kri_weight_scenarios as weight_scenarios
         from . import kri_progress_views as progress
         from . import kri_batch_review as batch_review
         from . import kri_batch_apply as batch_apply
@@ -3660,6 +3661,7 @@ class CorporateKRIDraftAdmin(admin.ModelAdmin):
             path("batch-review/apply/", protect(lambda request: batch_apply.apply(self, request)), name="corporate_risk_corporatekridraft_batch_apply"),
             path("batch-review/", protect(lambda request: batch_review.dashboard(self, request)), name="corporate_risk_corporatekridraft_batch_review"),
             path("progress/", protect(lambda request: progress.dashboard(self, request)), name="corporate_risk_corporatekridraft_progress"),
+            path("weight-scenarios/", protect(lambda request: weight_scenarios.dashboard(self, request)), name="corporate_risk_corporatekridraft_weight_scenarios"),
             path("takeout/", protect(lambda request: takeout.queue(self, request)), name="corporate_risk_corporatekridraft_takeout"),
             path("takeout/<int:pk>/", protect(lambda request, pk: takeout.detail(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_detail"),
             path("takeout/<int:pk>/weights/", protect(lambda request, pk: takeout.weights(self, request, pk)), name="corporate_risk_corporatekridraft_takeout_weights"),

@@ -27,7 +27,7 @@ def detail(admin,request,pk):
     if not st.proposed(r):raise PermissionDenied
     if request.method=="POST" and request.POST.get("action")!="ai_review":
         try:
-            svc.decide(request.user,pk,request.POST.get("action"),request.POST.get("reason"),request.POST.get("replacement"),request.POST.get("token"))
+            svc.decide(request.user,pk,request.POST.get("action"),request.POST.get("reason"),request.POST.getlist("replacement"),request.POST.get("token"))
         except ValidationError as e:messages.error(request,"; ".join(e.messages))
         except DatabaseError:messages.error(request,"Database sibuk; keputusan tidak disimpan.")
         else:messages.success(request,"Keputusan take out tercatat.")
@@ -64,7 +64,7 @@ def detail(admin,request,pk):
         candidates=candidates,actions=svc.actions(request.user,r),local_advice=local,
         ai_allowed=can_ai,ai_token=consent_token,ai_payload=json.dumps(payload,ensure_ascii=False,indent=2),
         ai_result=result,ai_error=error,
-        token=token,events=r.takeout_events.select_related("actor","replacement"),weight_url=kqr.route(admin,"takeout_weights",pk)))
+        token=token,replacement_min=svc.minimum_replacements(r,latest),events=r.takeout_events.select_related("actor","replacement"),weight_url=kqr.route(admin,"takeout_weights",pk)))
 
 def weights(admin,request,pk):
     if request.method not in ("GET","POST"):return HttpResponseNotAllowed(["GET","POST"])
