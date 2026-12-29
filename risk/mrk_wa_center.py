@@ -62,21 +62,46 @@ def build_messages(sections):
         with transaction.atomic():
             for s in sections:
                 year=2026 if s=='mc' else 2027
-                p=v2.find_profile(year,PROFILE_IDS[year])
+                if s in ('profile', 'kri'):
+                    profiles=list(
+                        v2.model('risk','ProfilRisikoKorporatSummary')
+                        .objects.filter(
+                            tahun=2027,
+                            judul='Profil Risiko Korporat 2027 - Draft R7'
+                        )[:2]
+                    )
+                    if len(profiles)!=1:
+                        raise CommandError('Profil Risiko 2027 Draft R7 tidak unik atau tidak tersedia.')
+                    p=profiles[0]
+                else:
+                    p=v2.find_profile(year,PROFILE_IDS[year])
                 rows=v2.profile_items(p)
                 if not rows: raise CommandError('Profil tidak berisi risiko.')
                 rels=v2.relations(p); leaders=v2.leaders_map(rels)
+                snapshot={}
+                history_key=''
                 if s=='mc': text=v2.mc_report(p,rows,leaders,today)
-                elif s=='profile': text=v2.rp_report(p,rows,rels,leaders)
-                else: text=v2.kri_report(p,rows,leaders,rels)
+                elif s=='profile': text=v2.rp_report(p,rows,rels,leaders,progress_out=snapshot)
+                else: text=v2.kri_report(p,rows,leaders,rels,progress_out=snapshot)
+                if snapshot:
+                    from .mrk_wa_history import (
+                        target_key,previous_snapshot,compare
+                    )
+                    history_key=target_key(default_target())
+                    previous=previous_snapshot(s,p.pk,history_key)
+                    text += '\n\n*Perkembangan Terakhir*\n'+compare(previous,snapshot)
                 text += f'\n\nAkses PRISMA: {v2.message_link(s,p.pk)}\nBidang MRK | PT PLN Batam'
-                messages.append({'section':s,'profile':p.pk,'body':text,'length':len(text)})
+                messages.append({'section':s,'profile':p.pk,'body':text,'length':len(text),'snapshot':snapshot,'target_hash':history_key})
     finally:
         with connection.cursor() as c: c.execute('PRAGMA query_only='+('ON' if previous else 'OFF'))
     return messages
 
 def fingerprint(messages):
-    return digest('\n'.join(f"{m['section']}:{m['profile']}:{digest(m['body'])}" for m in messages))
+    import json
+    return digest(json.dumps(
+        messages,sort_keys=True,ensure_ascii=False,separators=(',',':')
+    ))
+
 
 def due(schedule, now):
     if not schedule.enabled or now.weekday() not in schedule.weekdays: return False
@@ -96,6 +121,11 @@ def send_messages(messages, recipient, mode, actor=None):
         raise CommandError('Pesan melebihi 3500 karakter; tidak ada pengiriman.')
     from risk.models import WhatsAppMonitoringDelivery
     from risk.services.whatsapp import send_fonnte_message
+    from .mrk_wa_history import target_key
+    if mode in ('official','scheduled'):
+        key=target_key(recipient)
+        if any(m.get('snapshot') and m.get('target_hash')!=key for m in messages):
+            raise CommandError('Target laporan berubah; buat preview baru.')
     results=[]
     today=now_wib().date()
     for m in messages:
@@ -107,7 +137,12 @@ def send_messages(messages, recipient, mode, actor=None):
             audit.status='ACCEPTED' if status.startswith('ACCEPTED:') else 'SKIPPED'
         except Exception:
             audit.status='UNCONFIRMED'
-        audit.save(update_fields=['status','updated_at'])
+        fields=['status','updated_at']
+        if audit.status=='ACCEPTED' and mode in ('official','scheduled') and m.get('snapshot'):
+            audit.progress_snapshot=m['snapshot']
+            audit.progress_target_hash=m['target_hash']
+            fields += ['progress_snapshot','progress_target_hash']
+        audit.save(update_fields=fields)
         results.append((m['section'],audit.status))
         # Do not continue a batch after an uncertain result.
         if audit.status=='UNCONFIRMED': break

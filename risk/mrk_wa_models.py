@@ -13,6 +13,8 @@ class MRKWhatsAppSchedule(models.Model):
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
 
 class MRKWhatsAppAudit(models.Model):
+    progress_snapshot = models.JSONField(default=dict, blank=True)
+    progress_target_hash = models.CharField(max_length=64, blank=True, default='', db_index=True)
     section = models.CharField(max_length=10, choices=SECTIONS)
     mode = models.CharField(max_length=12)
     status = models.CharField(max_length=20)

@@ -118,9 +118,14 @@ def mc_report(profile, rows, leaders, as_of, detail=False):
             'Catatan: tidak ada hasil bulanan bukan otomatis terlambat; jadwal dan kewajiban simulasi perlu konfirmasi. Data histori periode berjalan merupakan indikasi, bukan uji kelayakan model.']
     return '\n'.join(out)
 
-def rp_report(profile, rows, rels, leaders, detail=False):
+def rp_report(profile, rows, rels, leaders, detail=False, progress_out=None):
     from risk_quality.corporate_profile import assess_item
     issues=Counter(); review=Counter(); findings=[]
+    blocked_risks=0
+    review_risks=0
+    component_blocked=Counter()
+    component_review=Counter()
+    progress_records={}
     for r in rows:
         measurement=model('risk','RisikoInherenKuantitatif').objects.filter(risiko_korporat=r).first()
         f=assess_item(r,
@@ -133,6 +138,14 @@ def rp_report(profile, rows, rels, leaders, detail=False):
         m=Counter(x['field'] for x in f if x['kind']=='missing')
         v=Counter(x['field'] for x in f if x['kind']=='review')
         issues.update(m);review.update(v)
+        blocked_risks += bool(m)
+        review_risks += bool(v)
+        component_blocked.update(m.keys())
+        component_review.update(v.keys())
+        progress_records[str(r.pk)]={
+            'missing':sorted(m.keys()),
+            'review':sorted(v.keys()),
+        }
         if f:
             leader=", ".join(sorted(leaders.get(r.pk,[]))) or "Leader belum tercatat"
             if detail:
@@ -140,24 +153,71 @@ def rp_report(profile, rows, rels, leaders, detail=False):
             else:
                 top=', '.join(k for k,_ in sorted(m.items(),key=lambda x:(-x[1],x[0]))[:2])
                 findings.append(f'• {risk_label(r)} | {leader} | Wajib {sum(m.values())}, review {sum(v.values())}'+(f'; prioritas: {top}' if top else ''))
+    if progress_out is not None:
+        progress_out.update(
+            version=1,kind='profile',records=progress_records
+        )
+    from risk.mrk_wa_progress import pct
+
+    progress = [
+        '*Ringkasan Kelengkapan Profil*',
+        f'Risiko bebas kekurangan wajib: {len(rows)-blocked_risks}/{len(rows)} ({pct(len(rows)-blocked_risks,len(rows))})',
+        f'Risiko tanpa temuan aturan: {len(rows)-len(findings)}/{len(rows)} ({pct(len(rows)-len(findings),len(rows))})',
+        f'Risiko dengan temuan wajib: {blocked_risks}',
+        f'Risiko dengan temuan review: {review_risks}',
+        f'Risk Leader tercatat: {sum(bool(leaders.get(r.pk)) for r in rows)}/{len(rows)} ({pct(sum(bool(leaders.get(r.pk)) for r in rows),len(rows))})',
+        '',
+        '*Prioritas Perbaikan*',
+    ]
+
+    advice = {
+        'Kategori risiko': 'Lengkapi kategori risiko.',
+        'Penyebab risiko': 'Lengkapi penyebab dan pemilik risiko.',
+        'Sasaran KBUMN': 'Hubungkan sasaran KBUMN.',
+        'Taksonomi T2/T3': 'Lengkapi pemetaan taksonomi.',
+        'Inheren': 'Lengkapi penilaian inheren.',
+        'Residual': 'Lengkapi penilaian residual.',
+        'Sasaran korporat': 'Hubungkan sasaran korporat.',
+    }
+
+    for name, count in sorted(
+        component_blocked.items(),
+        key=lambda x: (-x[1],x[0])
+    ):
+        progress.append(
+            f'• {name}: {count}/{len(rows)} risiko '
+            f'({pct(count,len(rows))}) perlu dilengkapi. '
+            + advice.get(name,'Lengkapi dan review MRK.')
+        )
+
+    if not component_blocked:
+        progress.append('Tidak ada kekurangan wajib.')
+
+    progress.append('')
+
     return '\n'.join([f'*PRISMA | Progress Profil Risiko 2027*',f'{profile.judul} | Status: {profile.status}',
+        *progress,
         f'Risiko: {len(rows)}; dengan temuan: {len(findings)}; tanpa temuan aturan: {len(rows)-len(findings)}.',
         f'Kekurangan wajib ({sum(issues.values())} temuan): {counts_label(issues)}',
         f'Perlu review ({sum(review.values())} temuan): {counts_label(review)}',
         *findings,'Catatan: satu risiko dapat memiliki beberapa temuan. Tanpa temuan tidak berarti disahkan; pemeriksaan menggunakan RPQR yang tersedia.'])
 
-def kri_report(profile, rows, leaders, rels, detail=False):
+def kri_report(profile, rows, leaders, rels, detail=False, progress_out=None):
     from corporate_risk.kri_quality import severity_checks
     from corporate_risk.kri_readiness_data import summary,group_report
     from corporate_risk.kri_readiness_views import workflow_map
     draft=list(model('corporate_risk','CorporateKRIDraft').objects.filter(risk__summary=profile)
         .select_related('risk').prefetch_related('agreement_items').order_by('proposer','risk_id','code'))
     if len(draft)>2000: raise CommandError('Jumlah KRI melampaui batas dashboard 2000.')
-    report=summary([dict(row=r,quality=severity_checks(r,draft)) for r in draft])
+    quality_rows=[dict(row=r,quality=severity_checks(r,draft)) for r in draft]
+    report=summary(quality_rows)
     groups=group_report([dict(row=r) for r in draft])
     available,states=workflow_map(draft)
     from corporate_risk.kri_takeout_state import excluded
     active=[r for r in draft if not excluded(r)]
+    if progress_out is not None:
+        from risk.mrk_wa_history import kri_snapshot
+        progress_out.update(kri_snapshot(quality_rows,active))
     pairs={(r.risk_id,normalize(r.proposer)) for r in active}
     existing={normalize(r.proposer) for r in active}
     gaps=[]; no_draft_units=set(); unknown=[]
@@ -193,6 +253,25 @@ def kri_report(profile, rows, leaders, rels, detail=False):
          '*Unit terkait lainnya tanpa draft KRI (konfirmasi cakupan)*',', '.join(other) or 'Tidak terdeteksi.',
          'Risiko belum dapat dinilai cakupan KRI per Risk Leader: '+(', '.join(unknown) or 'Tidak ada.'),
          'Pencocokan nama BPO menggunakan nama persis (kapital/spasi diabaikan). Alias, tanggung jawab supporting, dan pengecualian perlu konfirmasi MRK. Status siap review bukan persetujuan BA atau aktivasi EWS.']
+    from risk.mrk_wa_progress import kri_progress_lines
+    if detail:
+        out[2:2] = kri_progress_lines(quality_rows,active)
+    else:
+        from risk.mrk_wa_progress import pct
+        out = [
+            '*PRISMA | Progress KRI 2027*',
+            profile.judul,
+            *kri_progress_lines(quality_rows,active),
+            '',
+            '*Cakupan dan Tata Kelola*',
+            f'Total draft: {len(draft)}',
+            f'Risiko tercakup KRI: {len(covered)}/{len(rows)} ({pct(len(covered),len(rows))})',
+            f'Usul Take Out: {report["takeout"]}',
+            f'Kelompok bobot perlu review: {sum(bool(g["review"]) for g in groups)}',
+            f'Risiko tanpa Risk Leader: {len(unknown)}',
+            'Workflow/BA: '+counts_label(Counter(states.values())),
+            'Rincian indikator dan gap Risk Leader: lihat dashboard PRISMA.',
+        ]
     return '\n'.join(out)
 
 
