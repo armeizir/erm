@@ -12,6 +12,10 @@ SOURCES = {
     'priority': ('Matriks level inheren tercatat', ('2.3.1',)),
     'residual': ('Penilaian risiko residual', ('2.4.2',)),
     'kri_summary': ('Jumlah draft KRI per risiko', ('2.4.4',)),
+    'inherent_justification': (
+        'Penilaian inheren dan justifikasi',
+        ('2.2.2',),
+    ),
     **VISUAL_SOURCES,
 }
 
@@ -37,7 +41,10 @@ def build_rows(profile, key):
         raise ValueError('Profil yang dipilih belum memiliki data risiko.')
     if key in VISUAL_SOURCES:
         return build_visual_rows(profile,key,risks)
-    if key=='register':
+    if key=='inherent_justification':
+        from .inherent_assessment import build_justification_rows
+        rows=build_justification_rows(risks)
+    elif key=='register':
         rows=[['No.','Peristiwa Risiko','Kategori Risiko','Taksonomi T3','Status sumber']]
         rows.extend(label(r)+[val(r.kategori_risiko),val(r.taksonomi_t3),val(r.status)] for r in risks)
     elif key in ('inherent','priority'):
@@ -56,7 +63,20 @@ def build_rows(profile, key):
         raise ValueError('Data melebihi batas blok. Perlu pembagian tabel; isi tidak dipotong.')
     return rows
 
-def fingerprint(profile,key,rows):
-    raw=json.dumps({'profile_id':profile.pk,'profile_title':profile.judul,'year':profile.tahun,'key':key,'rows':rows},
-                   ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
+def fingerprint(profile,key,rows,style=None):
+    data={
+        'profile_id':profile.pk,
+        'profile_title':profile.judul,
+        'year':profile.tahun,
+        'key':key,
+        'rows':rows,
+    }
+    if style is not None:
+        data['style']=style
+    raw=json.dumps(
+        data,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(',',':'),
+    ).encode()
     return sha256(raw).hexdigest()

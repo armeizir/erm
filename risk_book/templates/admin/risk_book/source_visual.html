@@ -1,4 +1,25 @@
-{% if source_key == 'inherent_map' or source_key == 'residual_map' %}
+{% load risk_book_inherent_style %}
+{% if source_key == 'inherent_justification' %}
+<div style="overflow:auto">
+<table style="width:100%;table-layout:fixed;min-width:760px;border-collapse:collapse">
+<colgroup>
+<col style="width:30%"><col style="width:14%">
+<col style="width:25%"><col style="width:31%">
+</colgroup>
+{% for row in source_rows|inherent_cells:source_meta %}
+<tr>
+{% for cell in row %}
+{% if forloop.parentloop.first %}
+<th style="background:#AE0000;color:white;padding:10px;text-align:center;white-space:normal">{{ cell.value }}</th>
+{% else %}
+<td style="padding:9px;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere;{% if cell.background %}background:{{ cell.background }};color:{{ cell.foreground }};font-weight:bold;{% endif %}">{{ cell.value }}</td>
+{% endif %}
+{% endfor %}
+</tr>
+{% endfor %}
+</table>
+</div>
+{% elif source_key == 'inherent_map' or source_key == 'residual_map' %}
 <div style="overflow:auto"><table style="width:100%;table-layout:fixed;min-width:600px">
 {% for row in source_rows %}
 <tr>{% for cell in row %}

@@ -8,18 +8,37 @@ from django.urls import path
 from django.utils import timezone
 from .models import BookBlock, BookSection
 from .profile_blocks import SOURCES,build_rows,fingerprint
-from .profile_visuals import definition
+from .profile_visuals import definition as visual_definition
+from .inherent_assessment import SOURCE_KEY, DEFINITION, snapshot_details
+from .inherent_admin import justification_editor
+
+def definition(key):
+    return DEFINITION if key == SOURCE_KEY else visual_definition(key)
 
 class ProfileDataMixin:
     def get_urls(self):
-        return [path('<int:pk>/section/<int:sid>/source/<str:key>/',
+        return [
+            path('<int:pk>/section/<int:sid>/inherent-justification/',
+                self.admin_site.admin_view(
+                    lambda request, pk, sid:
+                        justification_editor(self, request, pk, sid)
+                ),
+                name='risk_book_block_justification'),
+            path('<int:pk>/section/<int:sid>/source/<str:key>/',
                      self.admin_site.admin_view(self.profile_insert),
                      name='risk_book_block_source')] + super().get_urls()
 
     def source_context(self,book,section):
-        return {'profile_options':[
+        options=[
             {'label':label,'url':self.block_url('source',book.pk,section.pk,key)}
-            for key,(label,sections) in SOURCES.items() if section.code in sections]}
+            for key,(label,sections) in SOURCES.items() if section.code in sections
+        ]
+        if section.code == '2.2.2':
+            options.insert(0, {
+                'label':'Lengkapi Justifikasi Risiko Inheren',
+                'url':self.block_url('justification',book.pk,section.pk),
+            })
+        return {'profile_options':options}
 
     def profile_insert(self,request,pk,sid,key):
         if request.method not in ('GET','POST'):
@@ -32,13 +51,26 @@ class ProfileDataMixin:
             error=''
             digest=''
             rows=[]
-            existing=any(
-                (meta or {}).get('key')==key
-                for meta in section.blocks.filter(is_active=True).values_list('source_meta',flat=True)
-            )
+            existing_meta=[
+                meta for meta in section.blocks.filter(
+                    is_active=True
+                ).values_list('source_meta',flat=True)
+                if isinstance(meta,dict) and meta.get('key')==key
+            ]
+            existing=bool(existing_meta)
+            style_data=None
+            stale=False
             try:
                 rows=build_rows(book.profile,key)
-                digest=fingerprint(book.profile,key,rows)
+                if key==SOURCE_KEY:
+                    style_data=snapshot_details(book.profile,rows)
+                    digest=fingerprint(book.profile,key,rows,style_data)
+                    stale=any(
+                        meta.get('sha256')!=digest
+                        for meta in existing_meta
+                    )
+                else:
+                    digest=fingerprint(book.profile,key,rows)
             except ValueError as e:
                 error=str(e)
             if request.method=='POST':
@@ -58,6 +90,7 @@ class ProfileDataMixin:
                             'profile_title':book.profile.judul,'year':book.profile.tahun,
                             'sha256':digest,'captured_at':stamp.isoformat(),'row_count':len(rows)-1,
                             'definition':definition(key),
+                            **(style_data or {}),
                         }
                     )
                     BookSection.objects.filter(pk=section.pk).update(
@@ -67,6 +100,7 @@ class ProfileDataMixin:
         ctx=dict(self.admin_site.each_context(request),title='Preview data PRISMA',book=book,section=section,
                  table_title=title,rows=rows,digest=digest,error=error,existing=existing,
                  note=definition(key),source_key=key,
+                 source_meta=style_data or {},stale=stale,
                  back_url=self.builder_url(pk,sid))
         response=TemplateResponse(request,'admin/risk_book/profile_preview.html',ctx,status=409 if request.method=='POST' and error else 200)
         response['Cache-Control']='private, no-store'

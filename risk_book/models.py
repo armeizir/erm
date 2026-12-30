@@ -74,3 +74,6 @@ from .block_models import BookBlock
 
 from .approval_models import BookApprovalRound, BookApprovalEvent
 from .approval_mail_models import BookApprovalMail
+
+
+from .inherent_models import InherentRiskJustification

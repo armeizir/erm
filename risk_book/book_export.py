@@ -5,6 +5,7 @@ from io import BytesIO
 from itertools import zip_longest
 from pathlib import Path
 import re
+from .inherent_style import KEY, COLUMN_RATIOS, palette
 
 class ExportError(ValueError):
     pass
@@ -170,11 +171,27 @@ def pdf_export(book,data):
             a=list(r)+['']*(width-len(r));rr=[]
             for j,v in enumerate(a):
                 occupied=item['source_key'] in ('inherent_map','residual_map') and 1<=i<=5 and 1<=j<=5 and str(v) not in ('','—')
-                if occupied:style.append(('BACKGROUND',(j,i),(j,i),teal))
-                elif i and i%2==0:style.append(('BACKGROUND',(j,i),(j,i),colors.HexColor('#f2f6f7')))
-                rr.append(p(v,hdr if i==0 else white if occupied else cell))
+                painted=palette(
+                    item['source_key'],item['block'].source_meta,i,j
+                )
+                if painted:
+                    style.append(('BACKGROUND',(j,i),(j,i),colors.HexColor(painted[0])))
+                    ps=ParagraphStyle(
+                        'riskcell',parent=cell,fontName='RB-B',
+                        textColor=colors.HexColor(painted[1])
+                    )
+                    rr.append(p(v,ps))
+                else:
+                    if occupied:style.append(('BACKGROUND',(j,i),(j,i),teal))
+                    elif i and i%2==0:style.append(('BACKGROUND',(j,i),(j,i),colors.HexColor('#f2f6f7')))
+                    rr.append(p(v,hdr if i==0 else white if occupied else cell))
             matrix.append(rr)
-        return [LongTable(matrix,colWidths=[W/width]*width,repeatRows=1,splitByRow=1,splitInRow=1,style=TableStyle(style),hAlign='LEFT')]
+        widths=(
+            [W*r for r in COLUMN_RATIOS]
+            if item['source_key']==KEY and width==4
+            else [W/width]*width
+        )
+        return [LongTable(matrix,colWidths=widths,repeatRows=1,splitByRow=1,splitInRow=1,style=TableStyle(style),hAlign='LEFT')]
     def content(e):
         result=narr(e)
         for item in e['blocks']:
@@ -326,20 +343,36 @@ def docx_export(book,data):
             return
         width=max(len(r) for r in rows)
         t=doc.add_table(rows=0,cols=width);t.style='Table Grid'
+        custom=item['source_key']==KEY and width==4
+        if custom:
+            t.autofit=False
+            for col,ratio in zip(t.columns,COLUMN_RATIOS):
+                col.width=Mm(174*ratio)
         for i,row in enumerate(rows):
             rr=t.add_row()
             if i==0:
                 node=OxmlElement('w:tblHeader');rr._tr.get_or_add_trPr().append(node)
             for j,v in enumerate(row):
                 c=rr.cells[j];c.text=str(v)
+                if custom:
+                    c.width=Mm(174*COLUMN_RATIOS[j])
+                painted=palette(
+                    item['source_key'],item['block'].source_meta,i,j
+                )
                 occupied=item['source_key'] in ('inherent_map','residual_map') and 1<=i<=5 and 1<=j<=5 and str(v) not in ('','—')
-                if i==0 or occupied:shade(c,'155F73')
+                if painted:shade(c,painted[0].lstrip('#'))
+                elif i==0 or occupied:shade(c,'155F73')
                 elif i%2==0:shade(c,'F2F6F7')
                 for p in c.paragraphs:
                     p.paragraph_format.space_after=Pt(2)
                     for r in p.runs:
                         r.font.size=Pt(9)
-                        if i==0 or occupied:r.font.color.rgb=RGBColor.from_string('FFFFFF');r.bold=True
+                        if painted:
+                            r.font.color.rgb=RGBColor.from_string(painted[1].lstrip('#'))
+                            r.bold=True
+                        elif i==0 or occupied:
+                            r.font.color.rgb=RGBColor.from_string('FFFFFF')
+                            r.bold=True
     def content(e):
         narr(e)
         for item in e['blocks']:

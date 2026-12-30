@@ -4,7 +4,7 @@
 <p class="caption">{{ item.label }} {{ item.number }} — {{ item.block.caption }}</p>
 {% if item.block.kind == 'image' %}<img src="{{ item.image_url }}" alt="{{ item.block.caption }}">
 {% else %}
-<div{% if item.wide %} class="wide-screen"{% endif %}>{% include 'admin/risk_book/source_visual.html' with source_key=item.source_key source_rows=item.block.rows %}</div>
+<div{% if item.wide %} class="wide-screen"{% endif %}>{% include 'admin/risk_book/source_visual.html' with source_key=item.source_key source_rows=item.block.rows source_meta=item.block.source_meta %}</div>
 {% if item.wide %}
 <div class="wide-print">
 {% for record in item.print_records %}<dl class="wide-record">{% for label,val in record %}<dt>{{ label }}</dt><dd>{{ val }}</dd>{% endfor %}</dl>{% endfor %}

@@ -6,6 +6,12 @@
 <p>{{ note }}</p>
 {% if error %}<p class="errornote">{{ error }}</p>{% endif %}
 {% if existing %}<p class="errornote">Snapshot aktif sudah tersedia. Arsipkan blok tersebut melalui pembuat buku sebelum menyisipkan snapshot baru.</p>{% endif %}
+{% if stale %}
+<p class="errornote">
+Data PRISMA telah berubah sejak snapshot terakhir.
+Arsipkan snapshot lama dan generate kembali jika diperlukan.
+</p>
+{% endif %}
 {% if rows %}{% include 'admin/risk_book/source_visual.html' with source_rows=rows %}{% endif %}
 {% if rows and not existing %}<form method="post">{% csrf_token %}
 <input type="hidden" name="fingerprint" value="{{ digest }}">

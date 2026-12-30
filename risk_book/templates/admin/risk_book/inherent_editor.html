@@ -1,0 +1,50 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<style>
+.inherent-entry {
+    padding: 18px;
+    margin-bottom: 18px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+.inherent-entry textarea {
+    display: block;
+    width: 95%;
+    max-width: 1000px;
+}
+.inherent-entry input[type=text] {
+    width: 90%;
+    max-width: 800px;
+}
+</style>
+
+<p><a href="{{ back_url }}">Kembali ke Book Builder</a></p>
+
+<h2>{{ book.profile.judul }}</h2>
+
+<p>Justifikasi disimpan pada risiko sumber.
+Skor dan level mengikuti penilaian yang sudah tercatat di PRISMA.</p>
+
+{% for entry in entries %}
+<section class="inherent-entry">
+    <h2>Risk #{{ entry.risk.no_risiko }} —
+        {{ entry.risk.peristiwa_risiko }}</h2>
+
+    <p><strong>Level Risiko:</strong> {{ entry.level }}</p>
+
+    {% if entry.stale %}
+        <p class="errornote">
+            Penilaian berubah. Justifikasi wajib ditinjau ulang.
+        </p>
+    {% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        {{ entry.form.as_p }}
+        <input type="submit" value="Simpan Justifikasi">
+    </form>
+</section>
+{% empty %}
+<p>Belum ada risiko pada profil ini.</p>
+{% endfor %}
+{% endblock %}
