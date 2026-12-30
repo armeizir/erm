@@ -39,9 +39,8 @@ def recommendations(row, form, meta):
         if p:
             add("yellow", row.yellow, p["yellow"])
 
-    candidates = metadata_proposal(
-        row.indicator, row.green, row.yellow, row.red
-    )
+    from .kri_metadata_proposals import propose_for_row
+    candidates = propose_for_row(row)
 
     for field_name, source_key in meta.items():
         key = (

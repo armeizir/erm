@@ -137,9 +137,7 @@ def dashboard(admin, request):
             row, form, kqr.META
         )
 
-        meta = metadata.propose(
-            row.indicator, row.green, row.yellow, row.red
-        )
+        meta = metadata.propose_for_row(row)
 
         for suggestion in suggestions:
             name = suggestion["field"]

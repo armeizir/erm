@@ -78,3 +78,8 @@ def propose(indicator, green, yellow, red):
         }
 
     return result
+
+
+def propose_for_row(row):
+    from .kri_catalog_v27 import enrich
+    return enrich(row, propose(row.indicator, row.green, row.yellow, row.red))
