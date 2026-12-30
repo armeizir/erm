@@ -6,7 +6,8 @@
 <col style="width:30%"><col style="width:14%">
 <col style="width:25%"><col style="width:31%">
 </colgroup>
-{% for row in source_rows|inherent_cells:source_meta %}
+{% with render_meta=source_meta|default:"" %}
+{% for row in source_rows|inherent_cells:render_meta %}
 <tr>
 {% for cell in row %}
 {% if forloop.parentloop.first %}
@@ -17,6 +18,7 @@
 {% endfor %}
 </tr>
 {% endfor %}
+{% endwith %}
 </table>
 </div>
 {% elif source_key == 'inherent_map' or source_key == 'residual_map' %}

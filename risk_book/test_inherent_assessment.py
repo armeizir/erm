@@ -182,6 +182,17 @@ class InherentSnapshotTests(TestCase):
 
         block = self.section.blocks.get()
 
+        # Regression: builder must render the inserted snapshot.
+        builder=self.client.get(
+            f"/admin/risk_book/riskprofilebook/{self.book.pk}/builder/",
+            {"section":self.section.pk},
+        )
+
+        self.assertEqual(builder.status_code,200)
+        self.assertContains(builder,"#FF0000")
+        self.assertContains(builder,"High (25)")
+
+
         self.assertEqual(
             block.source_meta["row_colors"],
             ["#FF0000"]
@@ -215,3 +226,22 @@ class InherentSnapshotTests(TestCase):
 
         self.assertIn(b'FF0000',xml)
         self.assertIn(b'AE0000',xml)
+
+
+class InherentTemplateFallbackTests(SimpleTestCase):
+
+    def test_missing_source_meta(self):
+        from django.template.loader import render_to_string
+
+        html=render_to_string(
+            "admin/risk_book/source_visual.html",
+            {
+                "source_key":"inherent_justification",
+                "source_rows":[
+                    ["Risiko","Level","Kemungkinan","Dampak"],
+                    ["Risk #1","High (25)","Uji","Uji"],
+                ],
+            },
+        )
+
+        self.assertIn("High (25)",html)

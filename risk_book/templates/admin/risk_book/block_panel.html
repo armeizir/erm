@@ -12,7 +12,7 @@
   <div style="padding:12px 0;border-bottom:1px solid var(--hairline-color,#ddd)">
     <h3>{{ entry.block.caption }}</h3>
     {% if entry.block.kind == "table" %}
-      {% include 'admin/risk_book/source_visual.html' with source_key=entry.block.source_meta.key source_rows=entry.block.rows %}
+      {% include 'admin/risk_book/source_visual.html' with source_key=entry.block.source_meta.key source_rows=entry.block.rows source_meta=entry.block.source_meta %}
     {% else %}<img src="{{ entry.image_url }}" alt="{{ entry.block.caption }}" style="max-width:100%;height:auto">{% endif %}
     {% if entry.block.source_note %}<p class="rb-meta">Sumber: {{ entry.block.source_note }}</p>{% endif %}
     {% if entry.block.source_meta %}
