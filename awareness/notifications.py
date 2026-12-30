@@ -37,16 +37,24 @@ def active_awareness_campaigns(at=None):
     ).order_by("-start_date", "title")
 
 
-def pending_awareness_users(campaign):
-    attempted_ids = AwarenessAttempt.objects.filter(campaign=campaign).values_list("user_id", flat=True)
+def eligible_awareness_users():
     return (
-        get_user_model()
-        .objects
+        get_user_model().objects
         .filter(is_active=True, email__isnull=False)
         .exclude(email="")
-        .exclude(id__in=attempted_ids)
         .order_by("username")
     )
+
+
+def pending_awareness_users(campaign):
+    attempted_ids = AwarenessAttempt.objects.filter(
+        campaign=campaign
+    ).values_list("user_id", flat=True)
+
+    return eligible_awareness_users().exclude(
+        id__in=attempted_ids
+    )
+
 
 
 def awareness_base_url(request=None, base_url=None):

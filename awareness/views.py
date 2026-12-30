@@ -88,6 +88,14 @@ def campaign_list(request):
 @login_required
 def campaign_participants(request, campaign_id):
     campaign = get_object_or_404(AwarenessCampaign, pk=campaign_id)
+    from .participant_monitoring import can_monitor, monitor
+
+    if can_monitor(request.user):
+        return monitor(
+            request,campaign,
+            _user_display_name,_user_group_label
+        )
+
     attempts = (
         campaign.attempts
         .filter(status__in=[

@@ -1,0 +1,162 @@
+{% extends "awareness/base_awareness.html" %}
+{% block title %}Progres Awareness{% endblock %}
+{% block content %}
+
+<style>
+.aw-grid {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+ gap:12px;margin:18px 0;
+}
+.aw-stat {
+ border:1px solid #dce3e8;
+ border-radius:8px;padding:16px;background:#f8fafc;
+}
+.aw-stat strong{
+ display:block;font-size:28px;margin-top:6px;
+}
+.aw-green {color:#15803d;}
+.aw-red {color:#b91c1c;}
+.aw-orange {color:#b45309;}
+.aw-actions {
+ display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;
+}
+.aw-actions a,.aw-actions button {
+ padding:9px 12px;background:#24586a;color:white;
+ border:0;border-radius:5px;text-decoration:none;
+ cursor:pointer;
+}
+.aw-actions input,.aw-actions select {
+ padding:8px;border:1px solid #cbd5e1;
+ border-radius:5px;
+}
+.aw-table {overflow-x:auto;}
+</style>
+
+<div class="card">
+<h2 style="margin-top:0;">{{ campaign.title }}</h2>
+
+<div class="aw-grid">
+ <div class="aw-stat">
+  Target akun aktif<strong>{{ total }}</strong>
+ </div>
+ <div class="aw-stat">
+  Sudah mengisi
+  <strong class="aw-green">{{ counts.done }}</strong>
+ </div>
+ <div class="aw-stat">
+  Belum selesai
+  <strong class="aw-red">{{ pending }}</strong>
+ </div>
+ <div class="aw-stat">
+  Penyelesaian
+  <strong class="aw-green">
+   {% if total %}{{ percentage|floatformat:2 }}%
+   {% else %}—{% endif %}
+  </strong>
+ </div>
+</div>
+
+<p>
+ Belum memulai:
+ <strong class="aw-red">{{ counts.not_started }}</strong>
+ &nbsp;|&nbsp;
+ Belum menyelesaikan:
+ <strong class="aw-orange">{{ counts.unfinished }}</strong>
+</p>
+
+<p style="color:#64748b;font-size:13px;">
+ Cakupan: akun aktif dengan email sesuai
+ kriteria reminder Awareness.
+</p>
+
+<div class="aw-actions">
+ <a href="?status=all">Semua peserta</a>
+ <a href="?status=done">Sudah mengisi</a>
+ <a href="?status=pending">Belum selesai</a>
+ <a href="?status=not_started">Belum mengisi</a>
+ <a href="?status=unfinished">Sudah memulai</a>
+</div>
+
+<details>
+ <summary style="cursor:pointer;font-weight:bold;">
+  Rekap penyelesaian per group
+ </summary>
+ <div class="aw-table">
+ <table>
+  <thead>
+   <tr>
+    <th>GROUP</th><th>TARGET</th>
+    <th>SUDAH</th><th>BELUM</th><th>PROGRES</th>
+   </tr>
+  </thead>
+  <tbody>
+   {% for g in group_rows %}
+   <tr>
+    <td>{{ g.group }}</td>
+    <td>{{ g.total }}</td>
+    <td class="aw-green">{{ g.done }}</td>
+    <td class="aw-red">{{ g.pending }}</td>
+    <td>{{ g.percentage|floatformat:2 }}%</td>
+   </tr>
+   {% endfor %}
+  </tbody>
+ </table>
+ </div>
+</details>
+
+<form method="get" class="aw-actions">
+ <input type="hidden" name="status" value="{{ selected }}">
+ <input name="q" type="search" value="{{ query }}"
+        placeholder="Cari nama pegawai">
+
+ <select name="group">
+  <option value="">Semua group</option>
+  {% for g in group_rows %}
+  <option value="{{ g.group }}"
+    {% if g.group == selected_group %}selected{% endif %}>
+   {{ g.group }}
+  </option>
+  {% endfor %}
+ </select>
+
+ <button type="submit">Cari / Filter</button>
+</form>
+
+<p>{{ rows|length }} peserta ditampilkan.</p>
+
+<div class="aw-table">
+<table>
+ <thead>
+  <tr>
+   <th>NO</th>
+   <th>AWARENESS / NAMA PEGAWAI</th>
+   <th>GROUP</th>
+   <th>STATUS</th>
+  </tr>
+ </thead>
+ <tbody>
+  {% for row in rows %}
+  <tr>
+   <td>{{ forloop.counter }}</td>
+   <td>{{ row.name }}</td>
+   <td>{{ row.group }}</td>
+   <td class="{% if row.status == 'done' %}aw-green{% elif row.status == 'not_started' %}aw-red{% else %}aw-orange{% endif %}">
+    <strong>{{ row.label }}</strong>
+    {% if not row.in_target %}
+    <div style="font-size:12px;color:#64748b;">
+      Riwayat di luar target akun aktif
+    </div>
+    {% endif %}
+   </td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="4">Tidak ada peserta.</td></tr>
+  {% endfor %}
+ </tbody>
+</table>
+</div>
+
+</div>
+
+{% endblock %}
