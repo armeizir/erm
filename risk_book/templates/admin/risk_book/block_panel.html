@@ -1,0 +1,29 @@
+<section style="border-top:1px solid var(--hairline-color,#ddd);margin-top:20px;padding-top:16px">
+<h2>Tabel dan Gambar</h2>
+{% if profile_options %}
+<div style="padding:10px;border:1px solid var(--hairline-color,#ddd);margin-bottom:10px">
+<strong>Insert Data PRISMA</strong>
+{% for item in profile_options %}<p><a class="button" href="{{ item.url }}">{{ item.label }}</a></p>{% endfor %}
+<p class="rb-meta">Preview dahulu. Snapshot tidak mengikuti perubahan sumber secara otomatis.</p>
+</div>
+{% endif %}
+<p><a class="button" href="{{ add_table_url }}">+ Tambah tabel</a> <a class="button" href="{{ add_image_url }}">+ Tambah gambar</a></p>
+{% for entry in book_blocks %}
+  <div style="padding:12px 0;border-bottom:1px solid var(--hairline-color,#ddd)">
+    <h3>{{ entry.block.caption }}</h3>
+    {% if entry.block.kind == "table" %}
+      {% include 'admin/risk_book/source_visual.html' with source_key=entry.block.source_meta.key source_rows=entry.block.rows %}
+    {% else %}<img src="{{ entry.image_url }}" alt="{{ entry.block.caption }}" style="max-width:100%;height:auto">{% endif %}
+    {% if entry.block.source_note %}<p class="rb-meta">Sumber: {{ entry.block.source_note }}</p>{% endif %}
+    {% if entry.block.source_meta %}
+    <p class="rb-meta">Snapshot PRISMA · {{ entry.block.source_meta.captured_at }} · Hash {{ entry.block.source_meta.sha256|truncatechars:16 }}</p>
+    <p class="rb-meta">{{ entry.block.source_meta.definition }}</p>
+    {% else %}<a href="{{ entry.edit_url }}">Edit blok</a>{% endif %}
+    <form method="post" action="{{ entry.remove_url }}" style="display:inline;margin-left:12px">{% csrf_token %}
+      <input type="hidden" name="expected_version" value="{{ entry.block.version }}">
+      <label style="display:inline"><input type="checkbox" name="confirm" value="yes" required> Konfirmasi arsip</label>
+      <button type="submit">Arsipkan</button>
+    </form>
+  </div>
+{% empty %}<p>Belum ada tabel atau gambar pada bagian ini.</p>{% endfor %}
+</section>

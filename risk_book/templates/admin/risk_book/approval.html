@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h2>{{ book.title }} — {{ book.edition }}</h2>
+<p><a href="{{ inbox_url }}">Daftar persetujuan</a> {% if editor_url %} · <a href="{{ editor_url }}">Editor buku</a>{% endif %} {% if may_preview %} · <a href="{{ preview_url }}">Preview buku</a>{% endif %}</p>
+<h3>Status: {% if round %}{{ round.get_state_display }}{% else %}Draft{% endif %}</h3>
+<p>Persetujuan menggunakan akun PRISMA dan riwayat tindakan internal; bukan tanda tangan elektronik tersertifikasi.</p>
+{% if round %}<p>Putaran: {{ round.uid }} | Hash konten: <code>{{ round.content_hash }}</code></p>
+<table><thead><tr><th>Peran</th><th>Aktor</th><th>Konfirmasi</th></tr></thead><tbody>
+{% for item in roster %}<tr><td>{{ item.role }}</td><td>{{ item.name }}</td><td>{% if item.done %}Tercatat{% else %}Menunggu{% endif %}</td></tr>{% endfor %}</tbody></table>
+<h3>Riwayat putaran</h3><table><thead><tr><th>Waktu</th><th>Aktor</th><th>Peran</th><th>Tindakan</th><th>Catatan</th></tr></thead><tbody>
+{% for ev in round.events.all %}<tr><td>{{ ev.created_at }}</td><td>{{ ev.actor_name }}</td><td>{{ ev.role }}</td><td>{{ ev.action }}</td><td>{{ ev.note }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if round %}<h3>Email workflow</h3>
+<p>Antrean terpisah dari proses persetujuan. Status accepted berarti backend SMTP menerima, bukan bukti dibaca.</p>
+<table><thead><tr><th>Tahap</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>
+{% for item in mail_summary %}<tr><td>{{ item.stage }}</td><td>{{ item.state }}</td><td>{{ item.total }}</td></tr>
+{% empty %}<tr><td colspan="3">Belum ada antrean pada putaran ini.</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+{% if missing %}<p class="errornote">Lengkapi dan tinjau narasi wajib: {{ missing|join:", " }}</p>{% endif %}
+{% if can_start %}<h3>Penetapan tim dan mulai putaran</h3>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="start"><input type="hidden" name="hash" value="{{ digest }}">
+{{ form.as_p }}
+<p>Tim tidak boleh merangkap peran. Semua anggota per tahap harus menyetujui; buku dikunci selama putaran.</p>
+<div class="submit-row"><input type="submit" value="Mulai persetujuan" class="default"></div></form>{% endif %}
+{% if can_act %}<h3>Tindakan Anda</h3>
+<form method="post">{% csrf_token %}<input type="hidden" name="uid" value="{{ round.uid }}"><input type="hidden" name="hash" value="{{ round.content_hash }}">
+<p><label>Catatan (wajib jika dikembalikan):<br><textarea name="note" maxlength="1000" rows="3" cols="60"></textarea></label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Saya telah meninjau versi ini dan mengonfirmasi tindakan saya.</label></p>
+<div class="submit-row"><button name="action" value="approve" type="submit">Setujui tahap saya</button> <button name="action" value="return" type="submit">Kembalikan untuk revisi</button></div></form>{% endif %}
+{% if can_cancel %}<details><summary>Batalkan putaran (administrator)</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel"><input type="hidden" name="uid" value="{{ round.uid }}">
+<p><textarea name="note" rows="3" maxlength="1000" required placeholder="Alasan pembatalan"></textarea></p><label><input type="checkbox" name="confirm" value="yes" required> Konfirmasi pembatalan; persetujuan lama tetap tercatat.</label><button type="submit">Batalkan putaran</button></form></details>{% endif %}
+{% if final_url %}<p><a class="button" href="{{ final_url }}">Unduh PDF disahkan</a> · <a href="{{ verify_url }}">Verifikasi integritas PDF</a></p>{% endif %}
+{% if history %}<h3>Putaran sebelumnya (audit)</h3>{% for old in history %}<details><summary>{{ old.uid }} · {{ old.get_state_display }} · {{ old.created_at }}</summary><p>Hash: {{ old.content_hash }}</p><ul>{% for ev in old.events.all %}<li>{{ ev.created_at }} — {{ ev.actor_name }} — {{ ev.role }} — {{ ev.action }} — {{ ev.note }}</li>{% endfor %}</ul></details>{% endfor %}{% endif %}
+{% endblock %}

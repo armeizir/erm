@@ -1,0 +1,15 @@
+{% if entry.narrative %}<div class="narrative">{{ entry.narrative }}</div>{% elif entry.section.required %}<p class="missing">Narasi belum dilengkapi.</p>{% endif %}
+{% if entry.section.source_note %}<p class="note">Referensi: {{ entry.section.source_note }}</p>{% endif %}
+{% for item in entry.blocks %}<div id="{{ item.anchor }}" class="block">
+<p class="caption">{{ item.label }} {{ item.number }} — {{ item.block.caption }}</p>
+{% if item.block.kind == 'image' %}<img src="{{ item.image_url }}" alt="{{ item.block.caption }}">
+{% else %}
+<div{% if item.wide %} class="wide-screen"{% endif %}>{% include 'admin/risk_book/source_visual.html' with source_key=item.source_key source_rows=item.block.rows %}</div>
+{% if item.wide %}
+<div class="wide-print">
+{% for record in item.print_records %}<dl class="wide-record">{% for label,val in record %}<dt>{{ label }}</dt><dd>{{ val }}</dd>{% endfor %}</dl>{% endfor %}
+</div>{% endif %}
+{% endif %}
+{% if item.block.source_note %}<p class="note">Sumber: {{ item.block.source_note }}</p>{% endif %}
+{% if item.block.source_meta.definition %}<p class="note">{{ item.block.source_meta.definition }}</p>{% endif %}
+</div>{% endfor %}

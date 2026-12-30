@@ -337,6 +337,8 @@ class RiskAdminSite(AdminSite):
                         "title": "Profil Risiko Korporat",
                         "items": [
                             item("Profil Risiko Korporat", "/admin/risk/profilrisikokorporatsummary/"),
+                            item("Buku Profil Risiko Korporat", "/admin/risk_book/riskprofilebook/"),
+                            item("Persetujuan Buku Profil Risiko", "/admin/risk_book/riskprofilebook/approval-inbox/"),
                             item("Item Risiko Korporat", "/admin/risk/profilrisikokorporatitem/"),
                             item("Sumber Risiko Korporat", "/admin/risk/profilrisikokorporatsumber/"),
                         ],
@@ -666,6 +668,8 @@ class RiskAdminSite(AdminSite):
                 "count": stats["corporate"],
                 "items": [
                     {"label": "Profil Risiko Korporat", "url": "/admin/risk/profilrisikokorporatsummary/"},
+                    {"label": "Buku Profil Risiko Korporat", "url": "/admin/risk_book/riskprofilebook/"},
+                    {"label": "Persetujuan Buku Profil Risiko", "url": "/admin/risk_book/riskprofilebook/approval-inbox/"},
                     {"label": "Item Risiko Korporat", "url": "/admin/risk/profilrisikokorporatitem/"},
                     {"label": "Sumber Risiko Korporat", "url": "/admin/risk/profilrisikokorporatsumber/"},
                 ],

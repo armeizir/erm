@@ -194,3 +194,6 @@ LOGGING = {
     "filters": {"safe_csrf": {"()": "riskproject.csrf.SafeCSRFLogFilter"}},
     "loggers": {"django.security.csrf": {"filters": ["safe_csrf"]}},
 }
+
+# PRISMA Risk Profile Book
+INSTALLED_APPS = list(INSTALLED_APPS) + ["risk_book.apps.RiskBookConfig"]

@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{{ back_url }}">Kembali ke pembuat buku</a> › Preview</div>{% endblock %}
+{% block content %}
+<h2>{{ table_title }}</h2>
+<p>Profil sumber: {{ book.profile }} · Bagian {{ section.code }} {{ section.title }}</p>
+<p>{{ note }}</p>
+{% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+{% if existing %}<p class="errornote">Snapshot aktif sudah tersedia. Arsipkan blok tersebut melalui pembuat buku sebelum menyisipkan snapshot baru.</p>{% endif %}
+{% if rows %}{% include 'admin/risk_book/source_visual.html' with source_rows=rows %}{% endif %}
+{% if rows and not existing %}<form method="post">{% csrf_token %}
+<input type="hidden" name="fingerprint" value="{{ digest }}">
+<label><input type="checkbox" name="confirm" value="yes" required> Saya telah memeriksa tabel ini dan setuju memasukkannya sebagai snapshot draft, bukan pengesahan.</label>
+<div class="submit-row"><input type="submit" value="Sisipkan snapshot tabel" class="default"><a href="{{ back_url }}">Batal</a></div>
+</form>{% endif %}
+{% endblock %}

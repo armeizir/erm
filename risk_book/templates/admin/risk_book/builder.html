@@ -1,0 +1,43 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{{ register_url }}">Register Buku Profil Risiko</a> › {{ book.title }}</div>{% endblock %}
+{% block extrahead %}{{ block.super }}
+{{ form.media }}
+<style>
+.rb-grid{display:grid;grid-template-columns:minmax(250px,34%) minmax(0,1fr);gap:18px}
+.rb-panel{border:1px solid var(--hairline-color,#ddd);border-radius:8px;padding:16px;background:var(--body-bg,#fff)}
+.rb-nav{max-height:75vh;overflow:auto}.rb-nav a,.rb-heading{display:block;padding:7px 5px;line-height:1.4}
+.rb-nav .selected{background:var(--darkened-bg,#e5eef1);font-weight:bold;border-left:3px solid #38768b}
+.rb-heading{font-weight:bold;margin-top:8px}.rb-leaf{padding-left:14px!important}
+.rb-progress{height:9px;background:#ccd9dd;overflow:hidden;border-radius:4px}.rb-progress span{display:block;height:100%;background:#318259}
+.rb-panel label{display:block;font-weight:600;margin-top:12px}.rb-panel textarea,.rb-panel input[type=text]{max-width:100%;box-sizing:border-box}
+.rb-meta{font-size:13px;color:var(--body-quiet-color,#666)}
+@media(max-width:850px){.rb-grid{grid-template-columns:1fr}.rb-nav{max-height:250px}}
+</style>
+{% endblock %}
+{% block content %}
+<h2>{{ book.title }} — {{ book.edition }}</h2>
+<p><a href="{{ preview_url }}" class="button">Preview Buku Utuh</a> <a href="{{ approval_url }}" class="button">Workflow Pengesahan</a></p>
+{% if book_locked %}<p class="errornote">Buku terkunci selama persetujuan atau setelah pengesahan. Perubahan ditolak oleh server.</p>{% endif %}
+<p><strong>{{ approval_state }}</strong> · {{ book.profile }} · {{ done }}/{{ total }} subbab narasi selesai ({{ percent }}%)</p>
+<div class="rb-progress" role="progressbar" aria-valuenow="{{ percent|stringformat:'f' }}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{ percent|stringformat:'f' }}%"></span></div>
+<p class="rb-meta">Progres dihitung dari narasi wajib yang terisi dan ditandai selesai oleh penyusun; belum merupakan pengesahan buku.</p>
+<div class="rb-grid">
+  <nav class="rb-panel rb-nav" aria-label="Struktur buku">
+    {% for n in nav %}
+      {% if n.row.kind == 'heading' %}<div class="rb-heading">{{ n.row.code }} {{ n.row.title }}</div>
+      {% else %}<a href="{{ n.url }}" class="rb-leaf{% if n.row.pk == section.pk %} selected{% endif %}">{% if n.row.required %}{% if n.complete %}✓{% else %}○{% endif %} {{ n.row.code }} {% endif %}{{ n.row.title }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <main class="rb-panel">
+    <h2>{% if section.required %}{{ section.code }} {% endif %}{{ section.title }}</h2>
+    <p class="rb-meta">Rencana sumber: {{ section.source_hint }}.</p>
+    {% if book_locked %}<p>Untuk meninjau versi lengkap gunakan Preview Buku Utuh.</p>{% else %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="section" value="{{ section.pk }}">
+      {{ form.as_p }}
+      <div class="submit-row"><input type="submit" value="Simpan draft" class="default"></div>
+    </form>
+    {% include "admin/risk_book/block_panel.html" %}{% endif %}
+  </main>
+</div>
+{% endblock %}

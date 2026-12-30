@@ -1,0 +1,6 @@
+{% extends "admin/base_site.html" %}
+{% block content %}<h2>Verifikasi Buku Profil Risiko</h2><p><strong>Integritas PDF tersimpan: valid</strong></p>
+<p>{{ book.title }} — {{ book.edition }}</p><p>Putaran: {{ round.uid }}</p><p>Disahkan: {{ round.finalized_at }}</p>
+<p>SHA-256 konten: <code>{{ round.content_hash }}</code></p><p>SHA-256 PDF: <code>{{ round.pdf_hash }}</code></p>
+<p>Verifikasi ini memeriksa artefak resmi yang disimpan di PRISMA, bukan membandingkan file eksternal yang belum diunggah. Persetujuan berbasis akun internal, bukan TTE tersertifikasi.</p>
+<p><a class="button" href="{{ final_url }}">Unduh PDF disahkan</a></p>{% endblock %}

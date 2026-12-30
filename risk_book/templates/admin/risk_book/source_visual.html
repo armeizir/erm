@@ -1,0 +1,25 @@
+{% if source_key == 'inherent_map' or source_key == 'residual_map' %}
+<div style="overflow:auto"><table style="width:100%;table-layout:fixed;min-width:600px">
+{% for row in source_rows %}
+<tr>{% for cell in row %}
+{% if forloop.parentloop.first or forloop.first %}<th style="padding:10px">{{ cell }}</th>
+{% elif forloop.parentloop.counter <= 6 %}
+<td style="height:58px;text-align:center;white-space:normal;overflow-wrap:anywhere;{% if cell != '—' %}background:#176b79;color:#fff;font-weight:bold;{% endif %}">{{ cell }}</td>
+{% else %}<td style="white-space:normal;overflow-wrap:anywhere">{{ cell }}</td>{% endif %}
+{% endfor %}</tr>{% endfor %}
+</table></div>
+<p>Sel berwarna menunjukkan lokasi risiko; bukan tingkat risiko resmi.</p>
+{% elif source_key == 'distribution' %}
+<div style="overflow:auto"><table style="width:100%;min-width:460px">
+<thead><tr><th>Level tercatat</th><th>Inheren</th><th>Residual</th></tr></thead><tbody>
+{% for row in source_rows %}{% if not forloop.first %}
+<tr><th>{{ row.0 }}</th><td><div style="width:100%;background:var(--darkened-bg,#eee);height:14px"><div style="height:14px;background:#286e83;width:{% widthratio row.1 row.3 100 %}%"></div></div>{{ row.1 }}</td>
+<td><div style="width:100%;background:var(--darkened-bg,#eee);height:14px"><div style="height:14px;background:#40866b;width:{% widthratio row.2 row.3 100 %}%"></div></div>{{ row.2 }}</td></tr>
+{% endif %}{% endfor %}</tbody></table></div>
+{% else %}
+<div style="overflow:auto"><table style="width:100%">
+{% for row in source_rows %}<tr>{% for cell in row %}
+{% if forloop.parentloop.first %}<th>{{ cell }}</th>{% else %}<td style="white-space:pre-wrap;min-width:85px">{{ cell }}</td>{% endif %}
+{% endfor %}</tr>{% endfor %}
+</table></div>
+{% endif %}
