@@ -1,0 +1,280 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+.ta-wrap {max-width:1600px}
+.ta-card {border:1px solid #cbd5e1;padding:16px;margin:14px 0;border-radius:8px}
+.ta-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.ta-grid input:not([type=checkbox]), .ta-grid select, .ta-grid textarea {
+box-sizing:border-box;width:100%;margin:5px 0
+}
+.ta-old {color:var(--body-quiet-color)}
+.ta-error {color:var(--error-fg,#a00)}
+.ta-actions {display:flex;gap:12px;align-items:center;padding:14px 0}
+.ta-preview {overflow-x:auto}
+.ta-preview table {width:100%}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ta-wrap">
+
+<p><a href="{{ back_url }}">Kembali ke Batch Threshold Review</a></p>
+
+<h2>{{ profile.judul }}</h2>
+
+<p>
+Tetapkan ambang berdasarkan kesepakatan BPO dan MRK.
+Domain dibuktikan menggunakan Simulator Threshold.
+Tidak ada penyimpanan sebelum konfirmasi akhir.
+</p>
+
+{% if error %}
+<p class="errornote">{{ error }}</p>
+{% endif %}
+
+<form method="get" action="{{ path }}">
+<input type="hidden" name="profile" value="{{ profile.pk }}">
+<input type="hidden" name="threshold_batch" value="1">
+<input type="hidden" name="threshold_apply" value="1">
+
+<label>Risiko</label>
+<select name="risk">
+<option value="">Semua risiko</option>
+{% for key,label in risks %}
+<option value="{{ key }}" {% if risk == key %}selected{% endif %}>
+Risk #{{ label }}
+</option>
+{% endfor %}
+</select>
+
+<label>BPO</label>
+<select name="proposer">
+<option value="">Semua BPO</option>
+{% for p in proposers %}
+<option value="{{ p }}" {% if proposer == p %}selected{% endif %}>
+{{ p }}
+</option>
+{% endfor %}
+</select>
+
+<button type="submit" class="button">Tampilkan</button>
+
+</form>
+
+{% if plans %}
+<div class="ta-card ta-preview">
+<h2>Hasil Preview Threshold</h2>
+
+<table>
+<thead>
+<tr>
+<th>KRI</th>
+<th>Ambang asli</th>
+<th>Ambang usulan</th>
+<th>Domain</th>
+<th>Kualitas</th>
+<th>Referensi</th>
+</tr>
+</thead>
+<tbody>
+
+{% for p in plans %}
+<tr>
+<td>{{ p.row.code }}</td>
+<td>{{ p.row.green }} / {{ p.row.yellow }} / {{ p.row.red }}</td>
+<td>{{ p.item.green }} / {{ p.item.yellow }} / {{ p.item.red }}</td>
+<td>
+{{ p.config.low }} – {{ p.config.high }} {{ p.config.unit }}
+<p>{{ p.config.mode }} / {{ p.config.direction }}</p>
+</td>
+<td>
+{{ p.before_state }} → {{ p.after_state }}
+<p>Domain simulator: valid</p>
+<p>Target: {{ p.target_state }}</p>
+</td>
+<td>{{ p.item.reference }}</td>
+</tr>
+{% endfor %}
+
+</tbody>
+</table>
+
+{% if approval_token %}
+
+<form method="post" action="{{ url }}">
+{% csrf_token %}
+
+<input type="hidden" name="action" value="approve">
+<input type="hidden" name="approval_token" value="{{ approval_token }}">
+
+<p><label>Alasan persetujuan MRK</label></p>
+
+<textarea name="reason" required maxlength="1000"
+rows="3" style="width:95%"></textarea>
+
+<p>
+<label>
+<input type="checkbox" name="confirm" value="yes" required>
+Saya menyetujui nilai ambang, domain, arah indikator dan referensi.
+</label>
+</p>
+
+<button type="submit" class="button">
+Simpan Threshold Terpilih
+</button>
+</form>
+
+{% endif %}
+</div>
+{% endif %}
+
+<p>
+Halaman {{ page.number }} dari {{ page.paginator.num_pages }};
+{{ page.paginator.count }} KRI dalam cakupan.
+Threshold blocker diprioritaskan.
+</p>
+
+<div class="ta-actions">
+{% if paging.previous %}
+<a href="{{ paging.previous }}">Sebelumnya</a>
+{% endif %}
+{% if paging.next %}
+<a href="{{ paging.next }}">Berikutnya</a>
+{% endif %}
+</div>
+
+<form method="post" action="{{ url }}">
+
+{% csrf_token %}
+<input type="hidden" name="action" value="simulate">
+
+<p>Pilih maksimal 20 KRI pada halaman ini.</p>
+
+<button type="submit" class="button">
+Preview Threshold Terpilih
+</button>
+
+{% for e in entries %}
+
+<div class="ta-card">
+
+<h3>
+{% if not e.locked %}
+<input type="checkbox" name="selected" value="{{ e.row.pk }}">
+{% endif %}
+{{ e.row.code }} — Risk #{{ e.row.risk.no_risiko }}
+</h3>
+
+<p>{{ e.row.indicator }}</p>
+
+<p>
+BPO: {{ e.row.proposer }} |
+Satuan: {{ e.unit|default:"Belum tercatat" }} |
+Target: {{ e.target|default:"Belum diisi" }} |
+Status: {{ e.state }}
+</p>
+
+{% if e.locked %}
+
+<p class="ta-error">{{ e.locked }}</p>
+
+{% else %}
+
+<div class="ta-grid">
+
+<div>
+<label>Hijau — Aman</label>
+<textarea name="green_{{ e.row.pk }}" maxlength="500"
+rows="2">{{ e.values.green }}</textarea>
+<small class="ta-old">Asli: {{ e.row.green }}</small>
+</div>
+
+<div>
+<label>Kuning — Hati-hati</label>
+<textarea name="yellow_{{ e.row.pk }}" maxlength="500"
+rows="2">{{ e.values.yellow }}</textarea>
+<small class="ta-old">Asli: {{ e.row.yellow }}</small>
+</div>
+
+<div>
+<label>Merah — Bahaya</label>
+<textarea name="red_{{ e.row.pk }}" maxlength="500"
+rows="2">{{ e.values.red }}</textarea>
+<small class="ta-old">Asli: {{ e.row.red }}</small>
+</div>
+
+<div>
+<label>Domain minimum</label>
+<input name="low_{{ e.row.pk }}" maxlength="32"
+value="{{ e.values.low }}">
+</div>
+
+<div>
+<label>Domain maksimum</label>
+<input name="high_{{ e.row.pk }}" maxlength="32"
+value="{{ e.values.high }}">
+</div>
+
+<div>
+<label>Tipe domain</label>
+<select name="mode_{{ e.row.pk }}">
+<option value="continuous"
+{% if e.values.mode == "continuous" %}selected{% endif %}>
+Kontinu
+</option>
+<option value="integer"
+{% if e.values.mode == "integer" %}selected{% endif %}>
+Bilangan bulat
+</option>
+</select>
+</div>
+
+<div>
+<label>Arah indikator</label>
+<select name="direction_{{ e.row.pk }}">
+<option value="">Konfirmasi arah</option>
+<option value="higher"
+{% if e.values.direction == "higher" %}selected{% endif %}>
+Higher is better
+</option>
+<option value="lower"
+{% if e.values.direction == "lower" %}selected{% endif %}>
+Lower is better
+</option>
+</select>
+</div>
+
+<div>
+<label>Referensi threshold</label>
+<textarea name="reference_{{ e.row.pk }}"
+maxlength="300" rows="2">{{ e.values.reference }}</textarea>
+</div>
+
+</div>
+
+{% endif %}
+</div>
+
+{% empty %}
+<p>Tidak ada KRI dalam cakupan.</p>
+{% endfor %}
+
+<button type="submit" class="button">
+Preview Threshold Terpilih
+</button>
+
+</form>
+
+<div class="ta-actions">
+{% if paging.previous %}
+<a href="{{ paging.previous }}">Sebelumnya</a>
+{% endif %}
+{% if paging.next %}
+<a href="{{ paging.next }}">Berikutnya</a>
+{% endif %}
+</div>
+
+</div>
+{% endblock %}

@@ -38,7 +38,18 @@ def dashboard(admin,request):
     from . import kri_profile_scope as ps
     allowed_rows=ps.filter_request(role_scope(request.user),request)
     target_mode = request.GET.get("target_batch") == "1"
-    methods = ["GET", "POST"] if target_mode else ["GET"]
+
+    threshold_apply_mode = (
+        not target_mode
+        and request.GET.get("threshold_batch") == "1"
+        and request.GET.get("threshold_apply") == "1"
+    )
+
+    methods = (
+        ["GET", "POST"]
+        if target_mode or threshold_apply_mode
+        else ["GET"]
+    )
     if request.method not in methods:
         return HttpResponseNotAllowed(methods)
     request.current_app=admin.admin_site.name
@@ -48,6 +59,10 @@ def dashboard(admin,request):
     if target_mode:
         from .kri_target_batch import dashboard as target_dashboard
         return target_dashboard(admin, request, rows)
+    if threshold_apply_mode:
+        from .kri_threshold_apply import dashboard as apply_dashboard
+        return apply_dashboard(admin, request)
+
     if request.GET.get("threshold_batch") == "1":
         from .kri_threshold_batch import dashboard as threshold_dashboard
         return threshold_dashboard(admin,request,rows)

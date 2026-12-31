@@ -433,7 +433,20 @@ def dashboard(admin, request, rows):
         "sort": sort_mode,
     }
 
+    from . import kri_threshold_apply as apply_service
+
+    threshold_apply_url = (
+        path + "?" + urlencode({
+            "profile": profile.pk,
+            "threshold_batch": "1",
+            "threshold_apply": "1",
+        })
+        if apply_service.permitted(admin, request)
+        else ""
+    )
+
     context = {
+        "threshold_apply_url": threshold_apply_url,
         **kqr.ctx(
             admin,
             request,

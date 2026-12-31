@@ -181,6 +181,17 @@ def prepare(rows, items):
 
         candidate.source_notes = notes
 
+        from .kri_threshold_apply import (
+            DOMAIN_KEY,
+            validate_target_domain,
+        )
+
+        if DOMAIN_KEY in notes:
+
+            validate_target_domain(
+                candidate, notes[DOMAIN_KEY]
+            )
+
         changes = []
 
         for field in ("target", "target_reference"):
