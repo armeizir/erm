@@ -148,6 +148,10 @@ def governance_report(group, retained, pending, user):
 
 
 def dashboard(admin, request):
+    if request.GET.get("batch") == "1":
+        from .kri_weight_batch import dashboard as batch_dashboard
+        return batch_dashboard(admin, request)
+
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
 
@@ -263,6 +267,8 @@ def dashboard(admin, request):
         "selected": selected,
         "selected_report": selected_report,
         "clear_url": link(),
+        "batch_url": link(batch="1") if workflow_service.mrk(request.user) else "",
+
         "group_count": len(reports),
         "approved_groups": sum(
             r["governance"]["status"] == "approved"

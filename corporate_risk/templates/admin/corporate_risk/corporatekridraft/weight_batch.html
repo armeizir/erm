@@ -1,0 +1,208 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+.wb-cards{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
+.wb-card{border:1px solid #c9d5d9;border-radius:7px;padding:13px;min-width:125px}
+.wb-card strong{display:block;font-size:26px}
+.wb-table{overflow:auto;max-height:70vh;margin:15px 0}
+.wb-table table{width:100%;min-width:900px}
+.wb-table th{background:#245665;color:white;position:sticky;top:0}
+.wb-table th,.wb-table td{padding:10px;vertical-align:top}
+.wb-good{color:#247541;font-weight:bold}
+.wb-warn{color:#996600;font-weight:bold}
+.wb-bad{color:#a32d2d;font-weight:bold}
+.wb-preview{border:1px solid #9bb6bc;padding:15px;margin:18px 0}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<p><a href="{{ back_url }}">Kembali ke Review Pembobotan</a></p>
+
+<h2>{{ profile_label }}</h2>
+
+<p>Persetujuan kelompok menggunakan governance dan riwayat
+existing PRISMA. Simulasikan dahulu sebelum menyetujui.
+Kelompok terkunci, sudah disetujui secara valid, atau
+masih memiliki usulan take out tidak dapat dipilih.</p>
+
+<div class="wb-cards">
+<div class="wb-card">Total KRI<strong>{{ total_kri }}</strong></div>
+<div class="wb-card">Kelompok<strong>{{ total_groups }}</strong></div>
+<div class="wb-card">Disetujui<strong class="wb-good">{{ approved }}</strong></div>
+<div class="wb-card">Menunggu Take Out<strong class="wb-warn">{{ pending }}</strong></div>
+<div class="wb-card">Dapat direview<strong>{{ eligible }}</strong></div>
+<div class="wb-card">KRI blocker bobot<strong class="wb-bad">{{ blockers }}</strong></div>
+</div>
+
+{% if error %}
+<p class="errornote">{{ error }}</p>
+{% endif %}
+
+{% if plans %}
+<section class="wb-preview">
+
+<h2>Hasil Simulasi Bobot Kelompok</h2>
+
+<p>{{ plans|length }} kelompok terpilih.
+Periksa setiap bobot sebelum menyetujui.</p>
+
+{% for p in plans %}
+
+<details open>
+<summary><strong>{{ p.label }}</strong> · {{ p.method }} · 100%</summary>
+
+<table>
+<thead>
+<tr>
+<th>Kode / Indikator</th>
+<th>Bobot sumber</th>
+<th>Bobot efektif</th>
+<th>Usulan (%)</th>
+</tr>
+</thead>
+<tbody>
+
+{% for d in p.details %}
+<tr>
+<td>{{ d.code }} — {{ d.indicator }}</td>
+<td>{{ d.source|default_if_none:"-" }}</td>
+<td>{{ d.effective|default_if_none:"-" }}</td>
+<td><strong>{{ d.proposed }}</strong></td>
+</tr>
+{% endfor %}
+
+</tbody>
+</table>
+
+</details>
+{% endfor %}
+
+<form method="post" action="{{ url }}">
+
+{% csrf_token %}
+
+<input type="hidden" name="action" value="approve">
+<input type="hidden" name="approval_token" value="{{ approval_token }}">
+
+<h3>Persetujuan MRK</h3>
+
+<label>Alasan persetujuan</label><p>
+<textarea name="reason" rows="3"
+maxlength="1500" required style="width:90%"></textarea>
+</p>
+
+<label>
+<input type="checkbox" name="confirm" value="yes" required>
+Saya telah memeriksa seluruh kelompok dan menyetujui bobot yang tercantum.
+</label>
+
+<p>
+Persetujuan berlaku untuk seluruh kelompok yang disimulasikan.
+Token berlaku 15 menit. Apabila satu kelompok berubah,
+seluruh batch dibatalkan.
+</p>
+
+<button type="submit" class="button">
+Setujui seluruh kelompok dalam simulasi
+</button>
+
+</form>
+
+</section>
+{% endif %}
+
+<h2>Daftar Kelompok</h2>
+
+<form method="post" action="{{ url }}">
+
+{% csrf_token %}
+<input type="hidden" name="action" value="simulate">
+
+<button type="submit" class="button">
+Simulasikan kelompok terpilih
+</button>
+
+<div class="wb-table">
+
+<table>
+<thead>
+<tr>
+<th>Pilih</th>
+<th>Risiko / BPO / Domain</th>
+<th>KRI Dipertahankan</th>
+<th>Bobot sumber</th>
+<th>Take Out Pending</th>
+<th>Blocker bobot</th>
+<th>Status</th>
+<th>Metode</th>
+</tr>
+</thead>
+
+<tbody>
+{% for r in reports %}
+<tr>
+
+<td>
+{% if r.eligible %}
+<input type="checkbox" name="selected" value="{{ r.pk }}">
+{% else %}-{% endif %}
+</td>
+
+<td>
+<a href="{{ r.detail_url }}">
+Risk #{{ r.anchor.risk.no_risiko }}
+</a>
+<p>{{ r.anchor.proposer }} · {{ r.anchor.domain }}</p>
+</td>
+
+<td>{{ r.retained }}</td>
+
+<td>{{ r.source.total }}%</td>
+
+<td>{{ r.pending }}</td>
+
+<td>{{ r.blockers }}</td>
+
+<td>
+{% if r.governance.official_valid %}
+<span class="wb-good">{{ r.governance.label }}</span>
+{% else %}
+<span class="wb-warn">{{ r.governance.label }}</span>
+{% endif %}
+
+{% if r.governance.locked_reason %}
+<p>{{ r.governance.locked_reason }}</p>
+{% endif %}
+</td>
+
+<td>
+{% if r.eligible %}
+<select name="mode_{{ r.pk }}">
+{% for key,label in modes %}
+<option value="{{ key }}">{{ label }}</option>
+{% endfor %}
+</select>
+{% else %}-{% endif %}
+</td>
+
+</tr>
+
+{% empty %}
+<tr><td colspan="8">Tidak ada kelompok.</td></tr>
+{% endfor %}
+
+</tbody>
+</table>
+
+</div>
+
+<button type="submit" class="button">
+Simulasikan kelompok terpilih
+</button>
+
+</form>
+
+{% endblock %}
