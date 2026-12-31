@@ -1,4 +1,10 @@
 {% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrahead %}
+{{ block.super }}
+<script defer src="{% static 'corporate_risk/js/kri_recommendation_sort.js' %}"></script>
+{% endblock %}
 
 {% block extrastyle %}
 {{ block.super }}
@@ -15,6 +21,32 @@
 .br-table table{width:100%;min-width:1100px;table-layout:fixed}
 .br-table th{position:sticky;top:0;background:#285b6b;color:white;z-index:2}
 .br-table td,.br-table th{padding:10px;vertical-align:top;overflow-wrap:anywhere}
+.br-sort-button{
+    border:0;
+    background:transparent;
+    color:inherit;
+    font:inherit;
+    font-weight:bold;
+    text-transform:inherit;
+    cursor:pointer;
+    width:100%;
+    text-align:left;
+    padding:0;
+}
+.br-sort-button:hover{
+    text-decoration:underline;
+}
+.br-sort-button:focus-visible{
+    outline:2px solid white;
+    outline-offset:3px;
+}
+.br-sort-button[hidden],
+.br-sort-fallback[hidden]{
+    display:none!important;
+}
+.br-sort-icon{
+    margin-left:5px;
+}
 .br-before{background:#fff0ef;color:#873737}
 .br-after{background:#e7f3ea;color:#205e36}
 .br-actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}
@@ -161,7 +193,7 @@ Tindakan ini bukan pengesahan BA atau verifikasi final KRI.</p>
 </div>
 
 <div class="br-table">
-<table>
+<table data-br-sort-table>
 <colgroup>
 <col style="width:4%"><col style="width:14%"><col style="width:24%">
 <col style="width:12%"><col style="width:13%"><col style="width:17%">
@@ -171,7 +203,19 @@ Tindakan ini bukan pengesahan BA atau verifikasi final KRI.</p>
 <tr>
 <th>Pilih</th><th>Kode / BPO</th>
 <th>Indikator</th><th>Jenis</th>
-<th>Data Asli</th><th>Rekomendasi</th><th>Dasar Rekomendasi</th>
+<th>Data Asli</th>
+<th data-br-sort-recommendation aria-sort="none">
+    <span class="br-sort-fallback">Rekomendasi</span>
+    <button type="button"
+            class="br-sort-button"
+            aria-label="Urutkan rekomendasi A–Z"
+            title="Urutkan rekomendasi A–Z"
+            hidden>
+        Rekomendasi
+        <span class="br-sort-icon" aria-hidden="true">↕</span>
+    </button>
+</th>
+<th>Dasar Rekomendasi</th>
 </tr>
 </thead>
 <tbody>
