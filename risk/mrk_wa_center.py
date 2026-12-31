@@ -97,7 +97,7 @@ def build_messages(sections):
                     text += '\n\n*Perkembangan Terakhir*\n'+compare(previous,snapshot)
                     if s=='kri' and 'bpo_readiness' in snapshot:
                         from .mrk_wa_bpo import compare_bpo
-                        text += '\\n'+compare_bpo(
+                        text += '\n'+compare_bpo(
                             (previous or {}).get("bpo_readiness"),
                             snapshot["bpo_readiness"],
                         )

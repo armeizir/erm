@@ -412,7 +412,7 @@ class WhatsAppBPOIntegrationTests(TransactionTestCase):
         self.assert_message(legacy_preview)
 
         self.assertIn(
-            "BPO Readiness: baseline progres pertama.",
+            "\nBPO Readiness: baseline progres pertama.",
             legacy_preview["body"],
         )
 
