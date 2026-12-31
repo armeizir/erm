@@ -5,6 +5,12 @@
 </style>
 {% endblock %}
 {% block content %}
+{% if target_batch_url %}
+<p><a class="button" href="{{ target_batch_url }}">
+Batch Target vs Hijau Review
+</a></p>
+{% endif %}
+
 {% if threshold_batch_url %}
 <p>
     <a class="button" href="{{ threshold_batch_url }}">

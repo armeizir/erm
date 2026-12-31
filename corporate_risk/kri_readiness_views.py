@@ -37,11 +37,17 @@ def dashboard(admin,request):
     from .kri_workflow_views import scope as role_scope
     from . import kri_profile_scope as ps
     allowed_rows=ps.filter_request(role_scope(request.user),request)
-    if request.method!="GET":return HttpResponseNotAllowed(["GET"])
+    target_mode = request.GET.get("target_batch") == "1"
+    methods = ["GET", "POST"] if target_mode else ["GET"]
+    if request.method not in methods:
+        return HttpResponseNotAllowed(methods)
     request.current_app=admin.admin_site.name
     rows=list(allowed_rows.prefetch_related("agreement_items","takeout_events").order_by("risk__no_risiko","proposer","domain","code")[:2001])
     if len(rows)>2000:return HttpResponseBadRequest("Jumlah KRI melampaui batas review 2000.")
     from . import kri_batch_review as batch
+    if target_mode:
+        from .kri_target_batch import dashboard as target_dashboard
+        return target_dashboard(admin, request, rows)
     if request.GET.get("threshold_batch") == "1":
         from .kri_threshold_batch import dashboard as threshold_dashboard
         return threshold_dashboard(admin,request,rows)
@@ -103,6 +109,8 @@ def dashboard(admin,request):
     return render(request,kqr.BASE+"quality.html",kqr.ctx(admin,request,title="KRI Quality & Readiness Dashboard — 2027",
         matrix_allowed=admin.has_view_permission(request),
         threshold_batch_url=link(threshold_batch="1",**base) if batch.authorized(request.user) else "",
+        target_batch_url=link(target_batch="1",**base) if batch.authorized(request.user) else "",
+
         takeout_url=ps.profile_url(kqr.route(admin,"takeout"),request),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
         issue_label=issue_labels.get(f["issue"],""),reset_url=link(),scope_url=link(**base),export_url=link(**f,export="xlsx"),
         workflow_available=available,workflow_url=ps.profile_url(workflow_url,request),workflow_counts=sorted(Counter(i["workflow"] for i in active_scope).items()),

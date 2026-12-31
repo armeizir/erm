@@ -1,0 +1,223 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+.tr-cards{display:flex;gap:12px;flex-wrap:wrap;margin:15px 0}
+.tr-card{border:1px solid #c3d2d9;border-radius:8px;padding:14px;min-width:130px}
+.tr-card strong{display:block;font-size:25px}
+.tr-filter{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.tr-filter label{display:block;margin-bottom:5px}
+.tr-table{overflow:auto;max-height:72vh;margin:15px 0}
+.tr-table table{width:100%;min-width:1150px}
+.tr-table th{background:#245665;color:white;position:sticky;top:0}
+.tr-table th,.tr-table td{padding:10px;vertical-align:top}
+.tr-inside{color:#247541;font-weight:bold}
+.tr-outside{color:#a32d2d;font-weight:bold}
+.tr-manual,.tr-missing{color:#976500;font-weight:bold}
+.tr-result{border:1px solid #9bb5bc;padding:15px;margin:16px 0}
+.tr-table input[type=text]{width:150px;max-width:100%}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<p><a href="{{ back_url }}">Kembali ke Quality Dashboard</a></p>
+
+<h2>{{ profile_label }}</h2>
+
+<p>Periksa keselarasan target dengan ambang hijau. Target harus berdasarkan RKAP, RAS, kontrak, atau kebijakan yang berlaku. Simulasi tidak mengubah database.</p>
+
+<form method="get" action="{{ path }}" class="tr-filter">
+
+<input type="hidden" name="profile" value="{{ base.profile }}">
+<input type="hidden" name="target_batch" value="1">
+
+<div>
+<label>Risiko</label>
+<select name="risk">
+<option value="">Semua risiko</option>
+{% for key,label in risks %}
+<option value="{{ key }}" {% if base.risk == key %}selected{% endif %}>
+Risk #{{ label }}
+</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>BPO</label>
+<select name="proposer">
+<option value="">Semua BPO</option>
+{% for p in proposers %}
+<option value="{{ p }}" {% if base.proposer == p %}selected{% endif %}>{{ p }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Domain</label>
+<select name="domain">
+<option value="">Semua domain</option>
+{% for d in domains %}
+<option value="{{ d }}" {% if base.domain == d %}selected{% endif %}>{{ d }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Status target</label>
+<select name="target_reason">
+<option value="">Semua status</option>
+{% for key,label in labels %}
+<option value="{{ key }}" {% if base.target_reason == key %}selected{% endif %}>{{ label }}</option>
+{% endfor %}
+</select>
+</div>
+
+<button type="submit" class="button">Tampilkan</button>
+
+</form>
+
+<div class="tr-cards">
+<div class="tr-card">Total KRI<strong>{{ total }}</strong></div>
+
+{% for label,count in counts %}
+<div class="tr-card">{{ label }}<strong>{{ count }}</strong></div>
+{% endfor %}
+</div>
+
+{% if error %}
+<p class="tr-outside">{{ error }}</p>
+{% endif %}
+
+{% if simulations %}
+<div class="tr-result">
+
+<h2>Hasil Simulasi Target</h2>
+
+<table>
+<thead>
+<tr>
+<th>KRI</th>
+<th>Target usulan</th>
+<th>Referensi</th>
+<th>Sebelum</th>
+<th>Sesudah</th>
+</tr>
+</thead>
+
+<tbody>
+{% for s in simulations %}
+<tr>
+<td>{{ s.code }}</td>
+<td>{{ s.target }}</td>
+<td>{{ s.reference }}</td>
+<td>{{ s.before_label }}</td>
+<td class="tr-{{ s.after.reason }}">{{ s.after_label }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+
+<p>Simulasi belum disimpan atau disetujui.
+Ambang hijau tidak diubah.</p>
+</div>
+{% endif %}
+
+<h2>Daftar Target KRI</h2>
+
+<form method="post" action="{{ current_url }}">
+{% csrf_token %}
+
+<p>Pilih KRI, isi target usulan dan referensinya,
+kemudian simulasikan. Maksimal 100 KRI per batch.</p>
+
+<button type="submit" class="button">Simulasikan target terpilih</button>
+
+<div class="tr-table">
+<table>
+
+<thead>
+<tr>
+<th>Pilih</th>
+<th>Kode / BPO</th>
+<th>Indikator</th>
+<th>Satuan / Arah</th>
+<th>Target existing</th>
+<th>Ambang hijau</th>
+<th>Status target</th>
+<th>Target usulan</th>
+<th>Referensi RKAP / RAS</th>
+</tr>
+</thead>
+
+<tbody>
+{% for i in items %}
+<tr>
+
+<td>
+{% if i.locked %}
+-
+{% else %}
+<input type="checkbox" name="selected" value="{{ i.row.pk }}"
+aria-label="Pilih {{ i.row.code }}">
+{% endif %}
+</td>
+
+<td>
+<a href="{{ i.detail_url }}">{{ i.row.code }}</a>
+<p>{{ i.row.proposer }}</p>
+</td>
+
+<td>{{ i.row.indicator }}</td>
+
+<td>{{ i.unit|default:"-" }}
+<p>{{ i.direction }}</p>
+</td>
+
+<td>
+{% if i.reason == "missing" %}
+Belum diisi
+{% else %}
+{{ i.target }}
+{% endif %}
+</td>
+
+<td>
+{{ i.row.green|default:"-" }}
+<p>Threshold: {{ i.threshold_state }}</p>
+</td>
+
+<td class="tr-{{ i.reason }}">{{ i.label }}</td>
+
+{% if i.locked %}
+<td colspan="2">KRI terkunci</td>
+{% else %}
+<td>
+<input type="text" name="target_{{ i.row.pk }}"
+maxlength="100">
+</td>
+<td>
+<input type="text" name="reference_{{ i.row.pk }}"
+maxlength="300">
+</td>
+{% endif %}
+
+</tr>
+
+{% empty %}
+<tr><td colspan="9">Tidak ada KRI sesuai filter.</td></tr>
+{% endfor %}
+</tbody>
+
+</table>
+</div>
+
+<button type="submit" class="button">
+Simulasikan target terpilih
+</button>
+
+</form>
+
+{% endblock %}

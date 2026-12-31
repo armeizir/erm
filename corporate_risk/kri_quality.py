@@ -48,6 +48,55 @@ def interval(v):
         return (a,True,b,op!="<",u or w)
     return None
 
+
+def target_check(row):
+    n = row.source_notes or {}
+    value = n.get("target")
+
+    target = interval(value)
+    green = interval(getattr(row, "green", None))
+
+    if (
+        target and green
+        and target[0] is not None
+        and target[0] == target[2]
+        and target[1] and target[3]
+        and target[4] == green[4]
+    ):
+        x = target[0]
+        lo, li, hi, ui, _ = green
+
+        inside = (
+            (lo is None or x > lo or (x == lo and li))
+            and
+            (hi is None or x < hi or (x == hi and ui))
+        )
+
+        return {
+            "state": "pass" if inside else "review",
+            "reason": "inside" if inside else "outside",
+            "hint": "Pastikan target selaras dengan batas hijau.",
+        }
+
+    if value not in (None, ""):
+        return {
+            "state": "review",
+            "reason": "manual",
+            "hint": (
+                "Target/ambang tidak dapat dibandingkan otomatis; "
+                "periksa manual."
+            ),
+        }
+
+    return {
+        "state": "review",
+        "reason": "missing",
+        "hint": (
+            "Tetapkan target atau konfirmasi target tidak relevan."
+        ),
+    }
+
+
 def severity_checks(row,peers=()):
     n=row.source_notes or {}
     checks=[]
@@ -95,16 +144,8 @@ def severity_checks(row,peers=()):
                 ". Perlu konfirmasi BPO/MRK."
             )
     add("threshold","Ambang",threshold_state,threshold_hint)
-    target=interval(n.get("target"))
-    green=interval(raw[0])
-    if target and green and target[0] is not None and target[0]==target[2] and target[1] and target[3] and target[4]==green[4]:
-        x=target[0];lo,li,hi,ui,_=green
-        inside=(lo is None or x>lo or x==lo and li) and (hi is None or x<hi or x==hi and ui)
-        add("target","Target vs hijau","pass" if inside else "review","Pastikan target selaras dengan batas hijau.")
-    elif n.get("target") not in (None,""):
-        add("target","Target vs hijau","review","Target/ambang tidak dapat dibandingkan otomatis; periksa manual.")
-    else:
-        add("target","Target vs hijau","review","Tetapkan target atau konfirmasi target tidak relevan.")
+    target_result = target_check(row)
+    add("target","Target vs hijau",target_result["state"],target_result["hint"])
     others=[p.code for p in peers if p.pk!=row.pk and not take.excluded(p) and p.risk_id==row.risk_id and norm(p.indicator)==norm(row.indicator) and norm(row.indicator)]
     add("duplicate","Duplikasi teks","review" if others else "pass","Indikator sama persis: "+", ".join(others[:8]) if others else "Tidak ada duplikasi teks identik pada risiko ini; kemiripan substansi belum dinilai.")
     if take.unresolved(row):
