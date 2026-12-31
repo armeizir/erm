@@ -215,9 +215,20 @@ def kri_report(profile, rows, leaders, rels, detail=False, progress_out=None):
     available,states=workflow_map(draft)
     from corporate_risk.kri_takeout_state import excluded
     active=[r for r in draft if not excluded(r)]
+    from risk.mrk_wa_bpo import (
+        build_readiness,
+        readiness_snapshot,
+        integrate_lines,
+    )
+    bpo_readiness = build_readiness(draft, profile.tahun)
+
     if progress_out is not None:
         from risk.mrk_wa_history import kri_snapshot
         progress_out.update(kri_snapshot(quality_rows,active))
+        progress_out["bpo_readiness"] = readiness_snapshot(
+            bpo_readiness, active
+        )
+
     pairs={(r.risk_id,normalize(r.proposer)) for r in active}
     existing={normalize(r.proposer) for r in active}
     gaps=[]; no_draft_units=set(); unknown=[]
@@ -253,15 +264,26 @@ def kri_report(profile, rows, leaders, rels, detail=False, progress_out=None):
          '*Unit terkait lainnya tanpa draft KRI (konfirmasi cakupan)*',', '.join(other) or 'Tidak terdeteksi.',
          'Risiko belum dapat dinilai cakupan KRI per Risk Leader: '+(', '.join(unknown) or 'Tidak ada.'),
          'Pencocokan nama BPO menggunakan nama persis (kapital/spasi diabaikan). Alias, tanggung jawab supporting, dan pengecualian perlu konfirmasi MRK. Status siap review bukan persetujuan BA atau aktivasi EWS.']
-    from risk.mrk_wa_progress import kri_progress_lines
+    from risk.mrk_wa_progress import (
+        kri_progress,
+        kri_progress_lines,
+    )
+    wa_progress = kri_progress(quality_rows, active)
+
+    progress_lines = integrate_lines(
+        kri_progress_lines(quality_rows, active),
+        bpo_readiness,
+        wa_progress["bpos"],
+    )
+
     if detail:
-        out[2:2] = kri_progress_lines(quality_rows,active)
+        out[2:2] = progress_lines
     else:
         from risk.mrk_wa_progress import pct
         out = [
             '*PRISMA | Progress KRI 2027*',
             profile.judul,
-            *kri_progress_lines(quality_rows,active),
+            *progress_lines,
             '',
             '*Cakupan dan Tata Kelola*',
             f'Total draft: {len(draft)}',

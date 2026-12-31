@@ -95,12 +95,23 @@ def build_messages(sections):
                     history_key=target_key(default_target())
                     previous=previous_snapshot(s,p.pk,history_key)
                     text += '\n\n*Perkembangan Terakhir*\n'+compare(previous,snapshot)
+                    if s=='kri' and 'bpo_readiness' in snapshot:
+                        from .mrk_wa_bpo import compare_bpo
+                        text += '\\n'+compare_bpo(
+                            (previous or {}).get("bpo_readiness"),
+                            snapshot["bpo_readiness"],
+                        )
+
                     if s=='profile' and 'book_progress' in snapshot:
                         text += '\n'+compare_book(
                             (previous or {}).get('book_progress'),
                             snapshot['book_progress'],
                         )
                 profile_link=v2.message_link(s,p.pk)
+                if s=='kri' and 'bpo_readiness' in snapshot:
+                    from .mrk_wa_bpo import dashboard_link
+                    profile_link=dashboard_link(profile_link,p.pk)
+
                 text += f'\n\nAkses PRISMA: {profile_link}\nBidang MRK | PT PLN Batam'
                 if s=='profile' and 'book_progress' in snapshot:
                     text=augment_message(
@@ -109,6 +120,9 @@ def build_messages(sections):
                         profile_link,
                         v2.MAX_MESSAGE,
                     )
+                if s=='kri' and 'bpo_readiness' in snapshot:
+                    from .mrk_wa_bpo import compact_message
+                    text=compact_message(text,v2.MAX_MESSAGE)
                 messages.append({'section':s,'profile':p.pk,'body':text,'length':len(text),'snapshot':snapshot,'target_hash':history_key})
     finally:
         with connection.cursor() as c: c.execute('PRAGMA query_only='+('ON' if previous_query_only else 'OFF'))
