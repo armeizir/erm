@@ -60,6 +60,136 @@ def narrative(value):
     parser.feed(str(value or ''));parser.close();parser.flush()
     return parser.paras
 
+
+class PdfNarrative(HTMLParser):
+    """PDF-specific paragraph and list layout."""
+    blocks = (
+        'p','div','li','blockquote',
+        'h1','h2','h3','h4','h5','h6'
+    )
+    emphasis = (
+        'b','strong','i','em','u','s','sub','sup',
+        'h1','h2','h3','h4','h5','h6'
+    )
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.paras = []
+        self.runs = []
+        self.tags = []
+        self.context = []
+        self.lists = []
+        self.items = []
+
+    def flush(self):
+        runs = self.runs
+        self.runs = []
+
+        if not any(t.strip() for t, _ in runs):
+            return
+
+        txt = ''.join(t for t, _ in runs).strip()
+
+        heading = any(
+            tag in self.emphasis[8:]
+            for tag, _ in self.context
+        )
+
+        heading = heading or (
+            (len(txt) > 2 and 'A' <= txt[0] <= 'Z' and txt[1] == '.' and txt[2].isspace())
+            and all(
+                set(tags) & {'b', 'strong'}
+                for t, tags in runs if t.strip()
+            )
+        )
+
+        align = next(
+            (a for _, a in reversed(self.context) if a),
+            None
+        )
+
+        depth = 0
+        marker = None
+
+        if self.items:
+            depth, marker = self.items[-1]
+            self.items[-1][1] = None
+
+        self.paras.append((
+            align or ('left' if heading else 'justify'),
+            runs, depth, marker, heading
+        ))
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.blocks or tag in ('ol', 'ul'):
+            self.flush()
+
+            m = re.search(
+                r'text-align\s*:\s*(left|right|center|justify)',
+                dict(attrs).get('style', '') or '',
+                re.I
+            )
+
+            self.context.append((
+                tag,
+                m.group(1).lower() if m else None
+            ))
+
+        if tag in ('ol', 'ul'):
+            self.lists.append([tag, 0])
+
+        if tag == 'li':
+            if self.lists and self.lists[-1][0] == 'ol':
+                self.lists[-1][1] += 1
+                marker = str(self.lists[-1][1]) + '.'
+            else:
+                marker = '•'
+
+            self.items.append([
+                max(1, len(self.lists)), marker
+            ])
+
+        if tag == 'br':
+            self.runs.append((chr(10), ()))
+
+        if tag in self.emphasis:
+            self.tags.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in self.blocks or tag in ('ol', 'ul'):
+            self.flush()
+
+            if tag == 'li' and self.items:
+                self.items.pop()
+
+            if tag in ('ol', 'ul') and self.lists:
+                self.lists.pop()
+
+            for i in range(len(self.context)-1, -1, -1):
+                if self.context[i][0] == tag:
+                    self.context.pop(i)
+                    break
+
+        if tag in self.tags:
+            self.tags.remove(tag)
+
+    def handle_data(self, data):
+        if data:
+            self.runs.append((data, tuple(self.tags)))
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+
+def pdf_narrative(value):
+    parser = PdfNarrative()
+    parser.feed(str(value or ''))
+    parser.close()
+    parser.flush()
+    return parser.paras
+
+
 def roman(n):
     out=''
     for i,s in ((1000,'m'),(900,'cm'),(500,'d'),(400,'cd'),(100,'c'),(90,'xc'),(50,'l'),(40,'xl'),(10,'x'),(9,'ix'),(5,'v'),(4,'iv'),(1,'i')):
@@ -134,15 +264,44 @@ def pdf_export(book,data):
         return obj
     def narr(e):
         result=[]
-        for align,runs in narrative(e['narrative']):
+        for align,runs,depth,marker,is_heading in pdf_narrative(e['narrative']):
             pieces=[]
             for text,tags in runs:
                 s=escape(text).replace('\n','<br/>')
                 for tag,group in [('b',('b','strong','h1','h2','h3','h4','h5','h6')),('i',('i','em')),('u',('u',)),('strike',('s',)),('sub',('sub',)),('super',('sup',))]:
                     if set(tags)&set(group):s='<'+tag+'>'+s+'</'+tag+'>'
                 pieces.append(s)
-            style=ParagraphStyle('align',parent=normal,alignment={'left':TA_LEFT,'center':TA_CENTER,'right':TA_RIGHT,'justify':TA_JUSTIFY}[align])
-            result.append(p(''.join(pieces),style,raw=True))
+            indent = min(depth, 8) * 22
+
+            style = ParagraphStyle(
+                'narrative',
+                parent=normal,
+                fontSize=11,
+                leading=12.65,
+                spaceBefore=6 if is_heading else 0,
+                spaceAfter=3 if depth else 6,
+                wordWrap=None,
+                alignment={
+                    'left': TA_LEFT,
+                    'center': TA_CENTER,
+                    'right': TA_RIGHT,
+                    'justify': TA_JUSTIFY
+                }[align],
+                leftIndent=indent,
+                firstLineIndent=0,
+                bulletIndent=max(0, indent-22),
+                bulletFontName='RB',
+                bulletFontSize=11,
+                keepWithNext=is_heading,
+            )
+
+            result.append(
+                Paragraph(
+                    ''.join(pieces),
+                    style,
+                    bulletText=marker
+                )
+            )
         if not result and e['section'].required:result.append(p('Narasi belum dilengkapi.',small))
         if e['section'].source_note:result.append(p('Referensi: '+e['section'].source_note,small))
         return result
