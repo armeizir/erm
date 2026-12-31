@@ -41,6 +41,10 @@ def dashboard(admin,request):
     request.current_app=admin.admin_site.name
     rows=list(allowed_rows.prefetch_related("agreement_items","takeout_events").order_by("risk__no_risiko","proposer","domain","code")[:2001])
     if len(rows)>2000:return HttpResponseBadRequest("Jumlah KRI melampaui batas review 2000.")
+    from . import kri_batch_review as batch
+    if request.GET.get("threshold_batch") == "1":
+        from .kri_threshold_batch import dashboard as threshold_dashboard
+        return threshold_dashboard(admin,request,rows)
     available,workflow=workflow_map(rows)
     all_items=[]
     for r in rows:
@@ -97,7 +101,9 @@ def dashboard(admin,request):
         try:workflow_url=kqr.route(admin,"workflow")
         except NoReverseMatch:pass
     return render(request,kqr.BASE+"quality.html",kqr.ctx(admin,request,title="KRI Quality & Readiness Dashboard — 2027",
-        matrix_allowed=admin.has_view_permission(request),takeout_url=ps.profile_url(kqr.route(admin,"takeout"),request),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
+        matrix_allowed=admin.has_view_permission(request),
+        threshold_batch_url=link(threshold_batch="1",**base) if batch.authorized(request.user) else "",
+        takeout_url=ps.profile_url(kqr.route(admin,"takeout"),request),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
         issue_label=issue_labels.get(f["issue"],""),reset_url=link(),scope_url=link(**base),export_url=link(**f,export="xlsx"),
         workflow_available=available,workflow_url=ps.profile_url(workflow_url,request),workflow_counts=sorted(Counter(i["workflow"] for i in active_scope).items()),
         **ps.profile_context(request),sim=sim,sim_group=sim_group,sim_error=sim_error,sim_mode="Bobot merata" if mode=="equal" else "Proporsional terhadap sumber"))

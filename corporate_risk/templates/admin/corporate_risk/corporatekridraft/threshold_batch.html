@@ -1,0 +1,417 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+.tb-cards{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+.tb-card{border:1px solid #c9d5d9;border-radius:7px;padding:14px;min-width:130px}
+.tb-card strong{display:block;font-size:26px}
+.tb-filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+.tb-filters label{display:block;margin-bottom:4px}
+.tb-table{overflow:auto;max-height:70vh;margin-top:16px}
+.tb-table table{width:100%;min-width:1050px}
+.tb-table th{background:#245665;color:white;position:sticky;top:0}
+.tb-table th,.tb-table td{vertical-align:top;padding:10px}
+.tb-pass{color:#21743d;font-weight:bold}
+.tb-review{color:#996600;font-weight:bold}
+.tb-block{color:#a02c2c;font-weight:bold}
+.tb-result{border:1px solid #9bb5bc;padding:12px;margin:14px 0}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<p><a href="{{ back_url }}">Kembali ke Quality Dashboard</a></p>
+
+<h2>{{ profile_label }}</h2>
+
+<p>Review ambang secara massal. Simulasi tidak menyimpan perubahan dan bukan persetujuan threshold oleh MRK.</p>
+
+<form method="get" action="{{ path }}" class="tb-filters">
+
+<input type="hidden" name="profile" value="{{ profile_id }}">
+<input type="hidden" name="threshold_batch" value="1">
+
+<div>
+<label>Risiko</label>
+<select name="risk">
+<option value="">Semua risiko</option>
+{% for key,label in risk_choices %}
+<option value="{{ key }}" {% if key == base.risk %}selected{% endif %}>
+Risk #{{ label }}
+</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>BPO</label>
+<select name="proposer">
+<option value="">Semua BPO</option>
+{% for value in bpo_choices %}
+<option value="{{ value }}" {% if value == base.proposer %}selected{% endif %}>{{ value }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Domain</label>
+<select name="domain">
+<option value="">Semua domain</option>
+{% for value in domain_choices %}
+<option value="{{ value }}" {% if value == base.domain %}selected{% endif %}>{{ value }}</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Status threshold</label>
+<select name="threshold_state">
+<option value="">Semua status</option>
+<option value="pass" {% if base.threshold_state == 'pass' %}selected{% endif %}>Lolos aturan</option>
+<option value="review" {% if base.threshold_state == 'review' %}selected{% endif %}>Review</option>
+<option value="block" {% if base.threshold_state == 'block' %}selected{% endif %}>Blocker</option>
+</select>
+</div>
+
+
+<div>
+<label>Arah indikator</label>
+<select name="direction">
+    <option value="">Semua arah</option>
+    <option value="higher"
+        {% if base.direction == "higher" %}selected{% endif %}>
+        Higher is better
+    </option>
+    <option value="lower"
+        {% if base.direction == "lower" %}selected{% endif %}>
+        Lower is better
+    </option>
+    <option value="unknown"
+        {% if base.direction == "unknown" %}selected{% endif %}>
+        Perlu konfirmasi
+    </option>
+</select>
+</div>
+
+<div>
+<label>Urutkan</label>
+<select name="sort">
+    <option value="severity"
+        {% if base.sort == "severity" %}selected{% endif %}>
+        Prioritas blocker
+    </option>
+    <option value="code"
+        {% if base.sort == "code" %}selected{% endif %}>
+        Kode KRI
+    </option>
+    <option value="unit"
+        {% if base.sort == "unit" %}selected{% endif %}>
+        Satuan
+    </option>
+    <option value="direction"
+        {% if base.sort == "direction" %}selected{% endif %}>
+        Arah indikator
+    </option>
+</select>
+</div>
+
+<button type="submit" class="button">Tampilkan</button>
+
+</form>
+
+<div class="tb-cards">
+<div class="tb-card">KRI dalam cakupan<strong>{{ total }}</strong></div>
+<div class="tb-card">Lolos aturan<strong class="tb-pass">{{ pass_count }}</strong></div>
+<div class="tb-card">Review<strong class="tb-review">{{ review_count }}</strong></div>
+<div class="tb-card">Blocker<strong class="tb-block">{{ block_count }}</strong></div>
+<div class="tb-card">Usulan perbaikan<strong>{{ proposal_count }}</strong></div>
+</div>
+
+
+<h2>Kelompok Satuan dan Arah Indikator</h2>
+
+<table>
+<thead>
+<tr>
+<th>Satuan</th>
+<th>Arah yang terbaca</th>
+<th>Jumlah KRI</th>
+</tr>
+</thead>
+
+<tbody>
+{% for g in groups %}
+<tr>
+<td>{{ g.unit|default:"Belum diisi" }}</td>
+<td>{{ g.direction_label }}</td>
+<td>{{ g.count }}</td>
+</tr>
+{% empty %}
+<tr><td colspan="3">Tidak ada kelompok.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+
+<p>Arah yang terbaca merupakan hasil pemeriksaan pola
+ambang, bukan konfirmasi substantif dari BPO/MRK.</p>
+
+<h2>Batch Domain Simulation</h2>
+
+<form method="get" action="{{ path }}" class="tb-filters">
+
+{% for key,value in base.items %}
+<input type="hidden" name="{{ key }}" value="{{ value }}">
+{% endfor %}
+
+<input type="hidden" name="group_run" value="1">
+
+<div>
+<label>Satuan</label>
+<select name="group_unit" required>
+<option value="">Pilih satuan</option>
+{% for unit in group_units %}
+<option value="{{ unit }}"
+{% if unit == group_unit %}selected{% endif %}>
+{{ unit }}
+</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Arah</label>
+<select name="group_direction" required>
+<option value="">Pilih arah</option>
+<option value="higher"
+{% if group_direction == "higher" %}selected{% endif %}>
+Higher is better
+</option>
+<option value="lower"
+{% if group_direction == "lower" %}selected{% endif %}>
+Lower is better
+</option>
+</select>
+</div>
+
+<div>
+<label>Domain minimum</label>
+<input name="group_low" value="{{ group_low }}"
+maxlength="32" required>
+</div>
+
+<div>
+<label>Domain maksimum</label>
+<input name="group_high" value="{{ group_high }}"
+maxlength="32" required>
+</div>
+
+<div>
+<label>
+<input type="checkbox" name="confirm_domain"
+value="yes" required>
+Saya telah memeriksa kesesuaian domain kelompok.
+</label>
+</div>
+
+<button type="submit" class="button">
+Simulasikan kelompok
+</button>
+
+</form>
+
+{% if group_error %}
+<p class="tb-block">{{ group_error }}</p>
+{% endif %}
+
+{% if group_results %}
+<div class="tb-result">
+
+<h3>Hasil Simulasi Kelompok</h3>
+
+<p>KRI diuji: {{ group_results|length }}</p>
+
+<table>
+<thead>
+<tr>
+<th>KRI</th>
+<th>Ambang asli</th>
+<th>Ambang usulan</th>
+<th>Keterangan</th>
+</tr>
+</thead>
+
+<tbody>
+{% for r in group_results %}
+<tr>
+<td>{{ r.code }}</td>
+
+{% if r.error %}
+<td colspan="3" class="tb-review">{{ r.error }}</td>
+{% else %}
+<td>
+{% if r.result.original_valid %}
+<span class="tb-pass">Valid</span>
+{% else %}
+<span class="tb-block">Tidak valid</span>
+{% endif %}
+</td>
+
+<td>
+{% if r.result.has_proposal %}
+{% if r.result.proposed_valid %}
+<span class="tb-pass">Valid</span>
+{% else %}
+<span class="tb-block">Tidak valid</span>
+{% endif %}
+{% else %}
+Tidak ada usulan
+{% endif %}
+</td>
+
+<td>Simulasi domain kontinu</td>
+{% endif %}
+
+</tr>
+{% endfor %}
+</tbody>
+
+</table>
+
+<p>Hasil simulasi belum disimpan dan bukan persetujuan MRK.</p>
+</div>
+{% endif %}
+
+<h2>Simulasi Domain Numerik</h2>
+
+<form method="get" action="{{ path }}" class="tb-filters">
+
+{% for key,value in base.items %}
+<input type="hidden" name="{{ key }}" value="{{ value }}">
+{% endfor %}
+
+<div>
+<label>KRI</label>
+<select name="sim_row" required style="max-width:400px">
+<option value="">Pilih KRI</option>
+{% for i in items %}
+<option value="{{ i.row.pk }}"
+{% if i.row.pk|stringformat:"s" == selected_id %}selected{% endif %}>
+{{ i.row.code }} — {{ i.row.indicator|truncatechars:60 }}
+</option>
+{% endfor %}
+</select>
+</div>
+
+<div>
+<label>Domain minimum</label>
+<input name="low" value="{{ low }}" maxlength="32" required>
+</div>
+
+<div>
+<label>Domain maksimum</label>
+<input name="high" value="{{ high }}" maxlength="32" required>
+</div>
+
+<button class="button" type="submit">Simulasikan</button>
+
+</form>
+
+<p>Simulasi menggunakan mode kontinu. Untuk domain diskrit atau kategori khusus, gunakan Simulator Threshold pada detail KRI.</p>
+
+{% if error %}
+<div class="tb-result tb-block">{{ error }}</div>
+{% endif %}
+
+{% if simulation %}
+<div class="tb-result">
+<strong>{{ selected.row.code }}</strong>
+<p>Validitas ambang asli:
+{% if simulation.original_valid %}
+<span class="tb-pass">Valid dalam domain terpilih</span>
+{% else %}
+<span class="tb-block">Tidak valid dalam domain terpilih</span>
+{% endif %}
+</p>
+
+{% if simulation.has_proposal %}
+<p>Validitas usulan:
+{% if simulation.proposed_valid %}
+<span class="tb-pass">Valid dalam domain terpilih</span>
+{% else %}
+<span class="tb-block">Tidak valid dalam domain terpilih</span>
+{% endif %}
+</p>
+{% endif %}
+</div>
+{% endif %}
+
+<h2>Daftar Threshold</h2>
+
+<div class="tb-table">
+<table>
+<thead>
+<tr>
+<th>Kode / BPO</th>
+<th>Indikator</th>
+<th>Satuan</th>
+<th>Arah</th>
+<th>Hijau</th>
+<th>Kuning</th>
+<th>Merah</th>
+<th>Validasi</th>
+<th>Usulan / Tindak Lanjut</th>
+</tr>
+</thead>
+
+<tbody>
+{% for i in items %}
+<tr>
+<td>
+<a href="{{ i.detail_url }}">{{ i.row.code }}</a>
+<p>{{ i.row.proposer }}</p>
+{% if i.locked %}<small>Terkunci / tidak dapat direvisi</small>{% endif %}
+</td>
+
+<td>{{ i.row.indicator }}</td>
+<td>{{ i.unit|default:"Belum diisi" }}</td>
+<td>{{ i.direction_label }}</td>
+
+<td style="background:#e6f3ea;color:#215e35">{{ i.row.green|default:"-" }}</td>
+<td style="background:#fff4d6;color:#775500">{{ i.row.yellow|default:"-" }}</td>
+<td style="background:#fce8e8;color:#912d2d">{{ i.row.red|default:"-" }}</td>
+
+<td>
+<span class="tb-{{ i.state }}">
+{% if i.state == "pass" %}Lolos aturan
+{% elif i.state == "review" %}Review
+{% else %}Blocker{% endif %}
+</span>
+</td>
+
+<td>
+{{ i.hint }}
+
+{% if i.proposal %}
+<p><strong>Usulan tanpa perubahan batas nominal:</strong></p>
+<ul>
+<li>Hijau: {{ i.proposal.green }}</li>
+<li>Kuning: {{ i.proposal.yellow }}</li>
+<li>Merah: {{ i.proposal.red }}</li>
+</ul>
+<p>Setelah pemeriksaan aturan: {{ i.after.state }}.</p>
+{% endif %}
+
+<p><a href="{{ i.simulator_url }}">Detail / Simulator Threshold</a></p>
+</td>
+</tr>
+{% empty %}
+<tr><td colspan="9">Tidak ada KRI sesuai filter.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<p>Tidak ada perubahan database dari halaman review ini.</p>
+
+{% endblock %}

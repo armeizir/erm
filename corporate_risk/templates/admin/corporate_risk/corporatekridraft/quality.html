@@ -5,6 +5,14 @@
 </style>
 {% endblock %}
 {% block content %}
+{% if threshold_batch_url %}
+<p>
+    <a class="button" href="{{ threshold_batch_url }}">
+        Batch Threshold Review
+    </a>
+</p>
+{% endif %}
+
 <div class="kqr-dash">
 <p><a class="button" href="{{ takeout_url }}">Review Keputusan Take Out KRI</a> · {{ excluded_count }} indikator disetujui keluar (riwayat, di luar cakupan aktif).</p>
 <p>{% if matrix_allowed %}<a href="{{ back }}">Kembali ke Matriks Draft KRI</a>{% endif %}{% if workflow_url %} · <a href="{{ workflow_url }}">Workflow Verifikasi</a>{% endif %}</p>
