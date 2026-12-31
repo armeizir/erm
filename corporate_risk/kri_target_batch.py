@@ -73,6 +73,16 @@ def dashboard(admin, request, rows):
             "Profil risiko belum dipilih."
         )
 
+    from . import kri_target_apply as target_apply
+
+    can_apply = target_apply.permitted(admin, request)
+
+    if (
+        request.method == "POST"
+        and request.POST.get("action") == "approve_target"
+    ):
+        return target_apply.apply(admin, request, profile)
+
     active = [
         row for row in rows
         if not take.excluded(row)
@@ -162,6 +172,7 @@ def dashboard(admin, request, rows):
     )
 
     simulations = []
+    approval_token = ""
     error = ""
 
     if request.method == "POST":
@@ -199,11 +210,51 @@ def dashboard(admin, request, rows):
                     **result,
                     "code": item["row"].code,
                     "before_label": item["label"],
+                    "before_target": item["target"],
+                    "before_reference": (
+                        item["row"].source_notes or {}
+                    ).get("target_reference"),
                 })
 
         except ValueError as exc:
             error = str(exc)
             simulations = []
+
+    if (
+        request.method == "POST"
+        and request.POST.get("action") == "prepare_target"
+        and simulations
+        and not error
+    ):
+
+        from django.core.exceptions import ValidationError
+
+        try:
+
+            approval_token = target_apply.issue_token(
+                admin,
+                request,
+                profile,
+                [
+                    {
+                        "pk": pk,
+                        "target": request.POST.get("target_" + pk),
+                        "reference": request.POST.get(
+                            "reference_" + pk
+                        ),
+                    }
+                    for pk in selected
+                ],
+                expected={
+                    pk: target_apply.fingerprint(
+                        available[pk]["row"]
+                    )
+                    for pk in selected
+                },
+            )
+
+        except ValidationError as exc:
+            error = "; ".join(exc.messages)
 
     path = kqr.route(admin, "kqr")
 
@@ -242,6 +293,8 @@ def dashboard(admin, request, rows):
             ],
             "items": visible,
             "simulations": simulations,
+            "approval_token": approval_token,
+            "can_apply": can_apply,
             "error": error,
         }
     )

@@ -113,7 +113,15 @@ Risk #{{ label }}
 <td>{{ s.code }}</td>
 <td>{{ s.target }}</td>
 <td>{{ s.reference }}</td>
-<td>{{ s.before_label }}</td>
+
+<td>
+<strong>{{ s.before_target|default:"Belum diisi" }}</strong>
+<div>{{ s.before_label }}</div>
+{% if s.before_reference %}
+<small>{{ s.before_reference }}</small>
+{% endif %}
+</td>
+
 <td class="tr-{{ s.after.reason }}">{{ s.after_label }}</td>
 </tr>
 {% endfor %}
@@ -122,6 +130,50 @@ Risk #{{ label }}
 
 <p>Simulasi belum disimpan atau disetujui.
 Ambang hijau tidak diubah.</p>
+</div>
+{% endif %}
+
+
+{% if approval_token %}
+<div class="tr-result">
+
+<h2>Konfirmasi Penyimpanan Target oleh MRK</h2>
+
+<p>
+Periksa hasil simulasi, target dan sumber referensi.
+Perubahan hanya berlaku pada KRI terpilih.
+</p>
+
+<form method="post" action="{{ current_url }}">
+{% csrf_token %}
+
+<input type="hidden" name="action" value="approve_target">
+
+<input type="hidden" name="approval_token"
+value="{{ approval_token }}">
+
+<p>
+<label for="target-reason">Alasan perubahan</label>
+</p>
+
+<textarea id="target-reason" name="reason"
+rows="3" maxlength="1000" required
+style="width:95%"></textarea>
+
+<p>
+<label>
+<input type="checkbox" name="confirm"
+value="yes" required>
+Saya telah memeriksa target, referensi dan keselarasan
+dengan ambang hijau.
+</label>
+</p>
+
+<button type="submit" class="button">
+Simpan Target Terpilih
+</button>
+
+</form>
 </div>
 {% endif %}
 
@@ -134,6 +186,21 @@ Ambang hijau tidak diubah.</p>
 kemudian simulasikan. Maksimal 100 KRI per batch.</p>
 
 <button type="submit" class="button">Simulasikan target terpilih</button>
+{% if can_apply %}
+
+<button type="submit" class="button"
+name="action" value="prepare_target">
+Preview Persetujuan MRK
+</button>
+
+<p>
+Maksimal 30 KRI per penyimpanan batch.
+Target harus selaras dengan ambang hijau
+dan memiliki referensi.
+</p>
+
+{% endif %}
+
 
 <div class="tr-table">
 <table>
@@ -217,6 +284,21 @@ maxlength="300">
 <button type="submit" class="button">
 Simulasikan target terpilih
 </button>
+{% if can_apply %}
+
+<button type="submit" class="button"
+name="action" value="prepare_target">
+Preview Persetujuan MRK
+</button>
+
+<p>
+Maksimal 30 KRI per penyimpanan batch.
+Target harus selaras dengan ambang hijau
+dan memiliki referensi.
+</p>
+
+{% endif %}
+
 
 </form>
 
