@@ -5,6 +5,14 @@
 </style>
 {% endblock %}
 {% block content %}
+{% if unit_apply_url %}
+<p>
+<a class="button" href="{{ unit_apply_url }}">
+Batch Unit Review &amp; Approval
+</a>
+</p>
+{% endif %}
+
 {% if target_batch_url %}
 <p><a class="button" href="{{ target_batch_url }}">
 Batch Target vs Hijau Review

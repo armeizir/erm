@@ -1,0 +1,255 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<style>
+.ku-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+  gap:12px;
+  margin:18px 0;
+}
+.ku-card {
+  padding:16px;
+  border:1px solid var(--hairline-color);
+  border-radius:8px;
+}
+.ku-card strong {
+  display:block;
+  font-size:26px;
+  margin-top:8px;
+}
+.ku-table {
+  overflow-x:auto;
+}
+.ku-table table {
+  width:100%;
+}
+.ku-table th {
+  background:#255969;
+  color:white;
+}
+.ku-table input[type=text] {
+  max-width:220px;
+  width:95%;
+}
+.ku-actions {
+  margin:18px 0;
+}
+.ku-error {
+  padding:12px;
+  border:1px solid #bc4444;
+  color:#bc4444;
+}
+.ku-success {
+  padding:12px;
+  border:1px solid #24834b;
+  color:#24834b;
+}
+.ku-threshold {
+  font-size:12px;
+  white-space:pre-wrap;
+}
+</style>
+
+<p><a href="{{ back_url }}">Kembali ke Dashboard KRI</a></p>
+
+<h2>{{ profile }}</h2>
+
+<div class="ku-grid">
+  <div class="ku-card">Total KRI<strong>{{ total }}</strong></div>
+  <div class="ku-card">Satuan tersedia<strong>{{ available }}</strong></div>
+  <div class="ku-card">Belum tersedia<strong>{{ missing_count }}</strong></div>
+  <div class="ku-card">Dapat direview<strong>{{ eligible }}</strong></div>
+  <div class="ku-card">Terkunci / review khusus<strong>{{ locked_count }}</strong></div>
+</div>
+
+<p>
+  Satuan usulan berdasarkan threshold eksplisit.
+  Verifikasi dengan referensi BPO/MRK sebelum menyetujui.
+</p>
+
+{% if error %}
+<div class="ku-error">{{ error }}</div>
+{% endif %}
+
+{% if result %}
+<div class="ku-success">
+  {{ result.count }} satuan KRI berhasil disimpan.
+  Batch: {{ result.batch_id }}.
+  Blocker: {{ result.before }} menjadi {{ result.after }}.
+</div>
+{% endif %}
+
+{% if simulation %}
+<h2>Simulasi perubahan satuan</h2>
+
+<p>
+  Blocker sebelum: {{ simulation.before }}.
+  Blocker setelah: {{ simulation.after }}.
+</p>
+
+<div class="ku-table">
+<table>
+<thead>
+<tr>
+  <th>KRI</th>
+  <th>Satuan usulan</th>
+  <th>Referensi</th>
+  <th>Kualitas threshold</th>
+</tr>
+</thead>
+<tbody>
+{% for plan in simulation.plans %}
+<tr>
+  <td>{{ plan.row.code }}</td>
+  <td>{{ plan.unit }}</td>
+  <td>{{ plan.reference }}</td>
+  <td>{{ plan.before_quality }} → {{ plan.after_quality }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<form method="post" class="ku-actions">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="commit">
+  <input type="hidden" name="approval_token" value="{{ simulation.token }}">
+
+  <p><label for="reason">Alasan persetujuan MRK</label></p>
+
+  <textarea
+    id="reason"
+    name="reason"
+    maxlength="1000"
+    rows="3"
+    required
+  ></textarea>
+
+  <p>
+    <label>
+      <input type="checkbox" name="confirm" value="yes" required>
+      Saya telah memverifikasi satuan dan sumber referensinya.
+    </label>
+  </p>
+
+  <button type="submit">Setujui dan Simpan Batch</button>
+  <a href="{{ page_url }}">Batalkan</a>
+</form>
+{% endif %}
+
+<h2>Daftar satuan yang perlu dilengkapi</h2>
+
+<form method="get" class="ku-actions">
+  <input type="hidden" name="profile" value="{{ profile.pk }}">
+  <input type="hidden" name="unit_apply" value="1">
+
+  <label>BPO</label>
+  <select name="proposer">
+    <option value="">Semua BPO</option>
+    {% for bpo in bpos %}
+      <option value="{{ bpo }}" {% if bpo == selected_bpo %}selected{% endif %}>
+        {{ bpo }}
+      </option>
+    {% endfor %}
+  </select>
+
+  <label>Urutkan</label>
+  <select name="sort">
+    <option value="code" {% if selected_sort == "code" %}selected{% endif %}>Kode KRI</option>
+    <option value="bpo" {% if selected_sort == "bpo" %}selected{% endif %}>BPO</option>
+    <option value="unit" {% if selected_sort == "unit" %}selected{% endif %}>Satuan rekomendasi</option>
+  </select>
+
+  <button type="submit">Tampilkan</button>
+</form>
+
+<form method="post">
+{% csrf_token %}
+<input type="hidden" name="action" value="simulate">
+
+<div class="ku-table">
+<table>
+<thead>
+<tr>
+  <th>Pilih</th>
+  <th>Risiko / BPO / KRI</th>
+  <th>Indikator</th>
+  <th>Threshold</th>
+  <th>Satuan usulan</th>
+  <th>Referensi</th>
+  <th>Dasar / status</th>
+</tr>
+</thead>
+
+<tbody>
+{% for item in items %}
+<tr>
+  <td>
+    {% if not item.locked %}
+    <input type="checkbox" name="selected" value="{{ item.row.pk }}">
+    {% endif %}
+  </td>
+  <td>
+    R{{ item.row.risk.no_risiko }} / {{ item.row.proposer }}
+    <p>{{ item.row.code }}</p>
+  </td>
+  <td>{{ item.row.indicator }}</td>
+  <td class="ku-threshold">Hijau: {{ item.row.green }}
+Kuning: {{ item.row.yellow }}
+Merah: {{ item.row.red }}</td>
+  <td>
+    {% if not item.locked %}
+      <input type="text"
+        name="unit_{{ item.row.pk }}"
+        maxlength="50"
+        value="{{ item.suggestion.value }}"
+        placeholder="Isi satuan">
+    {% else %}
+      -
+    {% endif %}
+  </td>
+  <td>
+    {% if not item.locked %}
+      <input type="text"
+        name="reference_{{ item.row.pk }}"
+        maxlength="300"
+        placeholder="Sumber / dokumen">
+    {% else %}
+      -
+    {% endif %}
+  </td>
+  <td>
+    {% if item.locked %}
+      {{ item.locked }}
+    {% else %}
+      {{ item.suggestion.basis }}
+    {% endif %}
+  </td>
+</tr>
+{% empty %}
+<tr><td colspan="7">Tidak ada KRI sesuai filter.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<div class="ku-actions">
+  <button type="submit">Simulasikan pilihan</button>
+</div>
+
+</form>
+
+<p>
+{% if page.has_previous %}
+<a href="{{ page_url }}&amp;page={{ page.previous_page_number }}">Sebelumnya</a>
+{% endif %}
+
+Halaman {{ page.number }} dari {{ page.paginator.num_pages }}
+
+{% if page.has_next %}
+<a href="{{ page_url }}&amp;page={{ page.next_page_number }}">Berikutnya</a>
+{% endif %}
+</p>
+
+{% endblock %}

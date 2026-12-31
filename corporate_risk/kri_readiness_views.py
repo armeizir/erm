@@ -39,6 +39,13 @@ def dashboard(admin,request):
     allowed_rows=ps.filter_request(role_scope(request.user),request)
     target_mode = request.GET.get("target_batch") == "1"
 
+    unit_apply_mode = (
+        not target_mode
+        and request.GET.get("unit_apply") == "1"
+        and request.GET.get("threshold_apply") != "1"
+    )
+
+
     threshold_apply_mode = (
         not target_mode
         and request.GET.get("threshold_batch") == "1"
@@ -47,7 +54,7 @@ def dashboard(admin,request):
 
     methods = (
         ["GET", "POST"]
-        if target_mode or threshold_apply_mode
+        if target_mode or threshold_apply_mode or unit_apply_mode
         else ["GET"]
     )
     if request.method not in methods:
@@ -56,6 +63,9 @@ def dashboard(admin,request):
     rows=list(allowed_rows.prefetch_related("agreement_items","takeout_events").order_by("risk__no_risiko","proposer","domain","code")[:2001])
     if len(rows)>2000:return HttpResponseBadRequest("Jumlah KRI melampaui batas review 2000.")
     from . import kri_batch_review as batch
+    from . import kri_unit_apply as unit_apply
+    if unit_apply_mode:
+        return unit_apply.dashboard(admin, request)
     if target_mode:
         from .kri_target_batch import dashboard as target_dashboard
         return target_dashboard(admin, request, rows)
@@ -125,6 +135,8 @@ def dashboard(admin,request):
         matrix_allowed=admin.has_view_permission(request),
         threshold_batch_url=link(threshold_batch="1",**base) if batch.authorized(request.user) else "",
         target_batch_url=link(target_batch="1",**base) if batch.authorized(request.user) else "",
+        unit_apply_url=link(unit_apply="1",**base) if unit_apply.permitted(admin,request) else "",
+
 
         takeout_url=ps.profile_url(kqr.route(admin,"takeout"),request),excluded_count=sum(take.excluded(i["row"]) for i in scope),report=report,groups=groups,items=items,filtered=len(items),choices=choices,filters=f,
         issue_label=issue_labels.get(f["issue"],""),reset_url=link(),scope_url=link(**base),export_url=link(**f,export="xlsx"),
