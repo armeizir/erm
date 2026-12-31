@@ -1,0 +1,265 @@
+{% extends "admin/base_site.html" %}
+{% load l10n %}
+
+{% block content %}
+<style>
+.br-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(155px,1fr));
+  gap:12px;
+  margin:20px 0;
+}
+.br-card {
+  padding:15px;
+  border:1px solid var(--hairline-color);
+  border-radius:9px;
+}
+.br-card strong {
+  display:block;
+  margin-top:8px;
+  font-size:26px;
+}
+.br-scroll {
+  overflow-x:auto;
+  margin:12px 0 25px;
+}
+.br-scroll table {
+  width:100%;
+  min-width:1050px;
+}
+.br-scroll th {
+  background:#255969;
+  color:white;
+}
+.br-scroll td {
+  padding:9px;
+}
+.br-track {
+  background:#dce5e9;
+  width:105px;
+  height:8px;
+  border-radius:4px;
+  overflow:hidden;
+  margin-top:5px;
+}
+.br-bar {
+  height:8px;
+  background:#268064;
+}
+.br-note {
+  padding:12px 16px;
+  border-left:4px solid #b58a26;
+  margin:16px 0;
+  background:var(--darkened-bg);
+}
+.br-actions {
+  margin:15px 0;
+}
+</style>
+
+<p><a href="{{ back_url }}">Kembali ke Dashboard KRI</a></p>
+
+<h2>{{ profile }}</h2>
+
+<div class="br-grid">
+  <div class="br-card">
+    KRI aktif
+    <strong>{{ report.totals.total }}</strong>
+  </div>
+
+  <div class="br-card">
+    Dokumen lengkap
+    <strong>{{ report.totals.document_pct }}%</strong>
+    {{ report.totals.document_complete }}/{{ report.totals.total }}
+  </div>
+
+  <div class="br-card">
+    Bebas temuan wajib
+    <strong>{{ report.totals.quality_pct }}%</strong>
+    {{ report.totals.without_blocker }}/{{ report.totals.total }}
+  </div>
+
+  <div class="br-card">
+    Bebas seluruh temuan
+    <strong>{{ report.totals.verified_quality_pct }}%</strong>
+    {{ report.totals.without_findings }}/{{ report.totals.total }}
+  </div>
+
+  <div class="br-card">
+    Lolos gate BA, belum terikat BA
+    <strong>{{ report.totals.ba_eligible }}</strong>
+  </div>
+
+  <div class="br-card">
+    BA tercatat
+    <strong>{{ report.totals.ba_recorded }}</strong>
+  </div>
+</div>
+
+<div class="br-note">
+  Target belum tersedia: {{ report.totals.target_missing }} KRI.
+  Pastikan referensinya melalui RKAP, kontrak, RAS,
+  atau sumber teknis yang sah sesuai indikator.
+  Target tidak dibuat otomatis.
+</div>
+
+<form method="get" class="br-actions">
+  <input type="hidden" name="profile" value="{{ profile.pk }}">
+  <input type="hidden" name="bpo_readiness" value="1">
+
+  <label>Urutkan berdasarkan</label>
+
+  <select name="sort">
+    <option value="readiness" {% if sorting == "readiness" %}selected{% endif %}>
+      Quality Readiness
+    </option>
+    <option value="bpo" {% if sorting == "bpo" %}selected{% endif %}>
+      BPO
+    </option>
+    <option value="blockers" {% if sorting == "blockers" %}selected{% endif %}>
+      Jumlah temuan wajib
+    </option>
+  </select>
+
+  <button type="submit">Tampilkan</button>
+
+  <a class="button" href="{{ export_url }}">Export Excel</a>
+</form>
+
+<h2>Ranking Quality Readiness</h2>
+
+<div class="br-scroll">
+<table>
+<thead>
+<tr>
+  <th>Rank</th>
+  <th>BPO</th>
+  <th>Total KRI</th>
+  <th>Dokumen lengkap</th>
+  <th>Bebas temuan wajib</th>
+  <th>Quality Readiness</th>
+  <th>Bebas seluruh temuan</th>
+  <th>Temuan wajib</th>
+  <th>Temuan review</th>
+  <th>BA tercatat</th>
+  <th>Lolos gate BA</th>
+</tr>
+</thead>
+
+<tbody>
+{% for item in report.items %}
+<tr>
+  <td>{{ item.rank }}</td>
+  <td><a href="{{ item.detail_url }}">{{ item.bpo }}</a></td>
+  <td>{{ item.total }}</td>
+  <td>{{ item.document_complete }}</td>
+  <td>{{ item.without_blocker }}</td>
+  <td>
+    <strong>{{ item.quality_pct }}%</strong>
+    <div class="br-track">
+      <div class="br-bar" style="width:{{ item.quality_pct|unlocalize }}%"></div>
+    </div>
+  </td>
+  <td>{{ item.without_findings }}</td>
+  <td>{{ item.blockers }}</td>
+  <td>{{ item.reviews }}</td>
+  <td>{{ item.ba_recorded }}</td>
+  <td>{{ item.ba_eligible }}</td>
+</tr>
+{% empty %}
+<tr><td colspan="11">Tidak ada KRI pada cakupan profil.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<h2>Progress penyelesaian per BPO</h2>
+
+<div class="br-scroll">
+<table>
+<thead>
+<tr>
+  <th>BPO</th>
+  <th>Satuan</th>
+  <th>Metode</th>
+  <th>Klasifikasi</th>
+  <th>Threshold lolos</th>
+  <th>Target selaras hijau</th>
+  <th>Target belum diisi</th>
+  <th>Bobot kelompok disetujui</th>
+  <th>Pending take out</th>
+  <th>Monitoring setup</th>
+  <th>Tindakan</th>
+</tr>
+</thead>
+
+<tbody>
+{% for item in report.items %}
+<tr>
+  <td>{{ item.bpo }}</td>
+  <td>{{ item.unit_complete }}/{{ item.total }}</td>
+  <td>{{ item.method_complete }}/{{ item.total }}</td>
+  <td>{{ item.classification_complete }}/{{ item.total }}</td>
+  <td>{{ item.threshold_pass }}/{{ item.total }}</td>
+  <td>{{ item.target_inside }}/{{ item.total }}</td>
+  <td>{{ item.target_missing }}</td>
+  <td>{{ item.weight_approved }}/{{ item.weight_groups }}</td>
+  <td>{{ item.takeout_pending }}</td>
+  <td>{{ item.monitor_setup }}/{{ item.total }}</td>
+  <td>
+    <a href="{{ item.detail_url }}">Detail KRI</a>
+    {% if item.unit_missing and item.unit_url %}
+    | <a href="{{ item.unit_url }}">Satuan</a>
+    {% endif %}
+    {% if item.threshold_url %}
+    | <a href="{{ item.threshold_url }}">Threshold</a>
+    {% endif %}
+    {% if item.target_url %}
+    | <a href="{{ item.target_url }}">Target</a>
+    {% endif %}
+  </td>
+</tr>
+{% empty %}
+<tr><td colspan="11">Tidak ada data.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<h2>Prioritas temuan per BPO</h2>
+
+<div class="br-scroll">
+<table>
+<thead>
+<tr>
+  <th>BPO</th>
+  <th>Komponen</th>
+  <th>Wajib diperbaiki</th>
+  <th>Perlu review</th>
+</tr>
+</thead>
+
+<tbody>
+{% for issue in report.issues %}
+<tr>
+  <td>{{ issue.bpo }}</td>
+  <td>{{ issue.label }}</td>
+  <td>{{ issue.block }}</td>
+  <td>{{ issue.review }}</td>
+</tr>
+{% empty %}
+<tr><td colspan="4">Tidak ada temuan.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+
+<p>
+  Quality Readiness menggunakan aturan existing PRISMA.
+  Ranking tidak berarti persetujuan substansi atau pengesahan BA.
+  BA tercatat dan lolos gate BA dihitung secara terpisah.
+  KRI take out yang telah dikeluarkan tidak masuk denominator.
+  KRI dikeluarkan: {{ report.excluded }}.
+</p>
+
+{% endblock %}

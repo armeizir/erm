@@ -66,6 +66,14 @@ def dashboard(admin,request):
     from . import kri_unit_apply as unit_apply
     if unit_apply_mode:
         return unit_apply.dashboard(admin, request)
+    if (
+        request.GET.get("bpo_readiness") == "1"
+        and not target_mode
+        and not threshold_apply_mode
+    ):
+        from .kri_bpo_readiness import dashboard as bpo_dashboard
+        return bpo_dashboard(admin, request, rows)
+
     if target_mode:
         from .kri_target_batch import dashboard as target_dashboard
         return target_dashboard(admin, request, rows)
@@ -135,6 +143,8 @@ def dashboard(admin,request):
         matrix_allowed=admin.has_view_permission(request),
         threshold_batch_url=link(threshold_batch="1",**base) if batch.authorized(request.user) else "",
         target_batch_url=link(target_batch="1",**base) if batch.authorized(request.user) else "",
+        bpo_readiness_url=link(bpo_readiness="1"),
+
         unit_apply_url=link(unit_apply="1",**base) if unit_apply.permitted(admin,request) else "",
 
 
