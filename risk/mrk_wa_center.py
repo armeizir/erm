@@ -7,6 +7,9 @@ from django.utils import timezone
 
 from risk.management.commands import prisma_mrk_wa_digest_v2 as v2
 from risk.mrk_wa_models import MRKWhatsAppAudit, MRKWhatsAppSchedule, SECTIONS
+from risk.mrk_wa_book_progress import (
+    book_progress, compare_book, augment_message,
+)
 
 KEYS = tuple(k for k, _ in SECTIONS)
 DEFAULT_DAYS = {'mc':[0], 'profile':[1,3], 'kri':[2,4]}
@@ -55,7 +58,7 @@ def build_messages(sections):
     if connection.vendor != 'sqlite' or connection.in_atomic_block:
         raise CommandError('Preview membutuhkan koneksi SQLite tanpa transaksi aktif.')
     with connection.cursor() as c:
-        c.execute('PRAGMA query_only'); previous=c.fetchone()[0]
+        c.execute('PRAGMA query_only'); previous_query_only=c.fetchone()[0]
         c.execute('PRAGMA query_only=ON')
     messages=[]
     try:
@@ -83,6 +86,8 @@ def build_messages(sections):
                 if s=='mc': text=v2.mc_report(p,rows,leaders,today)
                 elif s=='profile': text=v2.rp_report(p,rows,rels,leaders,progress_out=snapshot)
                 else: text=v2.kri_report(p,rows,leaders,rels,progress_out=snapshot)
+                if s=='profile' and snapshot.get('kind')=='profile':
+                    snapshot['book_progress']=book_progress(p,rows)
                 if snapshot:
                     from .mrk_wa_history import (
                         target_key,previous_snapshot,compare
@@ -90,10 +95,23 @@ def build_messages(sections):
                     history_key=target_key(default_target())
                     previous=previous_snapshot(s,p.pk,history_key)
                     text += '\n\n*Perkembangan Terakhir*\n'+compare(previous,snapshot)
-                text += f'\n\nAkses PRISMA: {v2.message_link(s,p.pk)}\nBidang MRK | PT PLN Batam'
+                    if s=='profile' and 'book_progress' in snapshot:
+                        text += '\n'+compare_book(
+                            (previous or {}).get('book_progress'),
+                            snapshot['book_progress'],
+                        )
+                profile_link=v2.message_link(s,p.pk)
+                text += f'\n\nAkses PRISMA: {profile_link}\nBidang MRK | PT PLN Batam'
+                if s=='profile' and 'book_progress' in snapshot:
+                    text=augment_message(
+                        text,
+                        snapshot['book_progress'],
+                        profile_link,
+                        v2.MAX_MESSAGE,
+                    )
                 messages.append({'section':s,'profile':p.pk,'body':text,'length':len(text),'snapshot':snapshot,'target_hash':history_key})
     finally:
-        with connection.cursor() as c: c.execute('PRAGMA query_only='+('ON' if previous else 'OFF'))
+        with connection.cursor() as c: c.execute('PRAGMA query_only='+('ON' if previous_query_only else 'OFF'))
     return messages
 
 def fingerprint(messages):
